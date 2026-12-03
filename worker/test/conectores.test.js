@@ -21,48 +21,30 @@ test("Gmail y Meta Ads no se muestran conectados sin una prueba real", async () 
   assert.equal(c.instagram.estado, "pendiente_secreto");
 });
 
-test("Gemini: el texto dice qué clave se usa y no trae el 429 escrito a mano", async () => {
+test("Gemini ya no aparece como conector", async () => {
   const c = await conectores({ CONTROL: kvFalso(), GEMINI_API_KEY: "secreto-de-prueba" });
-  assert.equal(c.gemini.estado, "clave_guardada");
-  assert.match(c.gemini.via, /secreto del Worker/);
-  assert.match(c.gemini.via, /aún sin probar/);
-  assert.doesNotMatch(c.gemini.via, /429|Carlos/);
+  assert.equal(c.gemini, undefined);
 });
 
-test("Gemini: la clave del panel manda y una prueba fallida marca error", async () => {
-  const kv = kvFalso({
-    "clave:gemini": "clave-del-panel",
-    "prueba:gemini-imagen": JSON.stringify({ ok: false, detalle: "HTTP 429", fecha: "2026-12-03T21:00:00Z" }),
-  });
-  const c = await conectores({ CONTROL: kv, GEMINI_API_KEY: "secreto-de-prueba" });
-  assert.match(c.gemini.via, /pegada en el panel/);
-  assert.match(c.gemini.via, /HTTP 429/);
-  assert.equal(c.gemini.estado, "con_error");
+test("generar imagen con Gemini ya no existe y la verificación no prueba Gemini", async () => {
+  const env = { CONTROL: kvFalso(), GEMINI_API_KEY: "secreto-de-prueba" };
+  const r = await worker.fetch(new Request("http://local/api/generar-imagen", { method: "POST", body: "{}" }), env);
+  assert.equal(r.status, 404);
+  const v = await (await worker.fetch(new Request("http://local/api/verificar", { method: "POST", body: "{}" }), env)).json();
+  assert.equal(v.resultados.some((x) => /gemini/i.test(x.id + x.nombre)), false);
 });
 
-test("Cambiar la clave de Gemini borra las pruebas anteriores", async () => {
-  const kv = kvFalso({ "prueba:gemini-imagen": JSON.stringify({ ok: false, detalle: "HTTP 429", fecha: "2026-12-03T21:00:00Z" }) });
-  const env = { CONTROL: kv, GEMINI_API_KEY: "secreto-de-prueba" };
-  const r = await worker.fetch(new Request("http://local/api/conector/clave", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "gemini", clave: "clave-nueva-123" }) }), env);
-  assert.equal(r.status, 200);
-  assert.equal(kv.m.has("prueba:gemini-imagen"), false);
-  const c = await conectores(env);
-  assert.equal(c.gemini.estado, "clave_guardada");
+test("la tarjeta muestra en qué termina la clave guardada, sin revelarla", async () => {
+  const kv = kvFalso({ "clave:meta-ads": "token-de-anuncios-9xQz" });
+  const c = await conectores({ CONTROL: kv });
+  assert.equal(c["meta-ads"].finClave, "…9xQz");
+  assert.equal(c["meta-ads"].estado, "clave_guardada");
+  assert.doesNotMatch(JSON.stringify(c), /token-de-anuncios/);
 });
 
-test("la tarjeta muestra en qué termina cada clave, sin revelarla", async () => {
-  const kv = kvFalso({ "clave:gemini": "AQ.clave-del-panel-4v9Q" });
-  const c = await conectores({ CONTROL: kv, GEMINI_API_KEY: "secreto-antiguo-R5kw" });
-  assert.equal(c.gemini.finClave, "…4v9Q");
-  assert.match(c.gemini.via, /pegada en el panel \(…4v9Q\)/);
-  assert.match(c.gemini.via, /secreto del Worker \(…R5kw\)/);
-  assert.doesNotMatch(JSON.stringify(c), /clave-del-panel|secreto-antiguo/);
-});
-
-test("guardar una API con espacios internos se rechaza y no borra las pruebas", async () => {
-  const kv = kvFalso({ "prueba:gemini": JSON.stringify({ ok: true, detalle: "ok", fecha: "2026-12-03T21:00:00Z" }) });
-  const r = await worker.fetch(new Request("http://local/api/conector/clave", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "gemini", clave: "AQ.abc def123" }) }), { CONTROL: kv });
+test("guardar una API con espacios internos se rechaza", async () => {
+  const kv = kvFalso();
+  const r = await worker.fetch(new Request("http://local/api/conector/clave", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "meta-ads", clave: "abc def123456" }) }), { CONTROL: kv });
   assert.equal(r.status, 400);
-  assert.equal(kv.m.has("clave:gemini"), false);
-  assert.equal(kv.m.has("prueba:gemini"), true);
+  assert.equal(kv.m.has("clave:meta-ads"), false);
 });
