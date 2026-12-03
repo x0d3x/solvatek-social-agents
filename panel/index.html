@@ -18,7 +18,19 @@
   </nav>
   <div class="semana" id="semana"></div>
   <button id="btn-pausa" class="btn-pausa">⏸ Pausar</button>
+  <button id="btn-salir" class="btn-pausa oculto">Salir</button>
 </header>
+
+<div id="login" class="login-overlay oculto">
+  <form id="form-login" class="login-card">
+    <div class="logo">SOLVA<span>TEK</span><small>OFICINA DE AGENTES</small></div>
+    <p class="login-txt">Ingresa para usar el panel.</p>
+    <label>Usuario <input id="login-usuario" autocomplete="username" required></label>
+    <label>Clave <input id="login-clave" type="password" autocomplete="current-password" required></label>
+    <p id="login-error" class="login-error oculto">Usuario o clave incorrectos.</p>
+    <button type="submit" class="btn-ingresar">Ingresar</button>
+  </form>
+</div>
 
 <main>
   <div id="banner-pausa" class="banner-pausa oculto">⏸ <strong>Sistema en pausa.</strong> Nadie aprueba ni publica hasta que se reanude desde el botón Pausar/Reanudar.</div>

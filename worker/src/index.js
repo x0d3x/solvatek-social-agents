@@ -74,10 +74,53 @@ function json(datos, status = 200) {
   });
 }
 
+// Inicio de sesión del panel (pedido de Carlos, 2026-12-03): usuario y
+// clave viven como secretos del Worker (USUARIO_PANEL / CLAVE_PANEL).
+// La cookie de sesión es un hash de esas credenciales: no guarda la
+// clave y deja de valer si las credenciales cambian. Sin secretos
+// configurados (desarrollo local), el panel queda abierto.
+async function tokenSesion(env) {
+  const datos = new TextEncoder().encode((env.USUARIO_PANEL || "") + ":" + (env.CLAVE_PANEL || "") + ":solvatek-panel");
+  const hash = await crypto.subtle.digest("SHA-256", datos);
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function sesionValida(request, env, token) {
+  if (!env || !env.USUARIO_PANEL || !env.CLAVE_PANEL) return true;
+  const cookie = request.headers.get("cookie") || "";
+  return cookie.split(";").map((s) => s.trim()).includes("sesion=" + token);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const ruta = url.pathname;
+
+    const token = await tokenSesion(env);
+    if (ruta === "/api/login" && request.method === "POST") {
+      const { usuario, clave } = await request.json();
+      if (env.USUARIO_PANEL && usuario === env.USUARIO_PANEL && clave === env.CLAVE_PANEL) {
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: {
+            "content-type": "application/json; charset=utf-8",
+            "set-cookie": `sesion=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${7 * 24 * 3600}`,
+          },
+        });
+      }
+      return json({ ok: false, error: "Usuario o clave incorrectos" }, 401);
+    }
+    if (ruta === "/api/logout" && request.method === "POST") {
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "set-cookie": "sesion=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0",
+        },
+      });
+    }
+    if (ruta.startsWith("/api/") && !sesionValida(request, env, token)) {
+      return json({ ok: false, error: "Inicia sesión para usar el panel" }, 401);
+    }
 
     if (ruta.startsWith("/api/")) await cargarControl(env);
     if (ruta === "/api/estado") return json(getEstado(env));

@@ -44,19 +44,49 @@ const txtTrabajo = (e) => TXT_TRABAJO[e] || e.replaceAll("_", " ");
 
 async function api(ruta, opciones) {
   const r = await fetch(ruta, opciones);
+  if (r.status === 401 && ruta !== "/api/login") {
+    mostrarLogin();
+    throw new Error("401");
+  }
   if (!r.ok) throw new Error(ruta + " -> " + r.status);
   return r.json();
+}
+
+function mostrarLogin() {
+  $("#login").classList.remove("oculto");
+  $("#btn-salir").classList.add("oculto");
 }
 
 async function cargar() {
   try {
     estado = await api("/api/estado");
   } catch (e) {
+    if (String(e.message).includes("401")) return; // login ya visible
     $("#oficina").innerHTML = "<p>No se pudo conectar con la API. Levanta el servidor local: <code>node worker/servidor-local.js</code> y abre http://127.0.0.1:8787</p>";
     return;
   }
+  $("#btn-salir").classList.remove("oculto");
   pintar();
 }
+
+$("#form-login").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const datos = { usuario: $("#login-usuario").value.trim(), clave: $("#login-clave").value };
+  const r = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(datos) });
+  if (!r.ok) {
+    $("#login-error").classList.remove("oculto");
+    return;
+  }
+  $("#login-error").classList.add("oculto");
+  $("#login").classList.add("oculto");
+  $("#login-clave").value = "";
+  await cargar();
+});
+
+$("#btn-salir").addEventListener("click", async () => {
+  await fetch("/api/logout", { method: "POST" });
+  location.reload();
+});
 
 function pintar() {
   $("#semana").textContent = "Semana del " + estado.semana + " · " + estado.marca;
@@ -108,7 +138,8 @@ function verAgente(id) {
       </div>
     </div>
     <p><strong>Zona:</strong> ${a.zona}</p>
-    <p>${a.rol}</p>
+    <p><strong>Qué hace:</strong> ${a.resumen || a.rol}</p>
+    ${a.aplica ? `<p><strong>Qué aplica:</strong> ${a.aplica}</p>` : ""}
     ${a.tareaActual ? `<p><strong>Tarea actual:</strong> ${a.tareaActual}</p>` : ""}
     <p><strong>Trabajos esta semana (${mios.length}):</strong></p>
     ${mios.length ? `<ul>${mios.map((t) => `<li>${t.tema || t.tipo} — ${t.detalle}<span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></li>`).join("")}</ul>` : "<p>Sin trabajos asignados esta semana.</p>"}
