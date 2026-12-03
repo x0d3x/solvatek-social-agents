@@ -431,4 +431,24 @@ export default {
     if (env.ASSETS) return env.ASSETS.fetch(request);
     return json({ error: "panel no disponible en este entorno" }, 404);
   },
+
+  // Tarea programada (wrangler.toml: lunes 12:00 UTC, ~09:00 Santiago).
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(orquestarSemana(env).then((r) => console.log("Orquestador semanal:", JSON.stringify(r))));
+  },
 };
+
+// El Orquestador del lunes: deja listo el plan de la semana en el almacén.
+// Respeta al dueño: con el sistema en pausa o en inicio fresco no crea nada.
+export async function orquestarSemana(env) {
+  const semana = inicioSemana();
+  if (env && env.CONTROL) {
+    if ((await env.CONTROL.get("pausado")) === "1") return { semana, sembrado: false, motivo: "sistema en pausa" };
+    if ((await env.CONTROL.get("inicio_fresco")) === "1") return { semana, sembrado: false, motivo: "inicio fresco pendiente" };
+  }
+  const almacen = crearAlmacen(env);
+  const antes = (await almacen.listarTrabajos(semana)).length;
+  await asegurarPlanSemanal(almacen, semana);
+  const despues = (await almacen.listarTrabajos(semana)).length;
+  return { semana, sembrado: despues > antes, trabajos: despues };
+}

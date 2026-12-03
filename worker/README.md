@@ -6,7 +6,7 @@ Cloudflare Worker `solvatek-social-agents` (cuenta personal de Carlos).
   anti-duplicados por hash, Analista de Ads).
 - `src/almacen.js`: guarda la cola en D1 (binding `DB`) o en memoria si no
   hay D1 (servidor local y tests).
-- Tests: `node --test test/cola.test.js test/almacen.test.js test/conectores.test.js`
+- Tests: `node --test test/cola.test.js test/almacen.test.js test/conectores.test.js test/tarea-semanal.test.js`
 - `src/index.js`: API `/api/estado`, `/api/trabajos`, `/api/aprobaciones`,
   `/api/aprobar`, `/api/rechazar`, `/api/ads/analizar`, `/api/ads/simular`,
   `/api/plan`; el resto lo sirve el panel (assets).
@@ -16,7 +16,7 @@ Cloudflare Worker `solvatek-social-agents` (cuenta personal de Carlos).
   (en Windows, desde una ruta corta: con rutas largas workerd falla).
 - `servidor-local.js`: panel + API en local (http://127.0.0.1:8787).
 - Deploy: `python3 deploy.py` (wrangler, token vía surrogante, sin imprimirlo).
-- Cron: lunes 12:00 UTC (~09:00 Santiago) — regenera el plan semanal.
+- Cron: lunes 12:00 UTC (~09:00 Santiago) — `scheduled` crea el plan de la semana en D1 si falta; no hace nada con el sistema en pausa o en inicio fresco.
 
 **En línea:** https://solvatek-social-agents.cferrerbickell.workers.dev
 La cola, las aprobaciones y el registro anti-duplicados viven en D1 y
