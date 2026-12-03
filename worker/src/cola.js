@@ -163,7 +163,7 @@ export function fijarPausa(estado, pausar) {
 }
 
 // Desconexión lógica de un conector: el sistema deja de usarlo hasta
-// que el dueño lo reconecte desde el panel (con su clave).
+// que se reconecte desde el panel (sin clave, orden de Carlos 2026-12-03).
 export function fijarConector(estado, id, conectar) {
   const c = estado.conectores.find((x) => x.id === id);
   if (!c) return { ok: false, error: "conector no encontrado" };

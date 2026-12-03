@@ -27,12 +27,8 @@ function getEstado(env) {
 }
 
 
-// Desconectar/reconectar conectores exige la clave del panel guardada
-// como secreto PANEL_CLAVE. Pausar/reanudar NO pide clave desde el
-// 2026-12-03, por orden expresa de Carlos.
-function claveValida(env, clave) {
-  return !!(env && env.PANEL_CLAVE && clave && clave === env.PANEL_CLAVE);
-}
+// Desde el 2026-12-03, por orden expresa de Carlos, ni pausar/reanudar
+// ni desconectar/reconectar conectores piden clave en el panel.
 
 
 // El control del dueño (pausa y desconexiones) se guarda en KV (binding
@@ -78,8 +74,7 @@ export default {
       return json({ ok: true, pausado: getEstado(env).pausado });
     }
     if (ruta === "/api/conector" && request.method === "POST") {
-      const { id, accion, clave } = await request.json();
-      if (!claveValida(env, clave)) return json({ ok: false, error: "Clave inválida: solo Carlos puede desconectar o reconectar" }, 403);
+      const { id, accion } = await request.json();
       const r = fijarConector(getEstado(env), id, accion === "reconectar");
       if (r.ok) await guardarControl(env);
       return json(r, r.ok ? 200 : 400);

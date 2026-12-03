@@ -193,17 +193,11 @@ function pintarConectores() {
     b.addEventListener("click", () => fijarConectorPanel(b.dataset.reconectar, "reconectar")));
 }
 
-async function conClave(mensaje) {
-  return prompt(mensaje + "\n(Clave del panel: solo Carlos la conoce)") || "";
-}
-
 async function fijarConectorPanel(id, accion) {
-  const clave = await conClave(accion === "desconectar" ? "Desconectar este conector" : "Reconectar este conector");
-  if (!clave) return;
   try {
-    const r = await api("/api/conector", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, accion, clave }) });
+    const r = await api("/api/conector", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, accion }) });
     if (!r.ok) alert("No se pudo: " + r.error);
-  } catch (e) { alert("No se pudo: clave inválida o error de red"); }
+  } catch (e) { alert("No se pudo: error de red"); }
   await cargar();
 }
 
