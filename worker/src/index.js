@@ -3,7 +3,7 @@
 // El estado vive en memoria en esta fase; schema.sql deja las tablas D1
 // listas para persistirlo sin cambiar la API.
 
-import { estadoInicial, sincronizarAgentes, crearPlanSemanal, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES } from "./cola.js";
+import { estadoInicial, sincronizarAgentes, crearPlanSemanal, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, hashContenido } from "./cola.js";
 
 let estado = null;
 function getEstado(env) {
@@ -123,6 +123,17 @@ async function cargarControl(env) {
     e.trabajos = crearPlanSemanal(e.semana);
   }
   e.inicioFresco = fresco;
+  // Imagen de prueba generada con Gemini: sus trabajos viven en KV para
+  // que aparezcan en Aprobaciones en todos los nodos, incluso con la
+  // cola en inicio fresco.
+  const tp = await env.CONTROL.get("trabajo_prueba");
+  if (tp) {
+    try {
+      for (const j of JSON.parse(tp)) {
+        if (!e.trabajos.some((t) => t.id === j.id)) e.trabajos.push(j);
+      }
+    } catch { /* KV corrupto: se ignora la prueba */ }
+  }
   const d = await env.CONTROL.get("desconectados");
   if (d) for (const id of JSON.parse(d)) fijarConector(e, id, false);
   // APIs guardadas desde el panel: solo se marca que existen; el valor
@@ -204,6 +215,56 @@ export default {
     if (ruta === "/api/verificar" && request.method === "POST") {
       return json({ ok: true, resultados: await verificarApis(env) });
     }
+    if (ruta === "/api/generar-imagen" && request.method === "POST") {
+      // Prueba en vivo del Diseñador: genera UNA imagen con la API de
+      // Gemini usando la clave asignada y, si sale, la deja esperando
+      // aprobación en el panel. La imagen y sus trabajos se guardan en
+      // KV para que se vean en todos los nodos.
+      const clave = env.GEMINI_API_KEY || (env.CONTROL ? await env.CONTROL.get("clave:gemini") : null);
+      if (!clave) return json({ ok: false, error: "Gemini no tiene clave asignada" }, 400);
+      const prompt = "Ilustración vectorial plana para un post de Instagram de una empresa de software: una pequeña empresa moderna mirando su nueva página web en una pantalla grande, con un carrito de compras y un gráfico subiendo, estilo minimalista y limpio, paleta negro #171310, naranjo #FF5C00 y blanco, sin texto, sin letras, sin marcas de agua.";
+      let r;
+      try {
+        r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": clave },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+          signal: AbortSignal.timeout(60000),
+        });
+      } catch {
+        return json({ ok: false, error: "Sin respuesta de Google (red o tiempo agotado)" });
+      }
+      if (!r.ok) {
+        const detalle = (await r.text()).slice(0, 400);
+        return json({ ok: false, status: r.status, error: `Google rechazó la generación (HTTP ${r.status})`, detalle });
+      }
+      const d = await r.json();
+      const partes = d?.candidates?.[0]?.content?.parts || [];
+      const img = partes.find((p) => p.inlineData && p.inlineData.data);
+      if (!img) return json({ ok: false, error: "Google respondió sin imagen" });
+      if (!env.CONTROL) return json({ ok: false, error: "Sin base de control para guardar la imagen" });
+      await env.CONTROL.put("img:prueba", img.inlineData.data);
+      await env.CONTROL.put("img:prueba:mime", img.inlineData.mimeType || "image/png");
+      const e = getEstado(env);
+      const base = { semana: e.semana, tema: "Prueba Gemini", hash: hashContenido("prueba-gemini") };
+      const jobs = [
+        { id: "prueba-pieza", agente: "disenador", tipo: "pieza_imagen", estado: "trabajando", detalle: "Imagen generada con la API de Gemini (prueba en vivo)", imagen: "/api/img/prueba", ...base },
+        { id: "prueba-pub", agente: "publicador", tipo: "publicacion", estado: "esperando_aprobacion", detalle: "Post de prueba con la imagen generada por Gemini", ...base },
+      ];
+      await env.CONTROL.put("trabajo_prueba", JSON.stringify(jobs));
+      for (const j of jobs) if (!e.trabajos.some((t) => t.id === j.id)) e.trabajos.push(j);
+      return json({ ok: true });
+    }
+    if (ruta === "/api/img/prueba" && request.method === "GET") {
+      if (!env.CONTROL) return new Response("no", { status: 404 });
+      const b64 = await env.CONTROL.get("img:prueba");
+      if (!b64) return new Response("no", { status: 404 });
+      const mime = (await env.CONTROL.get("img:prueba:mime")) || "image/png";
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Response(bytes, { headers: { "content-type": mime, "cache-control": "no-store" } });
+    }
     if (ruta === "/api/estado") return json(getEstado(env));
     if (ruta === "/api/trabajos") return json(getEstado(env).trabajos);
     if (ruta === "/api/aprobaciones") {
@@ -274,12 +335,20 @@ export default {
       if (igOff && igOff.desconectado) return json({ ok: false, error: "Instagram está desconectado: reconéctalo para publicar" }, 423);
       const { id } = await request.json();
       const r = aprobar(getEstado(env), id);
+      if (r.ok && String(id).startsWith("prueba") && env.CONTROL) {
+        await env.CONTROL.delete("trabajo_prueba");
+        await env.CONTROL.delete("img:prueba");
+      }
       return json(r, r.ok ? 200 : 400);
     }
     if (ruta === "/api/rechazar" && request.method === "POST") {
       if (getEstado(env).pausado) return json({ ok: false, error: "Sistema en pausa: reanúdalo para rechazar" }, 423);
       const { id, motivo } = await request.json();
       const r = rechazar(getEstado(env), id, motivo || "");
+      if (r.ok && String(id).startsWith("prueba") && env.CONTROL) {
+        await env.CONTROL.delete("trabajo_prueba");
+        await env.CONTROL.delete("img:prueba");
+      }
       return json(r, r.ok ? 200 : 400);
     }
     if (ruta === "/api/ads/analizar" && request.method === "POST") {
