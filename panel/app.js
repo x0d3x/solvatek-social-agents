@@ -1,0 +1,175 @@
+// Panel de la oficina de agentes. Consume la API del Worker
+// (/api/estado, /api/aprobar, /api/rechazar, /api/ads/*).
+// Si la API no responde (abrir el archivo suelto), muestra un aviso y
+// trabaja con el estado vacío: nunca inventa datos.
+
+const $ = (s) => document.querySelector(s);
+let estado = null;
+
+const TXT_ESTADO = {
+  trabajando: "trabajando",
+  esperando_aprobacion: "esperando tu aprobación",
+  listo: "listo",
+  en_cola: "en cola",
+  bloqueado: "bloqueado",
+  sin_tareas: "sin tareas",
+};
+
+async function api(ruta, opciones) {
+  const r = await fetch(ruta, opciones);
+  if (!r.ok) throw new Error(ruta + " -> " + r.status);
+  return r.json();
+}
+
+async function cargar() {
+  try {
+    estado = await api("/api/estado");
+  } catch (e) {
+    $("#oficina").innerHTML = "<p>No se pudo conectar con la API. Levanta el servidor local: <code>node worker/servidor-local.js</code> y abre http://127.0.0.1:8787</p>";
+    return;
+  }
+  pintar();
+}
+
+function pintar() {
+  $("#semana").textContent = "Semana del " + estado.semana + " · " + estado.marca;
+  pintarOficina();
+  pintarAprobaciones();
+  pintarCola();
+  pintarMetricas();
+  pintarConectores();
+}
+
+function pintarOficina() {
+  const zonas = {};
+  for (const a of estado.agentes) (zonas[a.zona] ||= []).push(a);
+  $("#oficina").innerHTML = Object.entries(zonas).map(([zona, agentes]) => `
+    <div class="zona"><h3>${zona}</h3><div class="agentes-zona">
+      ${agentes.map((a) => `
+        <button class="agente est-${a.estado}" data-agente="${a.id}">
+          <span class="avatar">${a.nombre.split(" ").map((p) => p[0]).slice(0, 2).join("")}</span>
+          <span><span class="nombre">${a.nombre}</span><br>
+          <span class="estado-txt">${TXT_ESTADO[a.estado] || a.estado}</span></span>
+          <span class="punto"></span>
+        </button>`).join("")}
+    </div></div>`).join("");
+  document.querySelectorAll("[data-agente]").forEach((b) =>
+    b.addEventListener("click", () => verAgente(b.dataset.agente)));
+}
+
+function verAgente(id) {
+  const a = estado.agentes.find((x) => x.id === id);
+  const mios = estado.trabajos.filter((t) => t.agente === id);
+  $("#detalle").innerHTML = `
+    <h2>${a.nombre}</h2>
+    <p><strong>Zona:</strong> ${a.zona} · <strong>Estado:</strong> ${TXT_ESTADO[a.estado] || a.estado}</p>
+    <p>${a.rol}</p>
+    ${a.tareaActual ? `<p><strong>Tarea actual:</strong> ${a.tareaActual}</p>` : ""}
+    <p><strong>Trabajos esta semana:</strong> ${mios.length}</p>
+    <ul>${mios.map((t) => `<li>${t.tema || t.tipo} — ${t.estado}</li>`).join("")}</ul>`;
+}
+
+function pintarAprobaciones() {
+  const pendientes = estado.trabajos.filter((t) => t.estado === "esperando_aprobacion");
+  $("#badge-aprob").textContent = pendientes.length || "";
+  // Agrupa por tema: la publicación trae la pieza del Diseñador del mismo tema.
+  $("#lista-aprobaciones").innerHTML = pendientes.length ? pendientes.map((t) => {
+    const pieza = estado.trabajos.find((x) => x.tema === t.tema && x.tipo === "pieza_imagen");
+    const copy = estado.trabajos.find((x) => x.tema === t.tema && x.tipo === "copy");
+    return `<div class="pieza">
+      ${pieza ? `<img src="${pieza.imagen}" alt="Pieza: ${t.tema}">` : "<div></div>"}
+      <div>
+        <h3>${t.tema}</h3>
+        <p>${t.detalle}</p>
+        ${copy ? `<p>${copy.detalle}</p><p>${(copy.hashtags || []).map((h) => "#" + h).join(" ")}</p>` : ""}
+        <div class="acciones">
+          <button class="btn-aprobar" data-aprobar="${t.id}">Aprobar y publicar</button>
+          <button class="btn-rechazar" data-rechazar="${t.id}">Rechazar</button>
+        </div>
+      </div></div>`;
+  }).join("") : "<p>Nada esperando. La oficina está al día.</p>";
+  document.querySelectorAll("[data-aprobar]").forEach((b) =>
+    b.addEventListener("click", async () => { await decidir("/api/aprobar", b.dataset.aprobar); }));
+  document.querySelectorAll("[data-rechazar]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const motivo = prompt("Motivo del rechazo (queda registrado):") || "";
+      await decidir("/api/rechazar", b.dataset.rechazar, motivo);
+    }));
+}
+
+async function decidir(ruta, id, motivo) {
+  const r = await api(ruta, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id, motivo }),
+  });
+  if (!r.ok) alert("No se pudo: " + r.error);
+  await cargar();
+  cambiarVista("aprobaciones");
+}
+
+function pintarCola() {
+  $("#tabla-cola").innerHTML = `<tr><th>Agente</th><th>Tipo</th><th>Tema</th><th>Detalle</th><th>Estado</th></tr>` +
+    estado.trabajos.map((t) => `<tr>
+      <td>${(estado.agentes.find((a) => a.id === t.agente) || {}).nombre || t.agente}</td>
+      <td>${t.tipo}</td><td>${t.tema || ""}</td><td>${t.detalle}</td>
+      <td><span class="chip ${t.estado}">${t.estado.replaceAll("_", " ")}</span></td></tr>`).join("");
+}
+
+function pintarMetricas() {
+  const publicados = estado.trabajos.filter((t) => t.estado === "publicado").length;
+  const enCurso = estado.trabajos.filter((t) => ["trabajando", "en_cola"].includes(t.estado)).length;
+  const tarjetas = [
+    ["Trabajos esta semana", estado.trabajos.length],
+    ["Publicados (sesión)", publicados],
+    ["En curso o en cola", enCurso],
+    ["Agentes activos", estado.agentes.filter((a) => a.estado !== "sin_tareas").length + " / " + estado.agentes.length],
+  ];
+  $("#tarjetas-metricas").innerHTML = tarjetas.map(([nombre, cifra]) =>
+    `<div class="tarjeta"><div class="cifra">${cifra}</div><div>${nombre}</div></div>`).join("") +
+    `<p>Los insights reales de Instagram (alcance, seguidores, mejores posts) llegan con la API de Meta en la fase 3; esta vista ya muestra la producción real de la oficina y el análisis de Ads funcional.</p>`;
+}
+
+function pintarConectores() {
+  $("#lista-conectores").innerHTML = estado.conectores.map((c) => `
+    <div class="conector"><div><strong>${c.nombre}</strong><div class="via">${c.via}</div></div>
+    <span class="chip ${c.estado === "conectado" ? "publicado" : "esperando_aprobacion"}">${c.estado.replaceAll("_", " ")}</span></div>`).join("");
+}
+
+function cambiarVista(nombre) {
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("activo", b.dataset.vista === nombre));
+  for (const v of ["oficina", "aprobaciones", "cola", "analiticas", "conectores"]) {
+    $("#vista-" + v).classList.toggle("oculto", v !== nombre);
+  }
+}
+document.querySelectorAll("nav button").forEach((b) =>
+  b.addEventListener("click", () => cambiarVista(b.dataset.vista)));
+
+const clp = (n) => n === null || n === undefined ? "—" : "$" + Math.round(n).toLocaleString("es-CL");
+
+$("#form-ads").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const datos = {
+    gasto: +$("#ads-gasto").value, leads: +$("#ads-leads").value, ventas: +$("#ads-ventas").value,
+    ticketPromedio: +$("#ads-ticket").value, tasaCierre: +$("#ads-cierre").value,
+  };
+  const r = await api("/api/ads/analizar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(datos) });
+  $("#resultado-ads").innerHTML =
+    `Costo por lead: <strong>${clp(r.cpl)}</strong> · Costo por venta: <strong>${clp(r.cpa)}</strong> · ` +
+    `Ingresos: <strong>${clp(r.ingresos)}</strong> · ROAS: <strong>${r.roas ? r.roas.toFixed(1) + "x" : "—"}</strong><br>` +
+    `Tu CPL máximo sano es <strong>${clp(r.cplMaximo)}</strong> (ticket × tasa de cierre). ` +
+    `Veredicto: <span class="semaforo ${r.semaforo}">${r.semaforo}</span>`;
+});
+
+$("#form-sim").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const datos = {
+    presupuesto: +$("#sim-presupuesto").value, cplEstimado: +$("#sim-cpl").value,
+    tasaCierre: +$("#ads-cierre").value, ticketPromedio: +$("#ads-ticket").value,
+  };
+  const r = await api("/api/ads/simular", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(datos) });
+  $("#resultado-sim").innerHTML =
+    `Con ese presupuesto: <strong>${r.leads} leads</strong> → <strong>${r.ventas} ventas</strong> estimadas → <strong>${clp(r.ingresosEstimados)}</strong> en ingresos.`;
+});
+
+cargar();

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solvatek — Oficina de Agentes</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <div class="logo">SOLVA<span>TEK</span></div>
+  <nav>
+    <button data-vista="oficina" class="activo">Oficina</button>
+    <button data-vista="aprobaciones">Aprobaciones <span id="badge-aprob" class="badge"></span></button>
+    <button data-vista="cola">Cola y calendario</button>
+    <button data-vista="analiticas">Analíticas</button>
+    <button data-vista="conectores">Conectores</button>
+  </nav>
+  <div class="semana" id="semana"></div>
+</header>
+
+<main>
+  <section id="vista-oficina">
+    <div id="oficina" class="oficina"></div>
+    <aside id="detalle" class="detalle">
+      <h2>Oficina virtual</h2>
+      <p>Toca un agente para ver su rol, su estado y su tarea actual. Los estados salen de la cola real de trabajos: trabajando, esperando tu aprobación, listo o sin tareas.</p>
+      <p class="regla">Regla de oro: nadie publica, contacta ni gasta sin tu aprobación.</p>
+    </aside>
+  </section>
+
+  <section id="vista-aprobaciones" class="oculto">
+    <h2>Esperando tu aprobación</h2>
+    <div id="lista-aprobaciones"></div>
+  </section>
+
+  <section id="vista-cola" class="oculto">
+    <h2>Cola de trabajos de la semana</h2>
+    <table id="tabla-cola"></table>
+  </section>
+
+  <section id="vista-analiticas" class="oculto">
+    <h2>Analíticas</h2>
+    <div class="tarjetas" id="tarjetas-metricas"></div>
+    <h3>Analista de Ads — ¿vale la pena este gasto?</h3>
+    <form id="form-ads" class="form-ads">
+      <label>Gasto (CLP) <input type="number" id="ads-gasto" value="100000" min="0"></label>
+      <label>Leads <input type="number" id="ads-leads" value="20" min="0"></label>
+      <label>Ventas <input type="number" id="ads-ventas" value="4" min="0"></label>
+      <label>Ticket promedio (CLP) <input type="number" id="ads-ticket" value="500000" min="0"></label>
+      <label>Tasa de cierre (0–1) <input type="number" id="ads-cierre" value="0.2" step="0.05" min="0" max="1"></label>
+      <button type="submit">Analizar</button>
+    </form>
+    <div id="resultado-ads" class="resultado-ads"></div>
+    <h3>Simular antes de gastar</h3>
+    <form id="form-sim" class="form-ads">
+      <label>Presupuesto (CLP) <input type="number" id="sim-presupuesto" value="100000" min="0"></label>
+      <label>CPL estimado (CLP) <input type="number" id="sim-cpl" value="5000" min="1"></label>
+      <button type="submit">Simular</button>
+    </form>
+    <div id="resultado-sim" class="resultado-ads"></div>
+  </section>
+
+  <section id="vista-conectores" class="oculto">
+    <h2>Conectores</h2>
+    <div id="lista-conectores"></div>
+  </section>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

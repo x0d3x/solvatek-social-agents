@@ -1,0 +1,21 @@
+name = "solvatek-social-agents"
+main = "src/index.js"
+compatibility_date = "2026-12-03"
+
+# El panel (../panel) se sirve como assets estáticos del mismo Worker;
+# el Worker corre primero y responde las rutas /api/*.
+[assets]
+directory = "../panel"
+binding = "ASSETS"
+run_worker_first = true
+
+# Despliegue solo a pedido de Carlos, con deploy.py (cuenta personal).
+# La base D1 se crea en la fase 2 y su id se pega aquí:
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "solvatek-social-agents"
+# database_id = "<por crear>"
+
+[triggers]
+# El Orquestador corre los lunes 09:00 (America/Santiago aprox. UTC-3).
+crons = ["0 12 * * 1"]

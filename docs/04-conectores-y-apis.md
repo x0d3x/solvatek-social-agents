@@ -1,0 +1,36 @@
+# Conectores y APIs
+
+Principio: **solo APIs oficiales**. Nada de scraping ni automatización
+de navegador sobre las redes (riesgo de bloqueo de cuenta).
+
+| Conector | API | Uso | Estado |
+|---|---|---|---|
+| Instagram | Meta Graph API (cuenta profesional vinculada a Página) | Publicar imágenes/carruseles, leer insights | Conectado en Muse |
+| Facebook | Meta Graph API (Páginas) | Publicar, leer insights | Conectado en Muse |
+| Publicidad | Meta Marketing API | Leer gasto/resultados; crear campañas EN PAUSA | Conectado en Muse |
+| Gmail | Gmail API | Avisos de aprobación e informe semanal; leads SOLO si se define una etiqueta | Conectado en Muse |
+| Calendario | Google Calendar API | Calendario de contenido | Por conectar |
+| Gemini | Gemini API (AI Studio) | Texto (copys, SEO) e imagen (Nano Banana / Gemini Pro Image) | Clave usada en Clips Ultravirales |
+| Ideogram | Ideogram API | Piezas donde el texto dentro de la imagen es protagonista | Por conectar |
+
+## Límites oficiales que el diseño respeta
+
+- Instagram/Facebook: publicar e insights SÍ; **seguir/dejar de seguir NO**
+  → agente de Crecimiento semiautomático.
+- Los tokens vencen: el panel muestra salud por conector
+  (conectado / por vencer / caído) y avisa antes del vencimiento.
+- Secretos solo como secretos del Worker / bóveda. Nunca en el repo.
+
+## Gemini
+
+- Texto: modelos Gemini vía `generativelanguage.googleapis.com`.
+- Imagen: familia Nano Banana (Gemini Flash/Pro Image) para generar y
+  editar con imágenes de referencia de marca.
+- La clave se guarda como secreto; no se versiona.
+
+## Regla de infraestructura (Carlos, 2026-12-03)
+
+- **Los Workers de Clips Ultravirales NO se tocan** (ni su panel, ni su
+  Cerebro, ni sus secretos). Todo recurso de este sistema es **nuevo** y
+  propio: Worker `solvatek-social-agents`, su D1 y sus secretos.
+- El proyecto de Sebastián se usa solo como referencia de lectura.

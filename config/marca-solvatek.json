@@ -1,0 +1,33 @@
+{
+  "marca": "Solvatek",
+  "piloto": true,
+  "instagram": "@solvatek.cl",
+  "facebook": "Solvatek.cl",
+  "sitio": "https://www.solvatek.cl",
+  "contacto": {
+    "email": "contacto@solvatek.cl",
+    "whatsapp": "+56 9 2065 6862"
+  },
+  "paleta": {
+    "negro": "#171310",
+    "naranjo": "#FF5C00",
+    "blanco": "#FFFFFF"
+  },
+  "tono": "tuteo, directo, juvenil",
+  "alcance_fase_1": "solo publicaciones de imagenes (posts y carruseles); sin video ni narrador",
+  "formatos": [
+    "1080x1350",
+    "1080x1080"
+  ],
+  "canal_publicacion": "Instagram (@solvatek.cl) — la Página de Facebook es solo el vínculo técnico de la API",
+  "meta": {
+    "app_id": "1434569382080487",
+    "app_nombre": "Solvatek Social Agents",
+    "page_id": "1258802303994228",
+    "page_nombre": "Solvatek.cl",
+    "instagram": "@solvatek.cl",
+    "instagram_id": null,
+    "instagram_estado": "pendiente: vincular la cuenta profesional a la Página en Business Suite",
+    "tokens": "guardados como secretos del Worker (META_PAGE_TOKEN, META_USER_TOKEN, META_APP_SECRET); el depurador de Meta muestra caducidad Nunca para ambos tokens"
+  }
+}
