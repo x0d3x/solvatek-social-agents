@@ -10,6 +10,8 @@ Cada agente tiene especificación propia en `agents/`. Resumen de límites:
 - **Publicador**: solo API oficial de Meta; respeta cola, horario y anti-duplicados.
 - **Crecimiento**: SEMIAUTOMÁTICO. La API oficial no permite seguir personas;
   prepara listas e interacciones, la persona confirma en tandas cortas.
+  Sin dejar de seguir sistemático: prohibido para este agente (decisión
+  de Carlos, 2026-12-03); la lista de seguidos es cartera de prospectos.
 - **Métricas**: reporta por «cuentas alcanzadas» y multiplicador sobre la mediana,
   no por vistas crudas.
 - **Publicidad**: crea campañas SOLO en pausa; activar o subir presupuesto
