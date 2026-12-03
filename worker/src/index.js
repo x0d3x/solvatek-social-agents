@@ -3,7 +3,7 @@
 // El estado vive en memoria en esta fase; schema.sql deja las tablas D1
 // listas para persistirlo sin cambiar la API.
 
-import { estadoInicial, sincronizarAgentes, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector } from "./cola.js";
+import { estadoInicial, sincronizarAgentes, crearPlanSemanal, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector } from "./cola.js";
 
 let estado = null;
 function getEstado(env) {
@@ -45,6 +45,20 @@ async function cargarControl(env) {
   const e = getEstado(env);
   const p = await env.CONTROL.get("pausado");
   if (p !== null) e.pausado = p === "1";
+  // Inicio fresco: cola vaciada a propósito; al reanudar se genera el plan.
+  const fresco = (await env.CONTROL.get("inicio_fresco")) === "1";
+  // La cola vive en memoria por nodo: la bandera en KV es la autoridad.
+  // Mientras el inicio fresco esté activo, TODO nodo presenta la cola
+  // vacía, no solo el que recibió el reinicio. Y cuando la bandera se
+  // apaga (reanudar), cada nodo genera el mismo plan determinista, así
+  // todos convergen al mismo estado.
+  if (fresco) {
+    e.trabajos = [];
+    e.publicados = [];
+  } else if (e.inicioFresco && e.trabajos.length === 0) {
+    e.trabajos = crearPlanSemanal(e.semana);
+  }
+  e.inicioFresco = fresco;
   const d = await env.CONTROL.get("desconectados");
   if (d) for (const id of JSON.parse(d)) fijarConector(e, id, false);
   // APIs guardadas desde el panel: solo se marca que existen; el valor
@@ -130,9 +144,31 @@ export default {
     }
     if (ruta === "/api/pausa" && request.method === "POST") {
       const { pausar } = await request.json();
-      fijarPausa(getEstado(env), pausar);
+      const e = getEstado(env);
+      // Al reanudar desde un inicio fresco, recién ahí nace el trabajo:
+      // se genera el plan semanal completo en ese momento.
+      if (!pausar && e.inicioFresco) {
+        e.trabajos = crearPlanSemanal(e.semana);
+        e.inicioFresco = false;
+        if (env.CONTROL) await env.CONTROL.delete("inicio_fresco");
+      }
+      fijarPausa(e, pausar);
       await guardarPausa(env);
-      return json({ ok: true, pausado: getEstado(env).pausado });
+      return json({ ok: true, pausado: e.pausado });
+    }
+    if (ruta === "/api/reiniciar" && request.method === "POST") {
+      // Inicio fresco (pedido de Carlos): cola vacía y todo en cero,
+      // sistema pausado. Las claves asignadas NO se tocan: ni los
+      // secretos del Worker ni las APIs guardadas en KV, y los
+      // conectores quedan como están.
+      const e = getEstado(env);
+      e.trabajos = [];
+      e.publicados = [];
+      e.inicioFresco = true;
+      if (env.CONTROL) await env.CONTROL.put("inicio_fresco", "1");
+      fijarPausa(e, true);
+      await guardarPausa(env);
+      return json({ ok: true, pausado: true, trabajos: 0, inicioFresco: true });
     }
     if (ruta === "/api/conector" && request.method === "POST") {
       const { id, accion } = await request.json();

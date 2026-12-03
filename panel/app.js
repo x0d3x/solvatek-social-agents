@@ -91,6 +91,11 @@ $("#btn-salir").addEventListener("click", async () => {
 function pintar() {
   $("#semana").textContent = "Semana del " + estado.semana + " · " + estado.marca;
   $("#banner-pausa").classList.toggle("oculto", !estado.pausado);
+  if (estado.pausado) {
+    $("#banner-pausa").innerHTML = estado.inicioFresco
+      ? "⏸ <strong>Sistema en pausa — inicio fresco.</strong> La cola está vacía y todo en cero; al reanudar se generará el plan semanal y comenzará el trabajo."
+      : "⏸ <strong>Sistema en pausa.</strong> Nadie aprueba ni publica hasta que se reanude desde el botón Pausar/Reanudar.";
+  }
   $("#btn-pausa").textContent = estado.pausado ? "▶ Reanudar" : "⏸ Pausar";
   pintarOficina();
   pintarAprobaciones();
