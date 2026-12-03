@@ -179,18 +179,53 @@ function pintarMetricas() {
 }
 
 function pintarConectores() {
-  $("#lista-conectores").innerHTML = estado.conectores.map((c) => `
-    <div class="conector"><div><strong>${c.nombre}</strong><div class="via">${c.via}</div></div>
+  $("#lista-conectores").innerHTML = estado.conectores.map((c) => {
+    const sinApi = c.desconectado || ["pendiente_secreto", "por_conectar"].includes(c.estado);
+    return `
+    <div class="conector"><div><strong>${c.nombre}</strong><div class="via">${c.via}</div>
+    ${c.claveGuardada ? `<div class="via">API guardada ✓ (el valor no se muestra)</div>` : ""}
+    ${sinApi ? `<div class="api-clave">
+        <input type="password" data-api-input="${c.id}" placeholder="Pega aquí la API de ${c.nombre}" autocomplete="off">
+        <button class="btn-conector" data-guardar-api="${c.id}">Guardar API</button>
+      </div>` : ""}
+    </div>
     <span class="acciones-conector">
-      <span class="chip ${c.estado === "conectado" ? "publicado" : "esperando_aprobacion"}">${c.estado.replaceAll("_", " ")}</span>
+      <span class="chip ${c.estado === "conectado" || c.estado === "clave_guardada" ? "publicado" : "esperando_aprobacion"}">${c.estado.replaceAll("_", " ")}</span>
+      ${c.claveGuardada ? `<button class="btn-conector" data-quitar-api="${c.id}">Quitar API</button>` : ""}
       ${c.desconectado
         ? `<button class="btn-conector" data-reconectar="${c.id}">Reconectar</button>`
         : `<button class="btn-conector peligro" data-desconectar="${c.id}">Desconectar</button>`}
-    </span></div>`).join("");
+    </span></div>`;
+  }).join("");
   document.querySelectorAll("[data-desconectar]").forEach((b) =>
     b.addEventListener("click", () => fijarConectorPanel(b.dataset.desconectar, "desconectar")));
   document.querySelectorAll("[data-reconectar]").forEach((b) =>
     b.addEventListener("click", () => fijarConectorPanel(b.dataset.reconectar, "reconectar")));
+  document.querySelectorAll("[data-guardar-api]").forEach((b) =>
+    b.addEventListener("click", () => guardarApiPanel(b.dataset.guardarApi)));
+  document.querySelectorAll("[data-quitar-api]").forEach((b) =>
+    b.addEventListener("click", () => quitarApiPanel(b.dataset.quitarApi)));
+}
+
+async function guardarApiPanel(id) {
+  const input = document.querySelector(`[data-api-input="${id}"]`);
+  const clave = (input && input.value || "").trim();
+  if (!clave) { alert("Pega primero la API en el campo de texto."); return; }
+  try {
+    const r = await api("/api/conector/clave", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, clave }) });
+    if (!r.ok) alert("No se pudo guardar: " + r.error);
+  } catch (e) { alert("No se pudo guardar: error de red"); }
+  await cargar();
+  cambiarVista("conectores");
+}
+
+async function quitarApiPanel(id) {
+  try {
+    const r = await api("/api/conector/clave", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, accion: "borrar" }) });
+    if (!r.ok) alert("No se pudo quitar: " + r.error);
+  } catch (e) { alert("No se pudo quitar: error de red"); }
+  await cargar();
+  cambiarVista("conectores");
 }
 
 async function fijarConectorPanel(id, accion) {

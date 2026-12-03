@@ -9,9 +9,15 @@ let estado = null;
 function getEstado(env) {
   if (!estado) estado = estadoInicial();
   const gemini = estado.conectores.find((c) => c.id === "gemini");
-  if (gemini && env && env.GEMINI_API_KEY && !gemini.desconectado) {
+  if (gemini && env && (env.GEMINI_API_KEY || gemini.claveGuardada) && !gemini.desconectado) {
     gemini.estado = "clave_guardada";
-    gemini.via = "Gemini API — clave del proyecto Solvatek Social Agents (cferrerbickell) como secreto del Worker; imágenes del plan gratuito en 429 al probar (2026-12-03), texto disponible";
+    gemini.via = "Gemini API — clave entregada por Carlos y cargada como secreto del Worker (2026-12-03); autentica (50 modelos) pero la generación de imágenes responde 429: el proyecto de esa clave no tiene cuota de imagen (sin facturación)";
+  }
+  // Una API guardada desde el panel marca al conector como listo.
+  for (const c of estado.conectores) {
+    if (c.claveGuardada && !c.desconectado && ["pendiente_secreto", "por_conectar"].includes(c.estado)) {
+      c.estado = "clave_guardada";
+    }
   }
   const fb = estado.conectores.find((c) => c.id === "facebook");
   if (fb && env && env.META_PAGE_TOKEN && !fb.desconectado) {
@@ -41,11 +47,23 @@ async function cargarControl(env) {
   if (p !== null) e.pausado = p === "1";
   const d = await env.CONTROL.get("desconectados");
   if (d) for (const id of JSON.parse(d)) fijarConector(e, id, false);
+  // APIs guardadas desde el panel: solo se marca que existen; el valor
+  // jamás sale del KV ni se incluye en el estado que ve el panel.
+  for (const c of e.conectores) {
+    c.claveGuardada = (await env.CONTROL.get("clave:" + c.id)) !== null;
+  }
 }
-async function guardarControl(env) {
+// Escrituras separadas por clave: pausar nunca reescribe la lista de
+// desconectados ni al revés. Así, una lectura KV aún no propagada en un
+// nodo no puede revertir el cambio que hizo otro nodo (la pausa se perdía
+// o volvía sola por esa reescritura cruzada).
+async function guardarPausa(env) {
+  if (!env || !env.CONTROL) return;
+  await env.CONTROL.put("pausado", getEstado(env).pausado ? "1" : "0");
+}
+async function guardarDesconectados(env) {
   if (!env || !env.CONTROL) return;
   const e = getEstado(env);
-  await env.CONTROL.put("pausado", e.pausado ? "1" : "0");
   await env.CONTROL.put("desconectados", JSON.stringify(e.conectores.filter((c) => c.desconectado).map((c) => c.id)));
 }
 
@@ -70,14 +88,39 @@ export default {
     if (ruta === "/api/pausa" && request.method === "POST") {
       const { pausar } = await request.json();
       fijarPausa(getEstado(env), pausar);
-      await guardarControl(env);
+      await guardarPausa(env);
       return json({ ok: true, pausado: getEstado(env).pausado });
     }
     if (ruta === "/api/conector" && request.method === "POST") {
       const { id, accion } = await request.json();
       const r = fijarConector(getEstado(env), id, accion === "reconectar");
-      if (r.ok) await guardarControl(env);
+      if (r.ok) await guardarDesconectados(env);
       return json(r, r.ok ? 200 : 400);
+    }
+    if (ruta === "/api/conector/clave" && request.method === "POST") {
+      // Agregar o quitar la API de un conector desde el panel. El valor se
+      // guarda en KV y nunca se devuelve; guardar una API reconecta el
+      // conector si estaba desconectado.
+      const { id, accion, clave } = await request.json();
+      const e = getEstado(env);
+      const c = e.conectores.find((x) => x.id === id);
+      if (!c) return json({ ok: false, error: "conector no encontrado" }, 404);
+      if (!env.CONTROL) return json({ ok: false, error: "guardar APIs solo está disponible en el panel en línea" }, 400);
+      if (accion === "borrar") {
+        await env.CONTROL.delete("clave:" + id);
+        c.claveGuardada = false;
+        if (c.estado === "clave_guardada") c.estado = "por_conectar";
+        return json({ ok: true, id, claveGuardada: false });
+      }
+      const valor = (clave || "").trim();
+      if (valor.length < 8) return json({ ok: false, error: "la API pegada es demasiado corta" }, 400);
+      await env.CONTROL.put("clave:" + id, valor);
+      c.claveGuardada = true;
+      if (c.desconectado) {
+        fijarConector(e, id, true);
+        await guardarDesconectados(env);
+      }
+      return json({ ok: true, id, claveGuardada: true });
     }
     if (ruta === "/api/aprobar" && request.method === "POST") {
       if (getEstado(env).pausado) return json({ ok: false, error: "Sistema en pausa: reanúdalo para aprobar" }, 423);
@@ -101,6 +144,9 @@ export default {
     }
     if (ruta === "/api/plan" && request.method === "POST") {
       estado = estadoInicial();
+      // El plan nuevo no toca el control del dueño: se reaplica desde KV
+      // para que regenerar el plan nunca levante una pausa vigente.
+      await cargarControl(env);
       return json(getEstado(env));
     }
     if (ruta.startsWith("/api/")) return json({ error: "ruta no encontrada", ruta }, 404);

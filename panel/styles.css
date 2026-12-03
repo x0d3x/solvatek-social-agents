@@ -192,6 +192,11 @@ tr:last-child td { border-bottom: 0; }
 .btn-conector:hover { border-color: var(--negro); }
 .btn-conector.peligro { color: var(--rojo); border-color: var(--rojo); }
 .btn-conector.peligro:hover { background: #FDECEC; }
+.api-clave { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.api-clave input {
+  flex: 1 1 260px; min-height: 40px; padding: 9px 12px;
+  border: 1px solid var(--borde); border-radius: 8px; background: var(--fondo); color: var(--texto);
+}
 
 /* ---------- Responsive ---------- */
 @media (max-width: 720px) {
