@@ -161,6 +161,7 @@ $("#btn-generar").addEventListener("click", async () => {
       await cargar();
     } else {
       caja.innerHTML = `<div class="verif-item"><span class="marca-ok verif-mal">✗</span><div><strong>No se pudo generar</strong><p>${d.error || "Error desconocido"}${d.status === 429 ? " — el proyecto de la clave sigue sin cuota de imágenes (sin facturación)." : ""}</p></div></div>`;
+      await cargar(); // el fallo queda registrado en la tarjeta de Gemini
     }
   } catch {
     caja.innerHTML = "<p>No se pudo generar (¿sesión vencida?).</p>";
@@ -183,6 +184,7 @@ $("#btn-verificar").addEventListener("click", async () => {
         <span class="marca-ok ${r.ok === true ? "verif-ok" : r.ok === false ? "verif-mal" : "verif-na"}">${r.ok === true ? "✓" : r.ok === false ? "✗" : "–"}</span>
         <div><strong>${r.nombre}</strong><p>${r.detalle}</p></div>
       </div>`).join("");
+    await cargar(); // las tarjetas de conectores muestran la prueba recién hecha
   } catch {
     caja.innerHTML = "<p>No se pudo verificar (¿sesión vencida?).</p>";
   }
