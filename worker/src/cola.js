@@ -82,6 +82,7 @@ export function estadoInicial(fechaISO) {
     semana: fechaISO || new Date().toISOString().slice(0, 10),
     agentes: AGENTES.map((a) => ({ ...a, estado: "sin_tareas" })),
     trabajos: crearPlanSemanal(fechaISO),
+    pausado: false,
     publicados: [], // hashes ya publicados (anti-duplicados)
     conectores: [
       { id: "instagram", nombre: "Instagram (@solvatek.cl)", estado: "conectado", via: "Meta Graph API" },
@@ -153,4 +154,26 @@ export function simularAds({ presupuesto, cplEstimado, tasaCierre = 0.2, ticketP
   const leads = cplEstimado > 0 ? Math.floor(presupuesto / cplEstimado) : 0;
   const ventas = Math.floor(leads * tasaCierre);
   return { leads, ventas, ingresosEstimados: ventas * ticketPromedio };
+}
+
+// Pausa general: la fija solo el dueño desde el panel (con su clave).
+export function fijarPausa(estado, pausar) {
+  estado.pausado = !!pausar;
+  return estado;
+}
+
+// Desconexión lógica de un conector: el sistema deja de usarlo hasta
+// que el dueño lo reconecte desde el panel (con su clave).
+export function fijarConector(estado, id, conectar) {
+  const c = estado.conectores.find((x) => x.id === id);
+  if (!c) return { ok: false, error: "conector no encontrado" };
+  if (conectar) {
+    c.desconectado = false;
+    c.estado = c.base || "conectado";
+  } else {
+    if (!c.base) c.base = c.estado;
+    c.desconectado = true;
+    c.estado = "desconectado";
+  }
+  return { ok: true, conector: c };
 }

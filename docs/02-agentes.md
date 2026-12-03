@@ -6,7 +6,7 @@ Cada agente tiene especificación propia en `agents/`. Resumen de límites:
 - **Diseñador**: genera piezas sin texto quemado cuando el texto es crítico;
   el texto final se compone en plantilla (ver `docs/06-generacion-de-imagenes.md`).
 - **Redactor**: copys en español, tuteo, máx. 5 hashtags, primer renglón = gancho.
-- **SEO**: keywords por servicio + zona (Concón / Viña / Valparaíso), bio y títulos.
+- **SEO**: keywords por servicio + alcance nacional (Chile) e internacional, bio y títulos.
 - **Publicador**: solo API oficial de Meta; respeta cola, horario y anti-duplicados.
 - **Crecimiento**: SEMIAUTOMÁTICO. La API oficial no permite seguir personas;
   prepara listas e interacciones, la persona confirma en tandas cortas.

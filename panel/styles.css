@@ -72,3 +72,8 @@ th { background: var(--gris); color: var(--naranjo); }
 /* Conectores */
 .conector { display: flex; justify-content: space-between; gap: 10px; border: 2px solid var(--borde); background: var(--gris); padding: 12px; margin-bottom: 10px; }
 .conector .via { opacity: .75; font-size: 13px; }
+
+.banner-pausa { background:#7a1f1f; color:#fff; padding:10px 16px; border-radius:8px; margin:12px 0; }
+.btn-pausa { margin-left:12px; }
+.acciones-conector { display:flex; gap:8px; align-items:center; }
+.btn-conector { cursor:pointer; }

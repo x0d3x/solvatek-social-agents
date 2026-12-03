@@ -33,6 +33,8 @@ async function cargar() {
 
 function pintar() {
   $("#semana").textContent = "Semana del " + estado.semana + " · " + estado.marca;
+  $("#banner-pausa").classList.toggle("oculto", !estado.pausado);
+  $("#btn-pausa").textContent = estado.pausado ? "▶ Reanudar" : "⏸ Pausar";
   pintarOficina();
   pintarAprobaciones();
   pintarCola();
@@ -133,8 +135,42 @@ function pintarMetricas() {
 function pintarConectores() {
   $("#lista-conectores").innerHTML = estado.conectores.map((c) => `
     <div class="conector"><div><strong>${c.nombre}</strong><div class="via">${c.via}</div></div>
-    <span class="chip ${c.estado === "conectado" ? "publicado" : "esperando_aprobacion"}">${c.estado.replaceAll("_", " ")}</span></div>`).join("");
+    <span class="acciones-conector">
+      <span class="chip ${c.estado === "conectado" ? "publicado" : "esperando_aprobacion"}">${c.estado.replaceAll("_", " ")}</span>
+      ${c.desconectado
+        ? `<button class="btn-conector" data-reconectar="${c.id}">Reconectar</button>`
+        : `<button class="btn-conector" data-desconectar="${c.id}">Desconectar</button>`}
+    </span></div>`).join("");
+  document.querySelectorAll("[data-desconectar]").forEach((b) =>
+    b.addEventListener("click", () => fijarConectorPanel(b.dataset.desconectar, "desconectar")));
+  document.querySelectorAll("[data-reconectar]").forEach((b) =>
+    b.addEventListener("click", () => fijarConectorPanel(b.dataset.reconectar, "reconectar")));
 }
+
+async function conClave(mensaje) {
+  return prompt(mensaje + "\n(Clave del panel: solo Carlos la conoce)") || "";
+}
+
+async function fijarConectorPanel(id, accion) {
+  const clave = await conClave(accion === "desconectar" ? "Desconectar este conector" : "Reconectar este conector");
+  if (!clave) return;
+  try {
+    const r = await api("/api/conector", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, accion, clave }) });
+    if (!r.ok) alert("No se pudo: " + r.error);
+  } catch (e) { alert("No se pudo: clave inválida o error de red"); }
+  await cargar();
+}
+
+$("#btn-pausa").addEventListener("click", async () => {
+  const pausar = !(estado && estado.pausado);
+  const clave = await conClave(pausar ? "Pausar el sistema completo" : "Reanudar el sistema");
+  if (!clave) return;
+  try {
+    const r = await api("/api/pausa", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pausar, clave }) });
+    if (!r.ok) alert("No se pudo: " + r.error);
+  } catch (e) { alert("No se pudo: clave inválida o error de red"); }
+  await cargar();
+});
 
 function cambiarVista(nombre) {
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("activo", b.dataset.vista === nombre));

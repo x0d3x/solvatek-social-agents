@@ -19,3 +19,9 @@ run_worker_first = true
 [triggers]
 # El Orquestador corre los lunes 09:00 (America/Santiago aprox. UTC-3).
 crons = ["0 12 * * 1"]
+
+# Control del dueño (pausa y conectores desconectados): vive en KV para
+# que sea consistente en todos los nodos, no en memoria del Worker.
+[[kv_namespaces]]
+binding = "CONTROL"
+id = "3e06c33b185e4b04889d7d24a61b1039"

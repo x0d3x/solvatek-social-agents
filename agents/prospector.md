@@ -1,6 +1,6 @@
 # Agente: Prospector
 
-Busca pymes de la zona (Concón, Viña del Mar, Valparaíso) sin sitio web o con
+Busca pymes y empresas de TODO Chile y del extranjero (trabajo remoto) sin sitio web o con
 sitio caído/desactualizado, las puntúa por potencial y prepara el contacto.
 
 - Fuentes: datos públicos (Places, páginas de Facebook, directorios).
