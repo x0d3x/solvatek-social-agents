@@ -29,6 +29,17 @@ function getEstado(env) {
     ig.estado = "conectado";
     ig.via = "Meta Graph API — @solvatek.cl vinculado a la Página Solvatek.cl (verificado 2026-12-03), token de Página como secreto";
   }
+  // Honestidad de estados (2026-12-03): sin token de Meta asignado, los
+  // conectores de Meta NO están conectados aunque la lista base diga
+  // otra cosa. El token se obtuvo una vez y quedó revocado cuando
+  // Carlos ordenó cancelar todo; desde entonces no se regeneró.
+  const hayTokenMeta = !!(env && env.META_PAGE_TOKEN);
+  for (const c of estado.conectores) {
+    if (["instagram", "facebook", "meta-ads"].includes(c.id) && !hayTokenMeta && !c.claveGuardada && !c.desconectado && c.estado === "conectado") {
+      c.estado = "pendiente_secreto";
+      c.via = "Falta el token de la Página Solvatek.cl: se obtiene en la app de Meta «Solvatek Social Agents» (Explorador de la API Graph) y se pega en el campo API de aquí abajo.";
+    }
+  }
   // Piezas de imagen ya generadas (vista previa en el panel).
   estado.piezas = TEMAS_SEMANALES.filter((t) => t.imagen).map((t) => ({ tema: t.tema, titular: t.titular, imagen: "/" + t.imagen }));
   return sincronizarAgentes(estado);
