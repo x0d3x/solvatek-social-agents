@@ -277,7 +277,8 @@ function pintarMetricas() {
 
 function pintarConectores() {
   $("#lista-conectores").innerHTML = estado.conectores.map((c) => {
-    const sinApi = c.desconectado || ["pendiente_secreto", "por_conectar"].includes(c.estado);
+    const sinApi = c.desconectado || ["pendiente_secreto", "por_conectar", "sin_verificar"].includes(c.estado);
+    const colorChip = ["conectado", "clave_guardada"].includes(c.estado) ? "publicado" : c.estado === "con_error" ? "rechazado" : "esperando_aprobacion";
     return `
     <div class="conector"><div><strong>${c.nombre}</strong><div class="via">${c.via}</div>
     ${c.claveGuardada ? `<div class="via">API guardada ✓ (el valor no se muestra)</div>` : ""}
@@ -287,7 +288,7 @@ function pintarConectores() {
       </div>` : ""}
     </div>
     <span class="acciones-conector">
-      <span class="chip ${c.estado === "conectado" || c.estado === "clave_guardada" ? "publicado" : "esperando_aprobacion"}">${c.estado.replaceAll("_", " ")}</span>
+      <span class="chip ${colorChip}">${c.estado.replaceAll("_", " ")}</span>
       ${c.claveGuardada ? `<button class="btn-conector" data-quitar-api="${c.id}">Quitar API</button>` : ""}
       ${c.desconectado
         ? `<button class="btn-conector" data-reconectar="${c.id}">Reconectar</button>`

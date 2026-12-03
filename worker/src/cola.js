@@ -82,30 +82,42 @@ export const TEMAS_SEMANALES = [
   },
 ];
 
+// Lunes de la semana (YYYY-MM-DD) según la hora de Santiago: es la clave
+// con la que se guarda y se busca el plan semanal en D1.
+export function inicioSemana(fecha = new Date()) {
+  const local = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" }).format(fecha);
+  const d = new Date(local + "T00:00:00Z");
+  const desdeLunes = (d.getUTCDay() + 6) % 7;
+  d.setUTCDate(d.getUTCDate() - desdeLunes);
+  return d.toISOString().slice(0, 10);
+}
+
 // El Orquestador crea el plan: por cada tema, trabajos encadenados
 // Diseñador -> Redactor -> SEO -> Guardián -> (aprobación) -> Publicador.
-export function crearPlanSemanal(fechaISO = new Date().toISOString().slice(0, 10)) {
+// Los ids llevan la semana para que los planes de semanas distintas no
+// choquen en la base.
+export function crearPlanSemanal(fechaISO = inicioSemana()) {
   const trabajos = [];
   let n = 0;
   for (const tema of TEMAS_SEMANALES) {
     const base = { semana: fechaISO, tema: tema.tema, hash: hashContenido(tema.tema + "|" + tema.copy) };
-    trabajos.push({ id: `t${++n}`, agente: "disenador", tipo: "pieza_imagen", estado: "trabajando", detalle: tema.titular, imagen: tema.imagen, ...base });
-    trabajos.push({ id: `t${++n}`, agente: "redactor", tipo: "copy", estado: "en_cola", detalle: tema.copy, hashtags: tema.hashtags, ...base });
-    trabajos.push({ id: `t${++n}`, agente: "seo", tipo: "keyword", estado: "en_cola", detalle: tema.keyword, ...base });
-    trabajos.push({ id: `t${++n}`, agente: "guardian", tipo: "revision", estado: "en_cola", detalle: "QA de marca, datos y regla sin marcas de IA", ...base });
-    trabajos.push({ id: `t${++n}`, agente: "publicador", tipo: "publicacion", estado: "esperando_aprobacion", detalle: "Post de imagen 1080x1350 — Instagram y Facebook", ...base });
+    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "disenador", tipo: "pieza_imagen", estado: "trabajando", detalle: tema.titular, imagen: tema.imagen, ...base });
+    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "redactor", tipo: "copy", estado: "en_cola", detalle: tema.copy, hashtags: tema.hashtags, ...base });
+    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "seo", tipo: "keyword", estado: "en_cola", detalle: tema.keyword, ...base });
+    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "guardian", tipo: "revision", estado: "en_cola", detalle: "QA de marca, datos y regla sin marcas de IA", ...base });
+    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "publicador", tipo: "publicacion", estado: "esperando_aprobacion", detalle: "Post de imagen 1080x1350 — Instagram y Facebook", ...base });
   }
   // Trabajos fijos de la semana
-  trabajos.push({ id: `t${++n}`, agente: "prospector", tipo: "lista_prospectos", estado: "trabajando", detalle: "Nueva tanda de pymes sin web en Chile y el extranjero (datos públicos)", semana: fechaISO, tema: "Prospección", hash: hashContenido("prospeccion|" + fechaISO) });
-  trabajos.push({ id: `t${++n}`, agente: "metricas", tipo: "informe_semanal", estado: "en_cola", detalle: "Informe semanal: alcance, seguidores y mejores posts", semana: fechaISO, tema: "Informe", hash: hashContenido("informe|" + fechaISO) });
-  trabajos.push({ id: `t${++n}`, agente: "analista-ads", tipo: "informe_ads", estado: "en_cola", detalle: "Costo–beneficio de Ads: CPL, CPA, ROAS y semáforo", semana: fechaISO, tema: "Ads", hash: hashContenido("ads|" + fechaISO) });
+  trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "prospector", tipo: "lista_prospectos", estado: "trabajando", detalle: "Nueva tanda de pymes sin web en Chile y el extranjero (datos públicos)", semana: fechaISO, tema: "Prospección", hash: hashContenido("prospeccion|" + fechaISO) });
+  trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "metricas", tipo: "informe_semanal", estado: "en_cola", detalle: "Informe semanal: alcance, seguidores y mejores posts", semana: fechaISO, tema: "Informe", hash: hashContenido("informe|" + fechaISO) });
+  trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "analista-ads", tipo: "informe_ads", estado: "en_cola", detalle: "Costo–beneficio de Ads: CPL, CPA, ROAS y semáforo", semana: fechaISO, tema: "Ads", hash: hashContenido("ads|" + fechaISO) });
   return trabajos;
 }
 
-export function estadoInicial(fechaISO) {
+export function estadoInicial(fechaISO = inicioSemana()) {
   return {
     marca: "Solvatek",
-    semana: fechaISO || new Date().toISOString().slice(0, 10),
+    semana: fechaISO,
     agentes: AGENTES.map((a) => ({ ...a, estado: "sin_tareas" })),
     trabajos: crearPlanSemanal(fechaISO),
     pausado: false,
@@ -113,8 +125,8 @@ export function estadoInicial(fechaISO) {
     conectores: [
       { id: "instagram", nombre: "Instagram (@solvatek.cl)", estado: "conectado", via: "Meta Graph API" },
       { id: "facebook", nombre: "Facebook (Solvatek.cl)", estado: "conectado", via: "Meta Graph API" },
-      { id: "meta-ads", nombre: "Meta Ads", estado: "conectado", via: "Meta Marketing API" },
-      { id: "gmail", nombre: "Gmail", estado: "conectado", via: "Gmail API (avisos e informe)" },
+      { id: "meta-ads", nombre: "Meta Ads", estado: "sin_verificar", via: "Meta Marketing API — sin verificar: aún no hay una prueba real contra la API de anuncios (el token de la Página normalmente no da acceso a Ads)" },
+      { id: "gmail", nombre: "Gmail", estado: "por_conectar", via: "Gmail API — sin credenciales: los avisos e informes por correo todavía no funcionan" },
       { id: "gemini", nombre: "Gemini (imagen y texto)", estado: "pendiente_secreto", via: "Gemini API — guardar la clave como secreto del proyecto" },
       { id: "calendar", nombre: "Google Calendar", estado: "por_conectar", via: "Calendar API" },
       { id: "ideogram", nombre: "Ideogram (piezas con texto)", estado: "por_conectar", via: "Ideogram API" },
