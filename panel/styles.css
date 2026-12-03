@@ -214,6 +214,39 @@ tr:last-child td { border-bottom: 0; }
 .btn-ingresar:hover { background: #E04E00; }
 .login-error { color: var(--rojo); font-size: 13px; margin: 0; }
 
+/* ---------- Verificación de APIs ---------- */
+.btn-verificar {
+  min-height: 42px; padding: 10px 18px; margin-bottom: 16px; border-radius: 12px;
+  border: 1px solid var(--negro); background: var(--negro); color: #fff; font-weight: 700; cursor: pointer;
+}
+.btn-verificar:hover { background: #000; }
+.btn-verificar:disabled { opacity: .6; cursor: wait; }
+.verificacion { display: grid; gap: 8px; margin-bottom: 16px; }
+.verif-item {
+  display: flex; gap: 10px; align-items: flex-start; background: var(--superficie);
+  border: 1px solid var(--borde); border-radius: 12px; padding: 10px 14px;
+}
+.verif-item .marca-ok { font-weight: 800; }
+.verif-item p { margin: 2px 0 0; color: var(--suave); font-size: 13px; }
+.verif-ok { color: var(--verde); }
+.verif-mal { color: var(--rojo); }
+.verif-na { color: var(--suave); }
+
+/* ---------- Vista previa de imagen (visor) ---------- */
+.img-previa { cursor: zoom-in; }
+.miniaturas { display: flex; gap: 8px; flex-wrap: wrap; }
+.miniaturas img { width: 84px; height: 105px; object-fit: cover; border-radius: 8px; border: 1px solid var(--borde); }
+.visor {
+  position: fixed; inset: 0; z-index: 120; background: rgba(12, 10, 8, .88);
+  display: grid; place-items: center; align-content: center; gap: 12px; padding: 20px;
+}
+.visor img { max-width: min(92vw, 560px); max-height: 82vh; border-radius: 12px; box-shadow: var(--sombra); }
+.visor p { color: #fff; margin: 0; font-weight: 600; text-align: center; }
+.visor-cerrar {
+  position: absolute; top: 14px; right: 14px; width: 40px; height: 40px; border-radius: 50%;
+  border: 0; background: #fff; color: #111; font-size: 17px; cursor: pointer;
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 720px) {
   main { padding: 16px; }

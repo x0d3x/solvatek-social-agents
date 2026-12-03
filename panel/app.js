@@ -130,6 +130,44 @@ function cerrarDetalle() {
   $("#fondo-detalle").classList.add("oculto");
 }
 
+/* ---------- Vista previa ampliada de imágenes ---------- */
+function abrirVisor(src, texto) {
+  $("#visor-img").src = src;
+  $("#visor-txt").textContent = texto || "";
+  $("#visor").classList.remove("oculto");
+}
+function cerrarVisor() {
+  $("#visor").classList.add("oculto");
+  $("#visor-img").src = "";
+}
+document.addEventListener("click", (e) => {
+  const img = e.target.closest(".img-previa");
+  if (img) abrirVisor(img.getAttribute("src"), img.dataset.txt || img.alt || "");
+});
+$("#visor-cerrar").addEventListener("click", cerrarVisor);
+$("#visor").addEventListener("click", (e) => { if (e.target.id === "visor") cerrarVisor(); });
+
+/* ---------- Verificación de APIs conectadas ---------- */
+$("#btn-verificar").addEventListener("click", async () => {
+  const btn = $("#btn-verificar");
+  const caja = $("#resultado-verificacion");
+  btn.disabled = true;
+  btn.textContent = "Verificando…";
+  caja.innerHTML = "";
+  try {
+    const d = await api("/api/verificar", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    caja.innerHTML = d.resultados.map((r) => `
+      <div class="verif-item">
+        <span class="marca-ok ${r.ok === true ? "verif-ok" : r.ok === false ? "verif-mal" : "verif-na"}">${r.ok === true ? "✓" : r.ok === false ? "✗" : "–"}</span>
+        <div><strong>${r.nombre}</strong><p>${r.detalle}</p></div>
+      </div>`).join("");
+  } catch {
+    caja.innerHTML = "<p>No se pudo verificar (¿sesión vencida?).</p>";
+  }
+  btn.disabled = false;
+  btn.textContent = "Verificar APIs conectadas";
+});
+
 function verAgente(id) {
   const a = estado.agentes.find((x) => x.id === id);
   const mios = estado.trabajos.filter((t) => t.agente === id);
@@ -148,6 +186,7 @@ function verAgente(id) {
     ${a.tareaActual ? `<p><strong>Tarea actual:</strong> ${a.tareaActual}</p>` : ""}
     <p><strong>Trabajos esta semana (${mios.length}):</strong></p>
     ${mios.length ? `<ul>${mios.map((t) => `<li>${t.tema || t.tipo} — ${t.detalle}<span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></li>`).join("")}</ul>` : "<p>Sin trabajos asignados esta semana.</p>"}
+    ${a.id === "disenador" && estado.piezas && estado.piezas.length ? `<p><strong>Imágenes generadas (vista previa):</strong></p><div class="miniaturas">${estado.piezas.map((p) => `<img class="img-previa" src="${p.imagen}" alt="${p.tema}" data-txt="${p.tema}">`).join("")}</div><p class="ayuda">Toca una imagen para verla en grande.</p>` : ""}
     <p class="regla">Regla de oro: nadie publica, contacta ni gasta sin tu aprobación.</p>`;
   abrirDetalle();
 }
@@ -161,7 +200,7 @@ function pintarAprobaciones() {
     const copy = estado.trabajos.find((x) => x.tema === t.tema && x.tipo === "copy");
     return `<article class="pieza">
       <div class="pieza-head"><span class="arroba">@</span>solvatek.cl<span class="chip esperando_aprobacion">esperando aprobación</span></div>
-      ${pieza ? `<img src="${pieza.imagen}" alt="Pieza: ${t.tema}">` : ""}
+      ${pieza ? `<img class="img-previa" src="${pieza.imagen}" alt="Pieza: ${t.tema}" data-txt="${t.tema} — toca para ampliar">` : ""}
       <div class="pieza-body">
         <h3>${t.tema}</h3>
         <p>${t.detalle}</p>
@@ -296,7 +335,7 @@ document.addEventListener("click", (e) => {
 });
 $("#fondo-detalle").addEventListener("click", cerrarDetalle);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") cerrarDetalle();
+  if (e.key === "Escape") { if (!$("#visor").classList.contains("oculto")) cerrarVisor(); else cerrarDetalle(); }
 });
 
 const clp = (n) => n === null || n === undefined ? "—" : "$" + Math.round(n).toLocaleString("es-CL");

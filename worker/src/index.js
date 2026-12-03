@@ -3,7 +3,7 @@
 // El estado vive en memoria en esta fase; schema.sql deja las tablas D1
 // listas para persistirlo sin cambiar la API.
 
-import { estadoInicial, sincronizarAgentes, crearPlanSemanal, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector } from "./cola.js";
+import { estadoInicial, sincronizarAgentes, crearPlanSemanal, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES } from "./cola.js";
 
 let estado = null;
 function getEstado(env) {
@@ -29,7 +29,60 @@ function getEstado(env) {
     ig.estado = "conectado";
     ig.via = "Meta Graph API — @solvatek.cl vinculado a la Página Solvatek.cl (verificado 2026-12-03), token de Página como secreto";
   }
+  // Piezas de imagen ya generadas (vista previa en el panel).
+  estado.piezas = TEMAS_SEMANALES.filter((t) => t.imagen).map((t) => ({ tema: t.tema, titular: t.titular, imagen: "/" + t.imagen }));
   return sincronizarAgentes(estado);
+}
+
+// Verificación REAL de las APIs conectadas (botón del panel): prueba
+// cada servicio con la clave asignada (secreto del Worker o clave
+// guardada en KV) y reporta el resultado. Las claves nunca se devuelven.
+async function verificarApis(env) {
+  const resultados = [];
+  if (env.CONTROL) {
+    try {
+      await env.CONTROL.get("pausado");
+      resultados.push({ id: "control", nombre: "Control del panel (KV)", ok: true, detalle: "La base de control responde: pausa, conectores y claves guardadas están operativos." });
+    } catch {
+      resultados.push({ id: "control", nombre: "Control del panel (KV)", ok: false, detalle: "La base de control no respondió." });
+    }
+  }
+  const claveKV = async (id) => (env.CONTROL ? await env.CONTROL.get("clave:" + id) : null);
+  const claveGemini = env.GEMINI_API_KEY || (await claveKV("gemini"));
+  if (claveGemini) {
+    try {
+      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?key=" + encodeURIComponent(claveGemini), { signal: AbortSignal.timeout(15000) });
+      if (r.ok) {
+        const d = await r.json();
+        resultados.push({ id: "gemini", nombre: "Gemini (Google AI Studio)", ok: true, detalle: `Clave válida: Google responde con ${(d.models || []).length} modelos disponibles. La cuota de imágenes no se puede verificar sin generar una imagen.` });
+      } else {
+        resultados.push({ id: "gemini", nombre: "Gemini (Google AI Studio)", ok: false, detalle: `Google rechazó la clave (HTTP ${r.status}).` });
+      }
+    } catch {
+      resultados.push({ id: "gemini", nombre: "Gemini (Google AI Studio)", ok: false, detalle: "Sin respuesta de Google (red o tiempo agotado)." });
+    }
+  } else {
+    resultados.push({ id: "gemini", nombre: "Gemini (Google AI Studio)", ok: null, detalle: "Sin clave asignada." });
+  }
+  const tokenMeta = env.META_PAGE_TOKEN || (await claveKV("instagram")) || (await claveKV("facebook")) || (await claveKV("meta-ads"));
+  if (tokenMeta) {
+    try {
+      const r = await fetch("https://graph.facebook.com/v21.0/me?access_token=" + encodeURIComponent(tokenMeta), { signal: AbortSignal.timeout(15000) });
+      const d = await r.json();
+      if (r.ok) resultados.push({ id: "meta", nombre: "Meta (Instagram / Facebook)", ok: true, detalle: `Token válido: ${d.name || d.id || "cuenta verificada"}.` });
+      else resultados.push({ id: "meta", nombre: "Meta (Instagram / Facebook)", ok: false, detalle: "Meta rechazó el token: puede estar vencido o revocado." });
+    } catch {
+      resultados.push({ id: "meta", nombre: "Meta (Instagram / Facebook)", ok: false, detalle: "Sin respuesta de Meta (red o tiempo agotado)." });
+    }
+  } else {
+    resultados.push({ id: "meta", nombre: "Meta (Instagram / Facebook)", ok: null, detalle: "Sin token asignado: la publicación real aún no está conectada." });
+  }
+  for (const c of getEstado(env).conectores) {
+    if (c.claveGuardada && c.id !== "gemini") {
+      resultados.push({ id: c.id, nombre: c.nombre, ok: null, detalle: "Tiene una clave guardada en el panel; este servicio no ofrece una verificación remota simple." });
+    }
+  }
+  return resultados;
 }
 
 
@@ -137,6 +190,9 @@ export default {
     }
 
     if (ruta.startsWith("/api/")) await cargarControl(env);
+    if (ruta === "/api/verificar" && request.method === "POST") {
+      return json({ ok: true, resultados: await verificarApis(env) });
+    }
     if (ruta === "/api/estado") return json(getEstado(env));
     if (ruta === "/api/trabajos") return json(getEstado(env).trabajos);
     if (ruta === "/api/aprobaciones") {
