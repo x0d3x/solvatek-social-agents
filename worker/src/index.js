@@ -20,9 +20,15 @@ const IDS_PRUEBA = ["prueba-pieza", "prueba-pub"];
 // secreto del Worker, que queda de respaldo.
 async function claveGemini(env) {
   const kv = env && env.CONTROL ? await env.CONTROL.get("clave:gemini") : null;
-  if (kv) return { clave: kv, origen: "panel" };
-  if (env && env.GEMINI_API_KEY) return { clave: env.GEMINI_API_KEY, origen: "secreto del Worker" };
+  if (kv) return { clave: kv, origen: "panel " + fin(kv) };
+  if (env && env.GEMINI_API_KEY) return { clave: env.GEMINI_API_KEY, origen: "secreto del Worker " + fin(env.GEMINI_API_KEY) };
   return { clave: null, origen: null };
+}
+
+// Últimos 4 caracteres de una clave, como los muestra AI Studio: sirven
+// para saber cuál se está usando sin revelar el valor.
+function fin(clave) {
+  return clave ? "…" + String(clave).trim().slice(-4) : "";
 }
 
 // Resultado de la última prueba real de un servicio (se muestra en la
@@ -47,8 +53,8 @@ function getEstado(env) {
   if (gemini && !gemini.desconectado && (haySecretoGemini || gemini.claveGuardada)) {
     const pruebas = estado.pruebas || {};
     const origen = gemini.claveGuardada
-      ? "Usa la clave pegada en el panel" + (haySecretoGemini ? " (la del secreto del Worker queda de respaldo)" : "")
-      : "Usa la clave guardada como secreto del Worker (GEMINI_API_KEY)";
+      ? `Usa la clave pegada en el panel (${gemini.finClave})` + (haySecretoGemini ? `; la del secreto del Worker (${fin(env.GEMINI_API_KEY)}) queda de respaldo` : "")
+      : `Usa la clave guardada como secreto del Worker (GEMINI_API_KEY, ${fin(env.GEMINI_API_KEY)})`;
     gemini.via = [origen, textoPrueba("Verificación", pruebas.gemini), textoPrueba("Generación de imagen", pruebas["gemini-imagen"])].join(" · ");
     const fallo = [pruebas.gemini, pruebas["gemini-imagen"]].some((p) => p && p.ok === false);
     gemini.estado = fallo ? "con_error" : "clave_guardada";
@@ -121,13 +127,17 @@ async function verificarApis(env) {
   } else {
     resultados.push({ id: "gemini", nombre: "Gemini (Google AI Studio)", ok: null, detalle: "Sin clave asignada." });
   }
-  const tokenMeta = env.META_PAGE_TOKEN || (await claveKV("instagram")) || (await claveKV("facebook")) || (await claveKV("meta-ads"));
+  // Token de la Página: el secreto, o el pegado en Instagram/Facebook. El
+  // token de Meta Ads es otro permiso y no se mezcla con este.
+  const kvPagina = (await claveKV("instagram")) || (await claveKV("facebook"));
+  const tokenMeta = env.META_PAGE_TOKEN || kvPagina;
+  const origenMeta = env.META_PAGE_TOKEN ? "secreto del Worker " + fin(env.META_PAGE_TOKEN) : "panel " + fin(kvPagina);
   if (tokenMeta) {
     try {
       const r = await fetch("https://graph.facebook.com/v21.0/me?access_token=" + encodeURIComponent(tokenMeta), { signal: AbortSignal.timeout(15000) });
       const d = await r.json();
-      if (r.ok) resultados.push({ id: "meta", nombre: "Meta (Instagram / Facebook)", ok: true, detalle: `Token válido: ${d.name || d.id || "cuenta verificada"}.` });
-      else resultados.push({ id: "meta", nombre: "Meta (Instagram / Facebook)", ok: false, detalle: "Meta rechazó el token: puede estar vencido o revocado." });
+      if (r.ok) resultados.push({ id: "meta", nombre: "Meta (Instagram / Facebook)", ok: true, detalle: `Token válido (${origenMeta}): ${d.name || d.id || "cuenta verificada"}.` });
+      else resultados.push({ id: "meta", nombre: "Meta (Instagram / Facebook)", ok: false, detalle: `Meta rechazó el token (${origenMeta}): puede estar vencido o revocado.` });
     } catch {
       resultados.push({ id: "meta", nombre: "Meta (Instagram / Facebook)", ok: false, detalle: "Sin respuesta de Meta (red o tiempo agotado)." });
     }
@@ -165,7 +175,10 @@ async function cargarControl(env) {
     // APIs guardadas desde el panel: solo se marca que existen; el valor
     // jamás sale del KV ni se incluye en el estado que ve el panel.
     for (const c of e.conectores) {
-      c.claveGuardada = (await env.CONTROL.get("clave:" + c.id)) !== null;
+      const guardada = await env.CONTROL.get("clave:" + c.id);
+      c.claveGuardada = guardada !== null;
+      if (guardada) c.finClave = fin(guardada);
+      else delete c.finClave;
     }
     e.pruebas = {};
     for (const id of PRUEBAS) {
@@ -380,6 +393,11 @@ export default {
       const c = e.conectores.find((x) => x.id === id);
       if (!c) return json({ ok: false, error: "conector no encontrado" }, 404);
       if (!env.CONTROL) return json({ ok: false, error: "guardar APIs solo está disponible en el panel en línea" }, 400);
+      const valor = (clave || "").trim();
+      if (accion !== "borrar") {
+        if (valor.length < 8) return json({ ok: false, error: "la API pegada es demasiado corta" }, 400);
+        if (/\s/.test(valor)) return json({ ok: false, error: "la API pegada tiene espacios o saltos de línea: cópiala de nuevo" }, 400);
+      }
       // La clave cambia: las pruebas anteriores ya no dicen nada de ella.
       for (const pid of PRUEBAS.filter((x) => x.startsWith(id))) {
         await env.CONTROL.delete("prueba:" + pid);
@@ -388,13 +406,13 @@ export default {
       if (accion === "borrar") {
         await env.CONTROL.delete("clave:" + id);
         c.claveGuardada = false;
+        delete c.finClave;
         if (c.estado === "clave_guardada") c.estado = "por_conectar";
         return json({ ok: true, id, claveGuardada: false });
       }
-      const valor = (clave || "").trim();
-      if (valor.length < 8) return json({ ok: false, error: "la API pegada es demasiado corta" }, 400);
       await env.CONTROL.put("clave:" + id, valor);
       c.claveGuardada = true;
+      c.finClave = fin(valor);
       if (c.desconectado) {
         fijarConector(e, id, true);
         await guardarDesconectados(env);
