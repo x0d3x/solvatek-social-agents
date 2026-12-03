@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta v2 — Solvatek · Oficina de Agentes</title>
+<style>
+  :root{--negro:#181410;--naranjo:#FF5C00;--fondo:#F6F4EF;--card:#FFFFFF;--gris:#8A8378;--linea:#E8E2D8;
+  --verde:#1E9E4A;--ambar:#E8A100;--azul:#2470C2;--roja:#D33A2C;
+  --sombra:0 2px 10px rgba(24,20,16,.06),0 12px 32px rgba(24,20,16,.06);--radio:18px;}
+  *{box-sizing:border-box;margin:0;font-family:"Inter","Segoe UI",system-ui,sans-serif;}
+  body{background:var(--fondo);color:var(--negro);}
+  header{position:sticky;top:0;z-index:5;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--linea);
+    padding:14px 24px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;}
+  .logo{font-size:22px;font-weight:900;letter-spacing:.5px}.logo span{color:var(--naranjo)}
+  .logo small{display:block;font-size:9px;letter-spacing:3px;color:var(--gris);font-weight:700}
+  nav{display:flex;gap:6px;flex-wrap:wrap}
+  nav button{border:1px solid transparent;background:transparent;padding:8px 14px;border-radius:999px;font-weight:600;font-size:13px;cursor:pointer;color:#4A443C}
+  nav button.activo{background:var(--negro);color:#fff}
+  nav .badge{background:var(--naranjo);color:#fff;border-radius:999px;padding:0 7px;font-size:11px;margin-left:4px}
+  .head-right{margin-left:auto;display:flex;align-items:center;gap:12px}
+  .semana{font-size:12px;color:var(--gris)}
+  .btn-pausa{border:1.5px solid var(--negro);background:#fff;padding:8px 16px;border-radius:999px;font-weight:700;cursor:pointer}
+  .btn-pausa:hover{background:var(--negro);color:#fff}
+  main{max-width:1200px;margin:0 auto;padding:28px 20px 48px}
+  h2.titulo{font-size:19px;font-weight:800;margin:30px 0 14px;display:flex;align-items:center;gap:10px}
+  h2.titulo:first-child{margin-top:0}
+  h2 .sub{font-size:12px;color:var(--gris);font-weight:600}
+  .zonas{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px}
+  .zona{background:var(--card);border:1px solid var(--linea);border-radius:var(--radio);box-shadow:var(--sombra);padding:16px}
+  .zona h3{font-size:12px;text-transform:uppercase;letter-spacing:2px;color:#4A443C;display:flex;justify-content:space-between;margin-bottom:12px}
+  .zona h3 span{color:var(--gris);letter-spacing:0;text-transform:none;font-weight:600}
+  .agente{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;background:#FBFAF7;border:1px solid var(--linea);
+    border-radius:14px;padding:12px;margin-bottom:10px;cursor:pointer;transition:.15s}
+  .agente:hover{border-color:var(--negro);transform:translateY(-1px)}
+  .avatar{width:44px;height:44px;flex:0 0 44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;color:#fff}
+  .info{flex:1;min-width:0}
+  .nombre{font-weight:700;font-size:14.5px;display:block}
+  .estado{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;margin-top:3px;color:#4A443C}
+  .luz{width:9px;height:9px;border-radius:50%}
+  .luz.verde{background:var(--verde)}.luz.ambar{background:var(--ambar);animation:parpadeo 1.2s infinite}
+  .luz.azul{background:var(--azul)}.luz.gris{background:#C9C2B6}.luz.roja{background:var(--roja)}
+  @keyframes parpadeo{50%{opacity:.3}}
+  .tarea{font-size:12px;margin-top:7px;background:#FFF3EA;color:#7A3A12;border-radius:8px;padding:6px 9px;line-height:1.35}
+  .chevron{font-size:20px;color:var(--gris);align-self:center}
+  .aprobacion{display:grid;grid-template-columns:280px 1fr;background:var(--card);border:1px solid var(--linea);border-radius:var(--radio);overflow:hidden;box-shadow:var(--sombra)}
+  .aprobacion img{width:100%;height:100%;object-fit:cover;display:block}
+  .aprobacion .cuerpo{padding:20px}
+  .cuenta{display:flex;align-items:center;gap:9px;font-weight:800;margin-bottom:10px}
+  .cuenta .avatar{width:32px;height:32px;flex-basis:32px;font-size:12px;border-radius:50%;background:var(--naranjo)}
+  .copy{font-size:14px;line-height:1.55;color:#33302B}.hash{color:var(--azul);font-size:13px;margin-top:8px}
+  .acciones{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+  .btn-aprobar{background:var(--naranjo);color:#fff;border:none;padding:12px 22px;border-radius:999px;font-size:14.5px;font-weight:800;cursor:pointer}
+  .btn-aprobar:hover{background:#E04E00}
+  .btn-rechazar{background:#fff;color:var(--negro);border:1.5px solid var(--linea);padding:12px 22px;border-radius:999px;font-size:14.5px;font-weight:800;cursor:pointer}
+  .aviso{margin-top:30px;font-size:12px;color:var(--gris)}
+  /* ---------- Detalle del agente ---------- */
+  .fondo-detalle{position:fixed;inset:0;background:rgba(24,20,16,.45);opacity:0;pointer-events:none;transition:.2s;z-index:9}
+  .fondo-detalle.abierto{opacity:1;pointer-events:auto}
+  .detalle{position:fixed;top:0;right:0;height:100%;width:min(400px,92vw);background:#fff;z-index:10;box-shadow:-16px 0 40px rgba(0,0,0,.18);
+    transform:translateX(105%);transition:.25s;padding:26px;overflow-y:auto}
+  .detalle.abierto{transform:none}
+  .detalle .cerrar{position:absolute;top:16px;right:16px;border:1px solid var(--linea);background:#fff;width:34px;height:34px;border-radius:50%;font-size:16px;cursor:pointer}
+  .detalle .avatar{width:64px;height:64px;flex-basis:64px;font-size:22px;border-radius:16px}
+  .detalle h3{font-size:21px;margin:14px 0 2px}
+  .detalle .zona-txt{color:var(--gris);font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px}
+  .detalle .rol{font-size:14px;line-height:1.55;color:#33302B;margin-top:12px}
+  .detalle .bloque{margin-top:18px}
+  .detalle .bloque h4{font-size:11px;text-transform:uppercase;letter-spacing:2px;color:var(--gris);margin-bottom:8px}
+  .detalle .tarea-grande{background:#FFF3EA;border-radius:12px;padding:12px;font-size:13.5px;line-height:1.45}
+  .trabajo{border:1px solid var(--linea);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+  .trabajo .t-tipo{font-weight:700;font-size:13px}
+  .trabajo .t-det{font-size:12.5px;color:#4A443C;margin-top:2px;line-height:1.4}
+  .chip{display:inline-block;font-size:10.5px;font-weight:800;padding:2px 9px;border-radius:999px;background:#F1EDE4;color:#4A443C;margin-top:6px;text-transform:uppercase;letter-spacing:.4px}
+  .chip.esperando_aprobacion,.chip.esperando-aprobacion{background:#FCEFC7;color:#7A5A00}
+  .chip.trabajando{background:#D9F2E0;color:#14532D}
+  .chip.en_cola,.chip.en-cola{background:#DCEBFA;color:#1D4E79}
+  @media (max-width:640px){.aprobacion{grid-template-columns:1fr}.aprobacion img{max-height:300px}}
+</style></head>
+<body>
+<header>
+  <div class="logo">SOLVA<span>TEK</span><small>OFICINA DE AGENTES</small></div>
+  <nav><button class="activo">Oficina</button><button>Aprobaciones <span class="badge">3</span></button><button>Cola</button><button>Analíticas</button><button>Conectores</button></nav>
+  <div class="head-right"><span class="semana">Semana del 2026-12-03 · Chile + extranjero</span><button class="btn-pausa">⏸ Pausar</button></div>
+</header>
+<main>
+  <h2 class="titulo">La oficina ahora <span class="sub">— toca un agente para ver su detalle</span></h2>
+  <div class="zonas"><section class="zona"><h3>Central<span>1 agente</span></h3><button class="agente" onclick="verAgente('orquestador')">
+      <span class="avatar" style="background:#171310">O</span>
+      <span class="info"><span class="nombre">Orquestador</span>
+      <span class="estado"><span class="luz gris"></span>Sin tareas</span></span>
+      <span class="chevron">›</span></button></section>
+<section class="zona"><h3>Diseño<span>1 agente</span></h3><button class="agente" onclick="verAgente('disenador')">
+      <span class="avatar" style="background:#FF5C00">D</span>
+      <span class="info"><span class="nombre">Diseñador</span>
+      <span class="estado"><span class="luz verde"></span>Trabajando</span><div class="tarea">Tu negocio necesita una web que venda, no un folleto</div></span>
+      <span class="chevron">›</span></button></section>
+<section class="zona"><h3>Contenido<span>2 agentes</span></h3><button class="agente" onclick="verAgente('redactor')">
+      <span class="avatar" style="background:#2470C2">R</span>
+      <span class="info"><span class="nombre">Redactor</span>
+      <span class="estado"><span class="luz azul"></span>En cola</span></span>
+      <span class="chevron">›</span></button><button class="agente" onclick="verAgente('seo')">
+      <span class="avatar" style="background:#2470C2">S</span>
+      <span class="info"><span class="nombre">SEO</span>
+      <span class="estado"><span class="luz azul"></span>En cola</span></span>
+      <span class="chevron">›</span></button></section>
+<section class="zona"><h3>Publicación<span>1 agente</span></h3><button class="agente" onclick="verAgente('publicador')">
+      <span class="avatar" style="background:#E8A100">P</span>
+      <span class="info"><span class="nombre">Publicador</span>
+      <span class="estado"><span class="luz ambar"></span>Esperando tu aprobación</span><div class="tarea">Post de imagen 1080x1350 — Instagram y Facebook</div></span>
+      <span class="chevron">›</span></button></section>
+<section class="zona"><h3>Ventas<span>4 agentes</span></h3><button class="agente" onclick="verAgente('crecimiento')">
+      <span class="avatar" style="background:#1E9E4A">C</span>
+      <span class="info"><span class="nombre">Crecimiento</span>
+      <span class="estado"><span class="luz gris"></span>Sin tareas</span></span>
+      <span class="chevron">›</span></button><button class="agente" onclick="verAgente('prospector')">
+      <span class="avatar" style="background:#1E9E4A">P</span>
+      <span class="info"><span class="nombre">Prospector</span>
+      <span class="estado"><span class="luz verde"></span>Trabajando</span><div class="tarea">Nueva tanda de pymes sin web en Concón (datos públicos)</div></span>
+      <span class="chevron">›</span></button><button class="agente" onclick="verAgente('atencion')">
+      <span class="avatar" style="background:#1E9E4A">A</span>
+      <span class="info"><span class="nombre">Atención</span>
+      <span class="estado"><span class="luz gris"></span>Sin tareas</span></span>
+      <span class="chevron">›</span></button><button class="agente" onclick="verAgente('casos-de-exito')">
+      <span class="avatar" style="background:#1E9E4A">CD</span>
+      <span class="info"><span class="nombre">Casos de éxito</span>
+      <span class="estado"><span class="luz gris"></span>Sin tareas</span></span>
+      <span class="chevron">›</span></button></section>
+<section class="zona"><h3>Datos<span>3 agentes</span></h3><button class="agente" onclick="verAgente('metricas')">
+      <span class="avatar" style="background:#6C4BD8">M</span>
+      <span class="info"><span class="nombre">Métricas</span>
+      <span class="estado"><span class="luz azul"></span>En cola</span></span>
+      <span class="chevron">›</span></button><button class="agente" onclick="verAgente('analista-ads')">
+      <span class="avatar" style="background:#6C4BD8">AD</span>
+      <span class="info"><span class="nombre">Analista de Ads</span>
+      <span class="estado"><span class="luz azul"></span>En cola</span></span>
+      <span class="chevron">›</span></button><button class="agente" onclick="verAgente('guardian')">
+      <span class="avatar" style="background:#6C4BD8">G</span>
+      <span class="info"><span class="nombre">Guardián</span>
+      <span class="estado"><span class="luz azul"></span>En cola</span></span>
+      <span class="chevron">›</span></button></section>
+<section class="zona"><h3>Ads<span>1 agente</span></h3><button class="agente" onclick="verAgente('publicidad')">
+      <span class="avatar" style="background:#B03A8C">P</span>
+      <span class="info"><span class="nombre">Publicidad</span>
+      <span class="estado"><span class="luz gris"></span>Sin tareas</span></span>
+      <span class="chevron">›</span></button></section></div>
+
+  <h2 class="titulo">Esperando tu aprobación</h2>
+  <div class="aprobacion">
+    <img src="https://solvatek-social-agents.cferrerbickell.workers.dev/assets/post-web.png" alt="Pieza: Páginas web que venden">
+    <div class="cuerpo">
+      <div class="cuenta"><span class="avatar">S</span> solvatek.cl · Instagram</div>
+      <p class="copy"><strong>Páginas web que venden.</strong> Tu negocio necesita una web que venda, no un folleto: diseño que convierte visitas en clientes, con WhatsApp a un toque y carga rápida.</p>
+      <p class="hash">#PymesChile #DiseñoWeb #Emprendedores #Solvatek</p>
+      <div class="acciones"><button class="btn-aprobar">✓ Aprobar y publicar</button><button class="btn-rechazar">Rechazar</button></div>
+    </div>
+  </div>
+  <p class="aviso">Maqueta v2 estilo Canva (limpia y ordenada), con los datos reales de hoy. Cada agente se puede tocar para ver su detalle. Nada está aplicado al panel todavía.</p>
+</main>
+
+<div class="fondo-detalle" id="fondo" onclick="cerrar()"></div>
+<aside class="detalle" id="detalle">
+  <button class="cerrar" onclick="cerrar()">✕</button>
+  <span class="avatar" id="d-avatar">–</span>
+  <h3 id="d-nombre">Agente</h3>
+  <div class="zona-txt" id="d-zona"></div>
+  <p class="rol" id="d-rol"></p>
+  <div class="bloque"><h4>Estado</h4><div class="estado" style="font-size:13px"><span class="luz" id="d-luz"></span><span id="d-estado"></span></div></div>
+  <div class="bloque"><h4>Tarea actual</h4><div class="tarea-grande" id="d-tarea"></div></div>
+  <div class="bloque"><h4>Trabajos de esta semana</h4><div id="d-trabajos"></div></div>
+</aside>
+<script>
+const DATOS = {"orquestador": {"nombre": "Orquestador", "zona": "Central", "rol": "Planifica la semana, reparte tareas y pide aprobación", "estado": "Sin tareas", "luz": "gris", "color": "#171310", "iniciales": "O", "tarea": "—", "trabajos": []}, "disenador": {"nombre": "Diseñador", "zona": "Diseño", "rol": "Genera las piezas de imagen con la identidad de marca", "estado": "Trabajando", "luz": "verde", "color": "#FF5C00", "iniciales": "D", "tarea": "Tu negocio necesita una web que venda, no un folleto", "trabajos": [{"tipo": "pieza imagen", "tema": "Páginas web que venden", "estado": "trabajando", "detalle": "Tu negocio necesita una web que venda, no un folleto"}, {"tipo": "pieza imagen", "tema": "Sistema de gestión para tu empresa", "estado": "trabajando", "detalle": "Ordena tu empresa: inventario, facturas y gastos en un solo sistema"}, {"tipo": "pieza imagen", "tema": "Que te encuentren en Google", "estado": "trabajando", "detalle": "Si no apareces en Google, tus clientes encuentran a otro"}]}, "redactor": {"nombre": "Redactor", "zona": "Contenido", "rol": "Copys, títulos y hashtags", "estado": "En cola", "luz": "azul", "color": "#2470C2", "iniciales": "R", "tarea": "—", "trabajos": [{"tipo": "copy", "tema": "Páginas web que venden", "estado": "en cola", "detalle": "Creamos páginas web a medida para pymes de Concón y Viña: rápidas, con WhatsApp a un toque y listas para que te encuentren en Google. Escríbenos y cotiza la tuya."}, {"tipo": "copy", "tema": "Sistema de gestión para tu empresa", "estado": "en cola", "detalle": "Deja las planillas sueltas. Un sistema de gestión a medida ordena tu inventario, tus facturas y tus gastos en un solo lugar. Hecho para tu negocio, no al revés."}, {"tipo": "copy", "tema": "Que te encuentren en Google", "estado": "en cola", "detalle": "Posicionamiento local para que cuando busquen tu rubro en Concón o Viña, aparezcas tú. Web rápida, ficha de Google ordenada y contenido que responde lo que tus clientes preguntan."}]}, "seo": {"nombre": "SEO", "zona": "Contenido", "rol": "Keywords y descubribilidad", "estado": "En cola", "luz": "azul", "color": "#2470C2", "iniciales": "S", "tarea": "—", "trabajos": [{"tipo": "keyword", "tema": "Páginas web que venden", "estado": "en cola", "detalle": "desarrollo web Concón"}, {"tipo": "keyword", "tema": "Sistema de gestión para tu empresa", "estado": "en cola", "detalle": "sistema de gestión empresas Chile"}, {"tipo": "keyword", "tema": "Que te encuentren en Google", "estado": "en cola", "detalle": "posicionamiento web Viña del Mar"}]}, "publicador": {"nombre": "Publicador", "zona": "Publicación", "rol": "Cola y publicación vía API oficial de Meta", "estado": "Esperando tu aprobación", "luz": "ambar", "color": "#E8A100", "iniciales": "P", "tarea": "Post de imagen 1080x1350 — Instagram y Facebook", "trabajos": [{"tipo": "publicacion", "tema": "Páginas web que venden", "estado": "esperando aprobacion", "detalle": "Post de imagen 1080x1350 — Instagram y Facebook"}, {"tipo": "publicacion", "tema": "Sistema de gestión para tu empresa", "estado": "esperando aprobacion", "detalle": "Post de imagen 1080x1350 — Instagram y Facebook"}, {"tipo": "publicacion", "tema": "Que te encuentren en Google", "estado": "esperando aprobacion", "detalle": "Post de imagen 1080x1350 — Instagram y Facebook"}]}, "crecimiento": {"nombre": "Crecimiento", "zona": "Ventas", "rol": "Cuentas objetivo y tandas de interacción", "estado": "Sin tareas", "luz": "gris", "color": "#1E9E4A", "iniciales": "C", "tarea": "—", "trabajos": []}, "prospector": {"nombre": "Prospector", "zona": "Ventas", "rol": "Pymes sin web, puntuadas, con pitch listo", "estado": "Trabajando", "luz": "verde", "color": "#1E9E4A", "iniciales": "P", "tarea": "Nueva tanda de pymes sin web en Concón (datos públicos)", "trabajos": [{"tipo": "lista prospectos", "tema": "Prospección", "estado": "trabajando", "detalle": "Nueva tanda de pymes sin web en Concón (datos públicos)"}]}, "atencion": {"nombre": "Atención", "zona": "Ventas", "rol": "Clasifica consultas y DMs, deriva a WhatsApp", "estado": "Sin tareas", "luz": "gris", "color": "#1E9E4A", "iniciales": "A", "tarea": "—", "trabajos": []}, "casos-de-exito": {"nombre": "Casos de éxito", "zona": "Ventas", "rol": "Trabajos entregados convertidos en prueba social", "estado": "Sin tareas", "luz": "gris", "color": "#1E9E4A", "iniciales": "CD", "tarea": "—", "trabajos": []}, "metricas": {"nombre": "Métricas", "zona": "Datos", "rol": "Insights, ranking e informe semanal", "estado": "En cola", "luz": "azul", "color": "#6C4BD8", "iniciales": "M", "tarea": "—", "trabajos": [{"tipo": "informe semanal", "tema": "Informe", "estado": "en cola", "detalle": "Informe semanal: alcance, seguidores y mejores posts"}]}, "analista-ads": {"nombre": "Analista de Ads", "zona": "Datos", "rol": "Costo–beneficio de Meta Ads", "estado": "En cola", "luz": "azul", "color": "#6C4BD8", "iniciales": "AD", "tarea": "—", "trabajos": [{"tipo": "informe ads", "tema": "Ads", "estado": "en cola", "detalle": "Costo–beneficio de Ads: CPL, CPA, ROAS y semáforo"}]}, "publicidad": {"nombre": "Publicidad", "zona": "Ads", "rol": "Campañas de Meta Ads creadas en pausa", "estado": "Sin tareas", "luz": "gris", "color": "#B03A8C", "iniciales": "P", "tarea": "—", "trabajos": []}, "guardian": {"nombre": "Guardián", "zona": "Datos", "rol": "QA final de marca y de datos", "estado": "En cola", "luz": "azul", "color": "#6C4BD8", "iniciales": "G", "tarea": "—", "trabajos": [{"tipo": "revision", "tema": "Páginas web que venden", "estado": "en cola", "detalle": "QA de marca, datos y regla sin marcas de IA"}, {"tipo": "revision", "tema": "Sistema de gestión para tu empresa", "estado": "en cola", "detalle": "QA de marca, datos y regla sin marcas de IA"}, {"tipo": "revision", "tema": "Que te encuentren en Google", "estado": "en cola", "detalle": "QA de marca, datos y regla sin marcas de IA"}]}};
+function verAgente(id){
+  const a = DATOS[id]; if(!a) return;
+  document.getElementById("d-avatar").textContent = a.iniciales;
+  document.getElementById("d-avatar").style.background = a.color;
+  document.getElementById("d-nombre").textContent = a.nombre;
+  document.getElementById("d-zona").textContent = "Zona " + a.zona;
+  document.getElementById("d-rol").textContent = a.rol;
+  document.getElementById("d-luz").className = "luz " + a.luz;
+  document.getElementById("d-estado").textContent = a.estado;
+  document.getElementById("d-tarea").textContent = a.tarea;
+  document.getElementById("d-trabajos").innerHTML = a.trabajos.length ? a.trabajos.map(t =>
+    `<div class="trabajo"><div class="t-tipo">${t.tipo}${t.tema ? " — " + t.tema : ""}</div><div class="t-det">${t.detalle}</div><span class="chip ${t.estado.replaceAll(" ","-")}">${t.estado}</span></div>`).join("")
+    : "<p style='font-size:13px;color:#8A8378'>Sin trabajos asignados esta semana.</p>";
+  document.getElementById("detalle").classList.add("abierto");
+  document.getElementById("fondo").classList.add("abierto");
+}
+function cerrar(){
+  document.getElementById("detalle").classList.remove("abierto");
+  document.getElementById("fondo").classList.remove("abierto");
+}
+document.addEventListener("keydown", e => { if(e.key === "Escape") cerrar(); });
+</script>
+</body></html>

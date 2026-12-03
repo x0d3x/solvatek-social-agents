@@ -8,7 +8,7 @@
 </head>
 <body>
 <header>
-  <div class="logo">SOLVA<span>TEK</span></div>
+  <div class="logo">SOLVA<span>TEK</span><small>OFICINA DE AGENTES</small></div>
   <nav>
     <button data-vista="oficina" class="activo">Oficina</button>
     <button data-vista="aprobaciones">Aprobaciones <span id="badge-aprob" class="badge"></span></button>
@@ -23,8 +23,11 @@
 <main>
   <div id="banner-pausa" class="banner-pausa oculto">⏸ <strong>Sistema en pausa.</strong> Nadie aprueba, publica ni desconecta hasta que Carlos lo reanude con su clave.</div>
   <section id="vista-oficina">
+    <p class="pista">Toca un agente para ver su detalle: rol, estado, tarea actual y sus trabajos de la semana.</p>
     <div id="oficina" class="oficina"></div>
-    <aside id="detalle" class="detalle">
+    <div id="fondo-detalle" class="fondo-detalle oculto"></div>
+    <aside id="detalle" class="detalle" aria-label="Detalle del agente">
+      <button class="btn-cerrar" data-cerrar aria-label="Cerrar detalle">✕</button>
       <h2>Oficina virtual</h2>
       <p>Toca un agente para ver su rol, su estado y su tarea actual. Los estados salen de la cola real de trabajos: trabajando, esperando tu aprobación, listo o sin tareas.</p>
       <p class="regla">Regla de oro: nadie publica, contacta ni gasta sin tu aprobación.</p>
@@ -38,7 +41,7 @@
 
   <section id="vista-cola" class="oculto">
     <h2>Cola de trabajos de la semana</h2>
-    <table id="tabla-cola"></table>
+    <div class="tabla-scroll"><table id="tabla-cola"></table></div>
   </section>
 
   <section id="vista-analiticas" class="oculto">

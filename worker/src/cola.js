@@ -32,10 +32,10 @@ export function hashContenido(texto) {
 export const TEMAS_SEMANALES = [
   {
     tema: "Páginas web que venden",
-    keyword: "desarrollo web Concón",
+    keyword: "desarrollo web Chile",
     titular: "Tu negocio necesita una web que venda, no un folleto",
-    copy: "Creamos páginas web a medida para pymes de Concón y Viña: rápidas, con WhatsApp a un toque y listas para que te encuentren en Google. Escríbenos y cotiza la tuya.",
-    hashtags: ["DesarrolloWeb", "PymesChile", "Concon", "Solvatek"],
+    copy: "Creamos páginas web a medida para pymes de todo Chile: rápidas, con WhatsApp a un toque y listas para que te encuentren en Google. Escríbenos y cotiza la tuya.",
+    hashtags: ["DesarrolloWeb", "PymesChile", "Chile", "Solvatek"],
     imagen: "assets/post-web.png",
   },
   {
@@ -48,10 +48,10 @@ export const TEMAS_SEMANALES = [
   },
   {
     tema: "Que te encuentren en Google",
-    keyword: "posicionamiento web Viña del Mar",
+    keyword: "posicionamiento web Chile",
     titular: "Si no apareces en Google, tus clientes encuentran a otro",
-    copy: "Posicionamiento local para que cuando busquen tu rubro en Concón o Viña, aparezcas tú. Web rápida, ficha de Google ordenada y contenido que responde lo que tus clientes preguntan.",
-    hashtags: ["SEO", "GoogleBusiness", "Concon", "Solvatek"],
+    copy: "Posicionamiento para que cuando busquen tu rubro en Chile o desde el extranjero, aparezcas tú. Web rápida, ficha de Google ordenada y contenido que responde lo que tus clientes preguntan.",
+    hashtags: ["SEO", "GoogleBusiness", "Chile", "Solvatek"],
     imagen: "assets/post-seo.png",
   },
 ];
@@ -70,7 +70,7 @@ export function crearPlanSemanal(fechaISO = new Date().toISOString().slice(0, 10
     trabajos.push({ id: `t${++n}`, agente: "publicador", tipo: "publicacion", estado: "esperando_aprobacion", detalle: "Post de imagen 1080x1350 — Instagram y Facebook", ...base });
   }
   // Trabajos fijos de la semana
-  trabajos.push({ id: `t${++n}`, agente: "prospector", tipo: "lista_prospectos", estado: "trabajando", detalle: "Nueva tanda de pymes sin web en Concón (datos públicos)", semana: fechaISO, tema: "Prospección", hash: hashContenido("prospeccion|" + fechaISO) });
+  trabajos.push({ id: `t${++n}`, agente: "prospector", tipo: "lista_prospectos", estado: "trabajando", detalle: "Nueva tanda de pymes sin web en Chile y el extranjero (datos públicos)", semana: fechaISO, tema: "Prospección", hash: hashContenido("prospeccion|" + fechaISO) });
   trabajos.push({ id: `t${++n}`, agente: "metricas", tipo: "informe_semanal", estado: "en_cola", detalle: "Informe semanal: alcance, seguidores y mejores posts", semana: fechaISO, tema: "Informe", hash: hashContenido("informe|" + fechaISO) });
   trabajos.push({ id: `t${++n}`, agente: "analista-ads", tipo: "informe_ads", estado: "en_cola", detalle: "Costo–beneficio de Ads: CPL, CPA, ROAS y semáforo", semana: fechaISO, tema: "Ads", hash: hashContenido("ads|" + fechaISO) });
   return trabajos;

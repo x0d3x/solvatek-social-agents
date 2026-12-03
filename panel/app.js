@@ -15,6 +15,20 @@ const TXT_ESTADO = {
   sin_tareas: "sin tareas",
 };
 
+// Color de acento por zona (maqueta Canva aprobada): banda de la tarjeta,
+// avatar y detalles comparten el mismo color.
+const ZONA_COLOR = {
+  Central: "#181410",
+  "Diseño": "#FF5C00",
+  Contenido: "#2563EB",
+  "Publicación": "#0F766E",
+  Ventas: "#B45309",
+  Datos: "#475569",
+  Ads: "#9D174D",
+};
+const colorZona = (z) => ZONA_COLOR[z] || "#FF5C00";
+const iniciales = (nombre) => nombre.split(" ").map((p) => p[0]).slice(0, 2).join("");
+
 async function api(ruta, opciones) {
   const r = await fetch(ruta, opciones);
   if (!r.ok) throw new Error(ruta + " -> " + r.status);
@@ -46,11 +60,11 @@ function pintarOficina() {
   const zonas = {};
   for (const a of estado.agentes) (zonas[a.zona] ||= []).push(a);
   $("#oficina").innerHTML = Object.entries(zonas).map(([zona, agentes]) => `
-    <div class="zona"><h3>${zona}</h3><div class="agentes-zona">
+    <div class="zona" style="--zc:${colorZona(zona)}"><h3>${zona}</h3><div class="agentes-zona">
       ${agentes.map((a) => `
-        <button class="agente est-${a.estado}" data-agente="${a.id}">
-          <span class="avatar">${a.nombre.split(" ").map((p) => p[0]).slice(0, 2).join("")}</span>
-          <span><span class="nombre">${a.nombre}</span><br>
+        <button class="agente est-${a.estado}" data-agente="${a.id}" style="--zc:${colorZona(zona)}">
+          <span class="avatar">${iniciales(a.nombre)}</span>
+          <span class="quien"><span class="nombre">${a.nombre}</span>
           <span class="estado-txt">${TXT_ESTADO[a.estado] || a.estado}</span></span>
           <span class="punto"></span>
         </button>`).join("")}
@@ -59,16 +73,34 @@ function pintarOficina() {
     b.addEventListener("click", () => verAgente(b.dataset.agente)));
 }
 
+function abrirDetalle() {
+  $("#detalle").classList.add("abierto");
+  $("#fondo-detalle").classList.remove("oculto");
+}
+function cerrarDetalle() {
+  $("#detalle").classList.remove("abierto");
+  $("#fondo-detalle").classList.add("oculto");
+}
+
 function verAgente(id) {
   const a = estado.agentes.find((x) => x.id === id);
   const mios = estado.trabajos.filter((t) => t.agente === id);
   $("#detalle").innerHTML = `
-    <h2>${a.nombre}</h2>
-    <p><strong>Zona:</strong> ${a.zona} · <strong>Estado:</strong> ${TXT_ESTADO[a.estado] || a.estado}</p>
+    <button class="btn-cerrar" data-cerrar aria-label="Cerrar detalle">✕</button>
+    <div class="detalle-cab">
+      <span class="avatar" style="--zc:${colorZona(a.zona)}">${iniciales(a.nombre)}</span>
+      <div>
+        <h2>${a.nombre}</h2>
+        <span class="estado-chip est-${a.estado}"><span class="punto"></span>${TXT_ESTADO[a.estado] || a.estado}</span>
+      </div>
+    </div>
+    <p><strong>Zona:</strong> ${a.zona}</p>
     <p>${a.rol}</p>
     ${a.tareaActual ? `<p><strong>Tarea actual:</strong> ${a.tareaActual}</p>` : ""}
-    <p><strong>Trabajos esta semana:</strong> ${mios.length}</p>
-    <ul>${mios.map((t) => `<li>${t.tema || t.tipo} — ${t.estado}</li>`).join("")}</ul>`;
+    <p><strong>Trabajos esta semana (${mios.length}):</strong></p>
+    ${mios.length ? `<ul>${mios.map((t) => `<li>${t.tema || t.tipo} — ${t.detalle}<span class="chip ${t.estado}">${t.estado.replaceAll("_", " ")}</span></li>`).join("")}</ul>` : "<p>Sin trabajos asignados esta semana.</p>"}
+    <p class="regla">Regla de oro: nadie publica, contacta ni gasta sin tu aprobación.</p>`;
+  abrirDetalle();
 }
 
 function pintarAprobaciones() {
@@ -78,18 +110,19 @@ function pintarAprobaciones() {
   $("#lista-aprobaciones").innerHTML = pendientes.length ? pendientes.map((t) => {
     const pieza = estado.trabajos.find((x) => x.tema === t.tema && x.tipo === "pieza_imagen");
     const copy = estado.trabajos.find((x) => x.tema === t.tema && x.tipo === "copy");
-    return `<div class="pieza">
-      ${pieza ? `<img src="${pieza.imagen}" alt="Pieza: ${t.tema}">` : "<div></div>"}
-      <div>
+    return `<article class="pieza">
+      <div class="pieza-head"><span class="arroba">@</span>solvatek.cl<span class="chip esperando_aprobacion">esperando aprobación</span></div>
+      ${pieza ? `<img src="${pieza.imagen}" alt="Pieza: ${t.tema}">` : ""}
+      <div class="pieza-body">
         <h3>${t.tema}</h3>
         <p>${t.detalle}</p>
-        ${copy ? `<p>${copy.detalle}</p><p>${(copy.hashtags || []).map((h) => "#" + h).join(" ")}</p>` : ""}
-        <div class="acciones">
-          <button class="btn-aprobar" data-aprobar="${t.id}">Aprobar y publicar</button>
-          <button class="btn-rechazar" data-rechazar="${t.id}">Rechazar</button>
-        </div>
-      </div></div>`;
-  }).join("") : "<p>Nada esperando. La oficina está al día.</p>";
+        ${copy ? `<p>${copy.detalle}</p><p class="tags">${(copy.hashtags || []).map((h) => "#" + h).join(" ")}</p>` : ""}
+      </div>
+      <div class="acciones">
+        <button class="btn-aprobar" data-aprobar="${t.id}">Aprobar y publicar</button>
+        <button class="btn-rechazar" data-rechazar="${t.id}">Rechazar</button>
+      </div></article>`;
+  }).join("") : `<div class="vacio">Nada esperando. La oficina está al día.</div>`;
   document.querySelectorAll("[data-aprobar]").forEach((b) =>
     b.addEventListener("click", async () => { await decidir("/api/aprobar", b.dataset.aprobar); }));
   document.querySelectorAll("[data-rechazar]").forEach((b) =>
@@ -129,7 +162,7 @@ function pintarMetricas() {
   ];
   $("#tarjetas-metricas").innerHTML = tarjetas.map(([nombre, cifra]) =>
     `<div class="tarjeta"><div class="cifra">${cifra}</div><div>${nombre}</div></div>`).join("") +
-    `<p>Los insights reales de Instagram (alcance, seguidores, mejores posts) llegan con la API de Meta en la fase 3; esta vista ya muestra la producción real de la oficina y el análisis de Ads funcional.</p>`;
+    `<p class="nota">Los insights reales de Instagram (alcance, seguidores, mejores posts) llegan con la API de Meta en la fase 3; esta vista ya muestra la producción real de la oficina y el análisis de Ads funcional.</p>`;
 }
 
 function pintarConectores() {
@@ -139,7 +172,7 @@ function pintarConectores() {
       <span class="chip ${c.estado === "conectado" ? "publicado" : "esperando_aprobacion"}">${c.estado.replaceAll("_", " ")}</span>
       ${c.desconectado
         ? `<button class="btn-conector" data-reconectar="${c.id}">Reconectar</button>`
-        : `<button class="btn-conector" data-desconectar="${c.id}">Desconectar</button>`}
+        : `<button class="btn-conector peligro" data-desconectar="${c.id}">Desconectar</button>`}
     </span></div>`).join("");
   document.querySelectorAll("[data-desconectar]").forEach((b) =>
     b.addEventListener("click", () => fijarConectorPanel(b.dataset.desconectar, "desconectar")));
@@ -180,6 +213,15 @@ function cambiarVista(nombre) {
 }
 document.querySelectorAll("nav button").forEach((b) =>
   b.addEventListener("click", () => cambiarVista(b.dataset.vista)));
+
+// Cierre del cajón de detalle: botón ✕, fondo oscuro o tecla Esc.
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-cerrar]")) cerrarDetalle();
+});
+$("#fondo-detalle").addEventListener("click", cerrarDetalle);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") cerrarDetalle();
+});
 
 const clp = (n) => n === null || n === undefined ? "—" : "$" + Math.round(n).toLocaleString("es-CL");
 

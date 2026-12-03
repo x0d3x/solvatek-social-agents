@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta — Solvatek · Oficina de Agentes</title>
+<style>
+  :root{
+    --negro:#171310; --naranjo:#FF5C00; --blanco:#FFF9F2; --papel:#FFFDF8;
+    --verde:#1E9E4A; --ambar:#E8A100; --gris:#9A938C; --azul:#2470C2;
+    --borde:2px solid var(--negro); --sombra:5px 5px 0 var(--negro);
+  }
+  *{box-sizing:border-box; margin:0; font-family:"Segoe UI",system-ui,sans-serif;}
+  body{background:var(--blanco); color:var(--negro);}
+  /* ---------- Encabezado ---------- */
+  header{background:var(--negro); color:#fff; padding:14px 22px; display:flex; align-items:center; gap:18px; flex-wrap:wrap; border-bottom:6px solid var(--naranjo);}
+  .logo{font-size:26px; font-weight:900; letter-spacing:1px;}
+  .logo span{color:var(--naranjo);}
+  .logo small{display:block; font-size:10px; letter-spacing:3px; color:#CFC8C0; font-weight:600;}
+  nav{display:flex; gap:8px; flex-wrap:wrap;}
+  nav button{background:transparent; color:#fff; border:2px solid #fff; padding:7px 13px; font-weight:700; cursor:pointer; font-size:13px;}
+  nav button.activo{background:var(--naranjo); border-color:var(--naranjo); color:#fff;}
+  nav .badge{background:#fff; color:var(--negro); border-radius:50%; padding:0 6px; font-size:11px;}
+  .head-right{margin-left:auto; display:flex; align-items:center; gap:12px;}
+  .semana{font-size:12px; color:#CFC8C0;}
+  .btn-pausa{background:var(--negro); color:#fff; border:2px solid var(--naranjo); padding:8px 14px; font-weight:800; cursor:pointer;}
+  .btn-pausa:hover{background:var(--naranjo);}
+  main{max-width:1180px; margin:0 auto; padding:22px 16px 40px;}
+  h2.titulo{font-size:20px; text-transform:uppercase; letter-spacing:1px; margin:26px 0 12px; display:flex; align-items:center; gap:10px;}
+  h2.titulo::after{content:""; flex:1; border-top:3px solid var(--negro);}
+  /* ---------- Oficina ---------- */
+  .zonas{display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:18px;}
+  .zona{background:var(--papel); border:var(--borde); box-shadow:var(--sombra); padding:14px;}
+  .zona h3{font-size:13px; text-transform:uppercase; letter-spacing:2px; margin-bottom:12px; display:flex; justify-content:space-between;}
+  .zona h3 .chip-zona{background:var(--negro); color:#fff; padding:2px 8px; font-size:10px; letter-spacing:1px;}
+  .agente{display:flex; gap:12px; align-items:flex-start; border:var(--borde); background:#fff; padding:10px; margin-bottom:10px;}
+  .avatar{width:46px; height:46px; flex:0 0 46px; border:var(--borde); display:flex; align-items:center; justify-content:center; font-weight:900; font-size:16px; color:#fff;}
+  .agente .nombre{font-weight:800; font-size:15px;}
+  .agente .rol{font-size:12px; color:#5A534C;}
+  .agente .tarea{font-size:12px; margin-top:4px; background:#FFF1E6; border-left:4px solid var(--naranjo); padding:4px 7px;}
+  .estado{display:flex; align-items:center; gap:6px; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.5px; margin-top:5px;}
+  .luz{width:11px; height:11px; border-radius:50%; border:2px solid var(--negro);}
+  .luz.verde{background:var(--verde);} .luz.ambar{background:var(--ambar); animation:parpadeo 1.2s infinite;}
+  .luz.azul{background:var(--azul);} .luz.gris{background:var(--gris);}
+  @keyframes parpadeo{50%{opacity:.35;}}
+  /* ---------- Aprobación destacada ---------- */
+  .aprobacion{display:grid; grid-template-columns:300px 1fr; gap:0; border:var(--borde); box-shadow:var(--sombra); background:#fff;}
+  .aprobacion img{width:100%; height:100%; object-fit:cover; display:block; border-right:var(--borde);}
+  .aprobacion .cuerpo{padding:18px;}
+  .aprobacion .cuenta{display:flex; align-items:center; gap:9px; font-weight:800; margin-bottom:10px;}
+  .aprobacion .cuenta .avatar{width:34px; height:34px; flex-basis:34px; font-size:12px; background:var(--naranjo);}
+  .aprobacion .copy{font-size:14px; line-height:1.5;}
+  .aprobacion .hash{color:var(--azul); font-size:13px; margin-top:6px;}
+  .acciones{display:flex; gap:12px; margin-top:16px; flex-wrap:wrap;}
+  .btn-aprobar{background:var(--naranjo); color:#fff; border:var(--borde); box-shadow:4px 4px 0 var(--negro); padding:12px 22px; font-size:15px; font-weight:900; cursor:pointer;}
+  .btn-aprobar:active{transform:translate(3px,3px); box-shadow:1px 1px 0 var(--negro);}
+  .btn-rechazar{background:#fff; color:var(--negro); border:var(--borde); box-shadow:4px 4px 0 var(--negro); padding:12px 22px; font-size:15px; font-weight:900; cursor:pointer;}
+  .aviso{margin-top:26px; font-size:12px; color:#5A534C; border-top:2px dashed var(--gris); padding-top:10px;}
+  @media (max-width:640px){ .aprobacion{grid-template-columns:1fr;} .aprobacion img{border-right:none; border-bottom:var(--borde); max-height:300px;} }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">SOLVA<span>TEK</span><small>OFICINA DE AGENTES</small></div>
+  <nav>
+    <button class="activo">Oficina</button>
+    <button>Aprobaciones <span class="badge">3</span></button>
+    <button>Cola</button>
+    <button>Analíticas</button>
+    <button>Conectores</button>
+  </nav>
+  <div class="head-right">
+    <span class="semana">Semana del 2026-12-03 · Chile + extranjero</span>
+    <button class="btn-pausa">⏸ Pausar</button>
+  </div>
+</header>
+
+<main>
+  <h2 class="titulo">La oficina ahora</h2>
+  <div class="zonas">
+    <div class="zona"><h3>Central <span class="chip-zona">1</span></h3>
+      <div class="agente"><div class="avatar" style="background:#171310">OR</div><div>
+        <div class="nombre">Orquestador</div><div class="rol">Planifica la semana y reparte tareas</div>
+        <div class="estado"><span class="luz gris"></span> Sin tareas</div></div></div>
+    </div>
+    <div class="zona"><h3>Diseño <span class="chip-zona">1</span></h3>
+      <div class="agente"><div class="avatar" style="background:#FF5C00">DI</div><div>
+        <div class="nombre">Diseñador</div><div class="rol">Piezas de imagen con identidad de marca</div>
+        <div class="estado"><span class="luz verde"></span> Trabajando</div>
+        <div class="tarea">“Tu negocio necesita una web que venda, no un folleto”</div></div></div>
+    </div>
+    <div class="zona"><h3>Contenido <span class="chip-zona">2</span></h3>
+      <div class="agente"><div class="avatar" style="background:#2470C2">RE</div><div>
+        <div class="nombre">Redactor</div><div class="rol">Copys, títulos y hashtags</div>
+        <div class="estado"><span class="luz azul"></span> En cola</div></div></div>
+      <div class="agente"><div class="avatar" style="background:#2470C2">SE</div><div>
+        <div class="nombre">SEO</div><div class="rol">Keywords y descubribilidad</div>
+        <div class="estado"><span class="luz azul"></span> En cola</div></div></div>
+    </div>
+    <div class="zona"><h3>Publicación <span class="chip-zona">1</span></h3>
+      <div class="agente"><div class="avatar" style="background:#E8A100">PU</div><div>
+        <div class="nombre">Publicador</div><div class="rol">Publica vía API oficial de Meta</div>
+        <div class="estado"><span class="luz ambar"></span> Esperando tu aprobación</div>
+        <div class="tarea">3 posts de imagen listos para Instagram</div></div></div>
+    </div>
+    <div class="zona"><h3>Ventas <span class="chip-zona">4</span></h3>
+      <div class="agente"><div class="avatar" style="background:#1E9E4A">PR</div><div>
+        <div class="nombre">Prospector</div><div class="rol">Empresas sin web, con pitch listo</div>
+        <div class="estado"><span class="luz verde"></span> Trabajando</div>
+        <div class="tarea">Nueva tanda: empresas sin web en todo Chile y el extranjero</div></div></div>
+      <div class="agente"><div class="avatar" style="background:#1E9E4A">CR</div><div>
+        <div class="nombre">Crecimiento</div><div class="rol">Cuentas objetivo e interacción</div>
+        <div class="estado"><span class="luz gris"></span> Sin tareas</div></div></div>
+      <div class="agente"><div class="avatar" style="background:#1E9E4A">AT</div><div>
+        <div class="nombre">Atención</div><div class="rol">Consultas y DMs, deriva a WhatsApp</div>
+        <div class="estado"><span class="luz gris"></span> Sin tareas</div></div></div>
+      <div class="agente"><div class="avatar" style="background:#1E9E4A">CÉ</div><div>
+        <div class="nombre">Casos de éxito</div><div class="rol">Trabajos entregados → prueba social</div>
+        <div class="estado"><span class="luz gris"></span> Sin tareas</div></div></div>
+    </div>
+    <div class="zona"><h3>Datos <span class="chip-zona">3</span></h3>
+      <div class="agente"><div class="avatar" style="background:#6C4BD8">MÉ</div><div>
+        <div class="nombre">Métricas</div><div class="rol">Insights e informe semanal</div>
+        <div class="estado"><span class="luz azul"></span> En cola</div></div></div>
+      <div class="agente"><div class="avatar" style="background:#6C4BD8">AA</div><div>
+        <div class="nombre">Analista de Ads</div><div class="rol">Costo–beneficio de Meta Ads</div>
+        <div class="estado"><span class="luz azul"></span> En cola</div></div></div>
+      <div class="agente"><div class="avatar" style="background:#6C4BD8">GU</div><div>
+        <div class="nombre">Guardián</div><div class="rol">QA final de marca y datos</div>
+        <div class="estado"><span class="luz azul"></span> En cola</div></div></div>
+    </div>
+    <div class="zona"><h3>Ads <span class="chip-zona">1</span></h3>
+      <div class="agente"><div class="avatar" style="background:#B03A8C">PB</div><div>
+        <div class="nombre">Publicidad</div><div class="rol">Campañas de Meta Ads en pausa</div>
+        <div class="estado"><span class="luz gris"></span> Sin tareas</div></div></div>
+    </div>
+  </div>
+
+  <h2 class="titulo">Esperando tu aprobación</h2>
+  <div class="aprobacion">
+    <img src="https://solvatek-social-agents.cferrerbickell.workers.dev/assets/post-web.png" alt="Pieza: Páginas web que venden">
+    <div class="cuerpo">
+      <div class="cuenta"><div class="avatar">S</div> solvatek.cl · Instagram</div>
+      <p class="copy"><strong>Páginas web que venden.</strong> Tu negocio necesita una web que venda, no un folleto: diseño que convierte visitas en clientes, con WhatsApp a un toque y carga rápida.</p>
+      <p class="hash">#PymesChile #DiseñoWeb #Emprendedores #Solvatek</p>
+      <div class="acciones">
+        <button class="btn-aprobar">✓ Aprobar y publicar</button>
+        <button class="btn-rechazar">✗ Rechazar</button>
+      </div>
+    </div>
+  </div>
+
+  <p class="aviso">Maqueta de diseño (datos de ejemplo según el estado real de hoy). Nada de esto está aplicado al panel todavía: si la apruebas, la llevo al panel real con los datos en vivo.</p>
+</main>
+</body>
+</html>
