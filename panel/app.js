@@ -28,6 +28,19 @@ const ZONA_COLOR = {
 };
 const colorZona = (z) => ZONA_COLOR[z] || "#FF5C00";
 const iniciales = (nombre) => nombre.split(" ").map((p) => p[0]).slice(0, 2).join("");
+// Texto visible de los estados de trabajo (con tildes, sin guiones bajos).
+const TXT_TRABAJO = {
+  trabajando: "trabajando",
+  esperando_aprobacion: "esperando aprobación",
+  listo: "listo",
+  en_cola: "en cola",
+  bloqueado: "bloqueado",
+  sin_tareas: "sin tareas",
+  aprobado: "aprobado",
+  publicado: "publicado",
+  rechazado: "rechazado",
+};
+const txtTrabajo = (e) => TXT_TRABAJO[e] || e.replaceAll("_", " ");
 
 async function api(ruta, opciones) {
   const r = await fetch(ruta, opciones);
@@ -98,7 +111,7 @@ function verAgente(id) {
     <p>${a.rol}</p>
     ${a.tareaActual ? `<p><strong>Tarea actual:</strong> ${a.tareaActual}</p>` : ""}
     <p><strong>Trabajos esta semana (${mios.length}):</strong></p>
-    ${mios.length ? `<ul>${mios.map((t) => `<li>${t.tema || t.tipo} — ${t.detalle}<span class="chip ${t.estado}">${t.estado.replaceAll("_", " ")}</span></li>`).join("")}</ul>` : "<p>Sin trabajos asignados esta semana.</p>"}
+    ${mios.length ? `<ul>${mios.map((t) => `<li>${t.tema || t.tipo} — ${t.detalle}<span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></li>`).join("")}</ul>` : "<p>Sin trabajos asignados esta semana.</p>"}
     <p class="regla">Regla de oro: nadie publica, contacta ni gasta sin tu aprobación.</p>`;
   abrirDetalle();
 }
@@ -148,7 +161,7 @@ function pintarCola() {
     estado.trabajos.map((t) => `<tr>
       <td>${(estado.agentes.find((a) => a.id === t.agente) || {}).nombre || t.agente}</td>
       <td>${t.tipo}</td><td>${t.tema || ""}</td><td>${t.detalle}</td>
-      <td><span class="chip ${t.estado}">${t.estado.replaceAll("_", " ")}</span></td></tr>`).join("");
+      <td><span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></td></tr>`).join("");
 }
 
 function pintarMetricas() {
