@@ -127,7 +127,6 @@ export function estadoInicial(fechaISO = inicioSemana()) {
       { id: "facebook", nombre: "Facebook (Solvatek.cl)", estado: "conectado", via: "Meta Graph API" },
       { id: "meta-ads", nombre: "Meta Ads", estado: "sin_verificar", via: "Meta Marketing API — sin verificar: aún no hay una prueba real contra la API de anuncios (el token de la Página normalmente no da acceso a Ads)" },
       { id: "gmail", nombre: "Gmail", estado: "por_conectar", via: "Gmail API — sin credenciales: los avisos e informes por correo todavía no funcionan" },
-      { id: "gemini", nombre: "Gemini (imagen y texto)", estado: "pendiente_secreto", via: "Gemini API — guardar la clave como secreto del proyecto" },
       { id: "calendar", nombre: "Google Calendar", estado: "por_conectar", via: "Calendar API" },
       { id: "ideogram", nombre: "Ideogram (piezas con texto)", estado: "por_conectar", via: "Ideogram API" },
     ],

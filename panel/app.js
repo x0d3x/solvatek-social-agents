@@ -147,29 +147,6 @@ document.addEventListener("click", (e) => {
 $("#visor-cerrar").addEventListener("click", cerrarVisor);
 $("#visor").addEventListener("click", (e) => { if (e.target.id === "visor") cerrarVisor(); });
 
-/* ---------- Generar imagen de prueba con Gemini ---------- */
-$("#btn-generar").addEventListener("click", async () => {
-  const btn = $("#btn-generar");
-  const caja = $("#resultado-generar");
-  btn.disabled = true;
-  btn.textContent = "Generando con Gemini…";
-  caja.innerHTML = "";
-  try {
-    const d = await api("/api/generar-imagen", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-    if (d.ok) {
-      caja.innerHTML = `<div class="verif-item"><span class="marca-ok verif-ok">✓</span><div><strong>Imagen generada</strong><p>Quedó abajo, esperando tu aprobación. Tócala para verla en grande.</p></div></div>`;
-      await cargar();
-    } else {
-      caja.innerHTML = `<div class="verif-item"><span class="marca-ok verif-mal">✗</span><div><strong>No se pudo generar</strong><p>${d.error || "Error desconocido"}${d.status === 429 ? " — el proyecto de la clave sigue sin cuota de imágenes (sin facturación)." : ""}</p></div></div>`;
-      await cargar(); // el fallo queda registrado en la tarjeta de Gemini
-    }
-  } catch {
-    caja.innerHTML = "<p>No se pudo generar (¿sesión vencida?).</p>";
-  }
-  btn.disabled = false;
-  btn.textContent = "Generar imagen de prueba con Gemini";
-});
-
 /* ---------- Verificación de APIs conectadas ---------- */
 $("#btn-verificar").addEventListener("click", async () => {
   const btn = $("#btn-verificar");
