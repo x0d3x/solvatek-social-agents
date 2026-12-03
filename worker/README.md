@@ -6,7 +6,7 @@ Cloudflare Worker `solvatek-social-agents` (cuenta personal de Carlos).
   anti-duplicados por hash, Analista de Ads).
 - `src/almacen.js`: guarda la cola en D1 (binding `DB`) o en memoria si no
   hay D1 (servidor local y tests).
-- Tests: `node --test test/cola.test.js test/almacen.test.js`
+- Tests: `node --test test/cola.test.js test/almacen.test.js test/conectores.test.js`
 - `src/index.js`: API `/api/estado`, `/api/trabajos`, `/api/aprobaciones`,
   `/api/aprobar`, `/api/rechazar`, `/api/ads/analizar`, `/api/ads/simular`,
   `/api/plan`; el resto lo sirve el panel (assets).
