@@ -10,11 +10,11 @@ binding = "ASSETS"
 run_worker_first = true
 
 # Despliegue solo a pedido de Carlos, con deploy.py (cuenta personal).
-# La base D1 se crea en la fase 2 y su id se pega aquí:
-# [[d1_databases]]
-# binding = "DB"
-# database_name = "solvatek-social-agents"
-# database_id = "<por crear>"
+# Cola de trabajos, publicaciones y aprobaciones (esquema: schema.sql).
+[[d1_databases]]
+binding = "DB"
+database_name = "solvatek-social-agents"
+database_id = "ebacde96-abed-4f09-a9af-d7f8ae31bfb0"
 
 [triggers]
 # El Orquestador corre los lunes 09:00 (America/Santiago aprox. UTC-3).

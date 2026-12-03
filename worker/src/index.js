@@ -1,9 +1,20 @@
 // Worker de Solvatek Social Agents (Cloudflare).
 // API del panel: estado, trabajos, aprobaciones y analítica de Ads.
-// El estado vive en memoria en esta fase; schema.sql deja las tablas D1
-// listas para persistirlo sin cambiar la API.
+// La cola de trabajos, las publicaciones y las aprobaciones viven en D1
+// (almacen.js); la pausa, los conectores y las claves, en KV (CONTROL).
+// La memoria del Worker solo arma la vista de cada petición.
 
-import { estadoInicial, sincronizarAgentes, crearPlanSemanal, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, hashContenido } from "./cola.js";
+import { estadoInicial, sincronizarAgentes, crearPlanSemanal, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, hashContenido, inicioSemana } from "./cola.js";
+import { crearAlmacen } from "./almacen.js";
+
+// Siembra el plan de la semana si aún no existe (idempotente).
+async function asegurarPlanSemanal(almacen, semana) {
+  const existentes = await almacen.listarTrabajos(semana);
+  if (existentes.some((t) => !t.id.startsWith("prueba"))) return;
+  await almacen.guardarTrabajos(crearPlanSemanal(semana));
+}
+
+const IDS_PRUEBA = ["prueba-pieza", "prueba-pub"];
 
 let estado = null;
 function getEstado(env) {
@@ -105,42 +116,30 @@ async function verificarApis(env) {
 // CONTROL): la memoria del Worker no es consistente entre nodos, y la
 // pausa tiene que valer en todas partes al instante.
 async function cargarControl(env) {
-  if (!env || !env.CONTROL) return;
   const e = getEstado(env);
-  const p = await env.CONTROL.get("pausado");
-  if (p !== null) e.pausado = p === "1";
-  // Inicio fresco: cola vaciada a propósito; al reanudar se genera el plan.
-  const fresco = (await env.CONTROL.get("inicio_fresco")) === "1";
-  // La cola vive en memoria por nodo: la bandera en KV es la autoridad.
-  // Mientras el inicio fresco esté activo, TODO nodo presenta la cola
-  // vacía, no solo el que recibió el reinicio. Y cuando la bandera se
-  // apaga (reanudar), cada nodo genera el mismo plan determinista, así
-  // todos convergen al mismo estado.
-  if (fresco) {
-    e.trabajos = [];
-    e.publicados = [];
-  } else if (e.inicioFresco && e.trabajos.length === 0) {
-    e.trabajos = crearPlanSemanal(e.semana);
+  e.semana = inicioSemana();
+  // Sin KV (desarrollo local) la bandera de inicio fresco vive en memoria.
+  let fresco = !!e.inicioFresco;
+  if (env && env.CONTROL) {
+    const p = await env.CONTROL.get("pausado");
+    if (p !== null) e.pausado = p === "1";
+    // Inicio fresco: cola vaciada a propósito; al reanudar se genera el plan.
+    fresco = (await env.CONTROL.get("inicio_fresco")) === "1";
+    const d = await env.CONTROL.get("desconectados");
+    if (d) for (const id of JSON.parse(d)) fijarConector(e, id, false);
+    // APIs guardadas desde el panel: solo se marca que existen; el valor
+    // jamás sale del KV ni se incluye en el estado que ve el panel.
+    for (const c of e.conectores) {
+      c.claveGuardada = (await env.CONTROL.get("clave:" + c.id)) !== null;
+    }
   }
   e.inicioFresco = fresco;
-  // Imagen de prueba generada con Gemini: sus trabajos viven en KV para
-  // que aparezcan en Aprobaciones en todos los nodos, incluso con la
-  // cola en inicio fresco.
-  const tp = await env.CONTROL.get("trabajo_prueba");
-  if (tp) {
-    try {
-      for (const j of JSON.parse(tp)) {
-        if (!e.trabajos.some((t) => t.id === j.id)) e.trabajos.push(j);
-      }
-    } catch { /* KV corrupto: se ignora la prueba */ }
-  }
-  const d = await env.CONTROL.get("desconectados");
-  if (d) for (const id of JSON.parse(d)) fijarConector(e, id, false);
-  // APIs guardadas desde el panel: solo se marca que existen; el valor
-  // jamás sale del KV ni se incluye en el estado que ve el panel.
-  for (const c of e.conectores) {
-    c.claveGuardada = (await env.CONTROL.get("clave:" + c.id)) !== null;
-  }
+  // La cola sale siempre del almacén (D1 en línea): todos los nodos ven lo
+  // mismo y las aprobaciones no se pierden cuando el Worker se reinicia.
+  const almacen = crearAlmacen(env);
+  if (!fresco) await asegurarPlanSemanal(almacen, e.semana);
+  e.trabajos = await almacen.listarTrabajos(e.semana);
+  e.publicados = await almacen.hashesPublicados();
 }
 // Escrituras separadas por clave: pausar nunca reescribe la lista de
 // desconectados ni al revés. Así, una lectura KV aún no propagada en un
@@ -154,6 +153,20 @@ async function guardarDesconectados(env) {
   if (!env || !env.CONTROL) return;
   const e = getEstado(env);
   await env.CONTROL.put("desconectados", JSON.stringify(e.conectores.filter((c) => c.desconectado).map((c) => c.id)));
+}
+
+// Guarda en el almacén la decisión que ya validó cola.js. La imagen de
+// prueba de Gemini se retira de la cola una vez decidida.
+async function decidirYGuardar(env, id, r, motivo = "") {
+  if (!r.ok) return json(r, 400);
+  const almacen = crearAlmacen(env);
+  const g = await almacen.decidir(r.trabajo, motivo);
+  if (!g.ok) return json(g, 409);
+  if (IDS_PRUEBA.includes(String(id))) {
+    await almacen.borrarTrabajos(IDS_PRUEBA);
+    if (env.CONTROL) await env.CONTROL.delete("img:prueba");
+  }
+  return json(r);
 }
 
 function json(datos, status = 200) {
@@ -246,13 +259,14 @@ export default {
       await env.CONTROL.put("img:prueba", img.inlineData.data);
       await env.CONTROL.put("img:prueba:mime", img.inlineData.mimeType || "image/png");
       const e = getEstado(env);
-      const base = { semana: e.semana, tema: "Prueba Gemini", hash: hashContenido("prueba-gemini") };
+      // Hash único por generación: cada imagen nueva es contenido nuevo.
+      const base = { semana: e.semana, tema: "Prueba Gemini", hash: hashContenido("prueba-gemini|" + Date.now()) };
       const jobs = [
-        { id: "prueba-pieza", agente: "disenador", tipo: "pieza_imagen", estado: "trabajando", detalle: "Imagen generada con la API de Gemini (prueba en vivo)", imagen: "/api/img/prueba", ...base },
-        { id: "prueba-pub", agente: "publicador", tipo: "publicacion", estado: "esperando_aprobacion", detalle: "Post de prueba con la imagen generada por Gemini", ...base },
+        { id: IDS_PRUEBA[0], agente: "disenador", tipo: "pieza_imagen", estado: "trabajando", detalle: "Imagen generada con la API de Gemini (prueba en vivo)", imagen: "/api/img/prueba", ...base },
+        { id: IDS_PRUEBA[1], agente: "publicador", tipo: "publicacion", estado: "esperando_aprobacion", detalle: "Post de prueba con la imagen generada por Gemini", ...base },
       ];
-      await env.CONTROL.put("trabajo_prueba", JSON.stringify(jobs));
-      for (const j of jobs) if (!e.trabajos.some((t) => t.id === j.id)) e.trabajos.push(j);
+      await crearAlmacen(env).guardarTrabajos(jobs, { reemplazar: true });
+      e.trabajos = e.trabajos.filter((t) => !IDS_PRUEBA.includes(t.id)).concat(jobs);
       return json({ ok: true });
     }
     if (ruta === "/api/img/prueba" && request.method === "GET") {
@@ -276,7 +290,9 @@ export default {
       // Al reanudar desde un inicio fresco, recién ahí nace el trabajo:
       // se genera el plan semanal completo en ese momento.
       if (!pausar && e.inicioFresco) {
-        e.trabajos = crearPlanSemanal(e.semana);
+        const almacen = crearAlmacen(env);
+        await almacen.guardarTrabajos(crearPlanSemanal(e.semana));
+        e.trabajos = await almacen.listarTrabajos(e.semana);
         e.inicioFresco = false;
         if (env.CONTROL) await env.CONTROL.delete("inicio_fresco");
       }
@@ -290,10 +306,15 @@ export default {
       // secretos del Worker ni las APIs guardadas en KV, y los
       // conectores quedan como están.
       const e = getEstado(env);
+      await crearAlmacen(env).vaciarCola();
       e.trabajos = [];
       e.publicados = [];
       e.inicioFresco = true;
-      if (env.CONTROL) await env.CONTROL.put("inicio_fresco", "1");
+      if (env.CONTROL) {
+        await env.CONTROL.put("inicio_fresco", "1");
+        await env.CONTROL.delete("img:prueba");
+        await env.CONTROL.delete("trabajo_prueba"); // clave antigua (antes de D1)
+      }
       fijarPausa(e, true);
       await guardarPausa(env);
       return json({ ok: true, pausado: true, trabajos: 0, inicioFresco: true });
@@ -334,22 +355,12 @@ export default {
       const igOff = getEstado(env).conectores.find((c) => c.id === "instagram");
       if (igOff && igOff.desconectado) return json({ ok: false, error: "Instagram está desconectado: reconéctalo para publicar" }, 423);
       const { id } = await request.json();
-      const r = aprobar(getEstado(env), id);
-      if (r.ok && String(id).startsWith("prueba") && env.CONTROL) {
-        await env.CONTROL.delete("trabajo_prueba");
-        await env.CONTROL.delete("img:prueba");
-      }
-      return json(r, r.ok ? 200 : 400);
+      return decidirYGuardar(env, id, aprobar(getEstado(env), id));
     }
     if (ruta === "/api/rechazar" && request.method === "POST") {
       if (getEstado(env).pausado) return json({ ok: false, error: "Sistema en pausa: reanúdalo para rechazar" }, 423);
       const { id, motivo } = await request.json();
-      const r = rechazar(getEstado(env), id, motivo || "");
-      if (r.ok && String(id).startsWith("prueba") && env.CONTROL) {
-        await env.CONTROL.delete("trabajo_prueba");
-        await env.CONTROL.delete("img:prueba");
-      }
-      return json(r, r.ok ? 200 : 400);
+      return decidirYGuardar(env, id, rechazar(getEstado(env), id, motivo || ""), motivo);
     }
     if (ruta === "/api/ads/analizar" && request.method === "POST") {
       return json(analizarAds(await request.json()));
