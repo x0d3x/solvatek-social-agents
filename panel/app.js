@@ -209,12 +209,10 @@ async function fijarConectorPanel(id, accion) {
 
 $("#btn-pausa").addEventListener("click", async () => {
   const pausar = !(estado && estado.pausado);
-  const clave = await conClave(pausar ? "Pausar el sistema completo" : "Reanudar el sistema");
-  if (!clave) return;
   try {
-    const r = await api("/api/pausa", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pausar, clave }) });
+    const r = await api("/api/pausa", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pausar }) });
     if (!r.ok) alert("No se pudo: " + r.error);
-  } catch (e) { alert("No se pudo: clave inválida o error de red"); }
+  } catch (e) { alert("No se pudo: error de red"); }
   await cargar();
 });
 

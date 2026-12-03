@@ -156,7 +156,7 @@ export function simularAds({ presupuesto, cplEstimado, tasaCierre = 0.2, ticketP
   return { leads, ventas, ingresosEstimados: ventas * ticketPromedio };
 }
 
-// Pausa general: la fija solo el dueño desde el panel (con su clave).
+// Pausa general: se fija desde el panel, sin clave (orden de Carlos, 2026-12-03).
 export function fijarPausa(estado, pausar) {
   estado.pausado = !!pausar;
   return estado;

@@ -27,8 +27,9 @@ function getEstado(env) {
 }
 
 
-// Solo el dueño puede pausar/reanudar y desconectar/reconectar:
-// exige la clave del panel guardada como secreto PANEL_CLAVE.
+// Desconectar/reconectar conectores exige la clave del panel guardada
+// como secreto PANEL_CLAVE. Pausar/reanudar NO pide clave desde el
+// 2026-12-03, por orden expresa de Carlos.
 function claveValida(env, clave) {
   return !!(env && env.PANEL_CLAVE && clave && clave === env.PANEL_CLAVE);
 }
@@ -71,8 +72,7 @@ export default {
       return json(getEstado(env).trabajos.filter((t) => t.estado === "esperando_aprobacion"));
     }
     if (ruta === "/api/pausa" && request.method === "POST") {
-      const { pausar, clave } = await request.json();
-      if (!claveValida(env, clave)) return json({ ok: false, error: "Clave inválida: solo Carlos puede pausar o reanudar el sistema" }, 403);
+      const { pausar } = await request.json();
       fijarPausa(getEstado(env), pausar);
       await guardarControl(env);
       return json({ ok: true, pausado: getEstado(env).pausado });
