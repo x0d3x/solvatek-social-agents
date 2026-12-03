@@ -281,7 +281,7 @@ function pintarConectores() {
     const colorChip = ["conectado", "clave_guardada"].includes(c.estado) ? "publicado" : c.estado === "con_error" ? "rechazado" : "esperando_aprobacion";
     return `
     <div class="conector"><div><strong>${c.nombre}</strong><div class="via">${c.via}</div>
-    ${c.claveGuardada ? `<div class="via">API guardada ✓ (el valor no se muestra)</div>` : ""}
+    ${c.claveGuardada ? `<div class="via">API guardada ✓ termina en ${c.finClave || "…"} (el resto no se muestra)</div>` : ""}
     ${sinApi ? `<div class="api-clave">
         <input type="password" data-api-input="${c.id}" placeholder="Pega aquí la API de ${c.nombre}" autocomplete="off">
         <button class="btn-conector" data-guardar-api="${c.id}">Guardar API</button>
