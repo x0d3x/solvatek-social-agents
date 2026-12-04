@@ -1,0 +1,144 @@
+# Sistema de agentes — Worker `solvatek-social-agents`
+
+Última actualización: 2026-12-04 23:05 UTC. Fuentes: código del repo
+`x0d3x/solvatek-social-agents` en `main` (commit `68db83e`), versión
+desplegada `7b2db732` (2026-12-04 22:40 UTC) y lectura de KV y D1 de
+producción por la API de Cloudflare el 2026-12-04.
+
+## Piezas
+
+- Panel: https://solvatek-social-agents.cferrerbickell.workers.dev (login;
+  usuario y clave como secretos `USUARIO_PANEL` / `CLAVE_PANEL`).
+- Bindings: D1 `DB` (base `solvatek-social-agents`), KV `CONTROL`, `AI`
+  (generador de imágenes de Cloudflare), `ASSETS` (carpeta `panel/`), variable
+  `URL_PUBLICA`.
+- Pestañas del panel: Oficina (vista isométrica y Lista), Aprobaciones, Cola y
+  calendario, Analíticas, Contactos («Clientes que quieren contactarte»),
+  Conectores, Configuración, Errores.
+- Crons: `*/30 * * * *` (piezas pendientes, publicación, comentarios,
+  métricas) y `0 12 * * 1` (lunes ~09:00 Santiago: plan semanal con los temas
+  que mejor rinden primero, búsqueda de clientes, seguidores, radar e informe).
+
+## Roster
+
+HECHO (código desplegado `7b2db732`): **17 agentes**.
+
+| Agente | Zona | Qué hace | Qué aplica (texto del panel) |
+|---|---|---|---|
+| Orquestador | Central | Planifica la semana, reparte tareas y pide aprobación | 3 posts por semana con la cadena Diseñador → Redactor → SEO → Guardián, un anuncio semanal y las tareas de Crecimiento, Prospector, Métricas y Analista de Ads |
+| Diseñador | Diseño | Genera las piezas de imagen | Pieza por tema con el titular dentro; atiende los encargos de Publicidad |
+| Redactor | Contenido | Copys, títulos y hashtags | Máximo 5 hashtags, sin repetir textos (anti-duplicados) |
+| SEO | Contenido | Keywords y descubribilidad | Revisa cada borrador contra su keyword |
+| Publicador | Publicación | Inspector final y publicación vía API oficial de Meta | 2 posts/día, 4 h entre posts, 09:00–21:00, anti-duplicados |
+| Crecimiento | Ventas | Recolecta posibles clientes | Entrega la lista al Prospector; no contacta a nadie |
+| Prospector | Ventas | Analiza lo recolectado | Viable / no viable, evidencia, oferta y pitch |
+| Atención | Ventas | Clasifica consultas y DMs | Borradores en Aprobaciones; deriva lo urgente a WhatsApp |
+| Métricas | Datos | Insights, ranking e informe semanal | Informe al Orquestador para el plan siguiente |
+| Analista de Ads | Datos | Costo–beneficio de Meta Ads | Semáforo por campaña y simulación antes de gastar |
+| Publicidad | Ads | Campañas de Meta Ads creadas en pausa | Encarga la pieza al Diseñador; nada se activa sin aprobación de Carlos |
+| Guardián | Datos | QA final de marca y datos | Bloquea promesas falsas, servicios no ofrecidos y marcas de contenido generado |
+| Tendencias | Contenido | Tendencias del rubro | Propone temas; el radar de competencia corre los lunes |
+| Carruseles | Diseño | Carruseles educativos | Láminas 1080×1350 (sin publicación de carruseles por ahora) |
+| Enriquecedor | Ventas | Completa la ficha de cada prospecto | Sin datos inventados |
+| Interacción | Ventas | Responde comentarios de Instagram | Textos fijos revisados, máx. 30 al día (`TOPE_COMENTARIOS_DIA`) |
+| Reputación | Datos | Reseñas y ficha de Google | Borradores; prohibido inventar reseñas |
+
+DISCREPANCIA con el roster pedido de 21 agentes (versión `4f9501e8`, vigente
+hasta 2026-12-04 22:40 UTC): esa versión tenía además **Casos de éxito**,
+**Correo** (deshabilitado), **WhatsApp** (deshabilitado) y **Licitaciones**.
+Licitaciones se quitó por pedido de Carlos el 2026-12-04 (PR #15). Casos de
+éxito, Correo y WhatsApp no se trajeron en la fusión (PR #17). Ver
+`07-pendientes.md`.
+
+Algunos textos «qué aplica» del panel no reflejan todavía el comportamiento
+nuevo (por ejemplo, Interacción dice «tandas confirmadas por ti», pero el
+código responde comentarios automáticamente). Problema conocido.
+
+## Flujo de una pieza (versión `7b2db732`)
+
+1. El lunes el Orquestador arma el plan: 3 temas de 15 (los que mejor
+   rindieron primero, el resto rota por semana) y un anuncio.
+2. Por tema: Diseñador (pieza con el titular) → Redactor (copy y hashtags) →
+   SEO (keyword) → Guardián (revisión). Los temas con imagen propia usan su
+   plantilla; los demás los genera el Diseñador.
+3. Cada pieza terminada pasa a «esperando aprobación». Al aprobar las 4
+   piezas de un tema, el post pasa a aprobación.
+4. Al aprobar el post queda «aprobado» y entra a la cola del Publicador, que
+   intenta publicarlo al momento y en cada ronda de 30 minutos.
+5. Veredicto del Publicador (`veredictoPublicador`): titular de hasta 90
+   caracteres; copy de 40 a 2.200 con primer renglón de 10–130 caracteres; 3 a
+   5 hashtags válidos; imagen; texto de la imagen igual al titular; paleta
+   #FF5C00 y #171310; sin frases prohibidas, marcas de contenido generado ni
+   servicios no ofrecidos; sin duplicado por hash.
+6. Si falla por la imagen, se regenera (máximo 3 generaciones); si falla por
+   texto o tras la tercera, la pieza queda BLOQUEADA con el motivo en Errores.
+7. Intervalos (`LIMITES`): máximo 2 por día, 4 h entre posts, 09:00–21:00
+   America/Santiago; error de límite de Meta (subcódigo 2207042) → pausa
+   automática de 24 h (`pub:registro`).
+8. Publicación real: Instagram en dos pasos (crear contenedor con la imagen
+   pública `URL_PUBLICA/media/<id>` + `media_publish`, luego permalink) y
+   Facebook con foto en la Página. Graph API v21.0.
+9. Tras publicar: se guardan enlace e ids, se borra la imagen generada y se
+   anota en `metricas:historial` para que Métricas la mida.
+
+DISCREPANCIA: la regla B.1 dice que lo orgánico se publica sin aprobación; el
+paso 4 la exige. Ver `07-pendientes.md`.
+
+## Motores de imagen
+
+- Principal: FLUX.1 schnell de Cloudflare (binding `AI`, sin clave).
+- Respaldo: Gemini con la API pegada en Conectores (`clave:gemini`). La cuota
+  gratuita de imágenes de Gemini es cero: sin facturación responde 429.
+  Facturación de Gemini: «sin verificar» si quedó activa.
+- Estado en producción: «sin verificar» que FLUX genere bien. El registro de
+  errores de la versión anterior (KV `errores`, 2026-12-04 21:30–22:30 UTC)
+  muestra piezas bloqueadas con «ningún motor pudo generarla».
+
+## Prospector y CRM
+
+- Google Places (`clave:google-maps`): rubros y zonas rotativos por semana
+  (`RUBROS_PROSPECCION`, `ZONAS_PROSPECCION`: Concón y sectores de Santiago).
+- Enriquecimiento desde la web del negocio (teléfono, Instagram, correo solo
+  si la web lo publica) y evaluación del sitio (sin web, caída,
+  desactualizada).
+- Oferta por prospecto (web nueva / mejorar web / software de gestión) y
+  beneficio.
+- CRM en KV `prospectos`: estados nuevo, contactado, respondio, reunion,
+  descartado; aviso de seguimiento a los 3–4 días en «contactado».
+- Lista para seguir manualmente (tandas de 10, techo 50/día) desde los
+  Instagram encontrados. Botón «Buscar clientes ahora» en Analíticas.
+
+## Métricas, radar e informe
+
+- `metricas:historial`: cada publicación real y su medición (alcance,
+  interacciones), medida cada 30 minutos.
+- Ranking de temas (`resumenRendimiento`, `temasGanadores`) que prioriza el
+  plan del lunes.
+- Radar de competencia los lunes con cuentas sembradas en el código:
+  defontana, buk, chipax, kibernum, sonda.latam (por confirmar con Carlos).
+- Informe semanal (KV `informe`) los lunes.
+
+## Pestaña «Clientes que quieren contactarte» (Contactos)
+
+Mensajes completos del formulario de solvatek.cl (solo país CL; KV
+`contactos_web`, máximo 200) y estadísticas de visitas de Chile por origen (KV
+`web:visitas`). Todo se escapa antes de pintarse.
+
+## Errores
+
+- Tabla `errores` en D1 (pestaña Errores con contador en el menú).
+- La versión anterior guardaba sus errores en la clave KV `errores`; esos
+  registros NO aparecen en la pestaña nueva.
+
+## Estado verificado en producción (2026-12-04 ~23:05 UTC)
+
+- Sistema NO pausado (KV `pausado` = 0).
+- Publicaciones reales hechas por la versión anterior el 2026-12-04: dos, a
+  las 12:00:53 y 16:00:55 UTC (09:00 y 13:00 Santiago), ambas del tema
+  «Páginas web que venden», con enlace a Facebook y enlace genérico al perfil
+  de Instagram (sin permalink del post).
+- D1 marca 3 posts como «publicado» del 2026-12-04 05:30 UTC sin URL: son
+  marcas del panel antiguo, no publicaciones reales en Meta («sin verificar»
+  en Meta).
+- Interacción falla al responder comentarios: Meta responde «(#100) Missing
+  Permission» (el token no tiene el permiso de gestionar comentarios).
