@@ -61,3 +61,28 @@ test("al Diseñador se le pueden dejar instrucciones; a otros agentes no", async
   await post({ id: "disenador", texto: "" });
   assert.equal(kv.m.has("instrucciones:disenador"), false);
 });
+
+test("Google Maps aparece como conector y Verificar APIs la prueba de verdad", async () => {
+  const kv = kvFalso({ "clave:google-maps": "clave-maps-de-prueba-AbCd" });
+  const c = await conectores({ CONTROL: kv });
+  assert.equal(c["google-maps"].estado, "clave_guardada");
+  assert.equal(c["google-maps"].finClave, "…AbCd");
+  const original = globalThis.fetch;
+  const llamadas = [];
+  globalThis.fetch = async (url, init) => {
+    llamadas.push({ url: String(url), init });
+    if (String(url).includes("places.googleapis.com")) return new Response(JSON.stringify({ places: [{ id: "x" }] }), { status: 200 });
+    return new Response("{}", { status: 400 });
+  };
+  try {
+    const v = await (await worker.fetch(new Request("http://local/api/verificar", { method: "POST", body: "{}" }), { CONTROL: kv })).json();
+    const maps = v.resultados.find((r) => r.id === "google-maps");
+    assert.equal(maps.ok, true);
+    const llamada = llamadas.find((l) => l.url.includes("places:searchText"));
+    assert.equal(llamada.init.headers["X-Goog-Api-Key"], "clave-maps-de-prueba-AbCd");
+    assert.equal(llamada.init.headers["X-Goog-FieldMask"], "places.id");
+    assert.doesNotMatch(JSON.stringify(v), /clave-maps-de-prueba/);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
