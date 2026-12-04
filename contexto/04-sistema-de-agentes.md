@@ -14,7 +14,7 @@ producción por la API de Cloudflare el 2026-12-04.
   `URL_PUBLICA`.
 - Pestañas del panel: Oficina (vista isométrica y Lista), Aprobaciones, Cola y
   calendario, Analíticas, Contactos («Clientes que quieren contactarte»),
-  Conectores, Configuración, Errores.
+  Conectores, Configuración, Log, Errores.
 - Crons: `*/30 * * * *` (piezas pendientes, publicación, comentarios,
   métricas) y `0 12 * * 1` (lunes ~09:00 Santiago: plan semanal con los temas
   que mejor rinden primero, búsqueda de clientes, seguidores, radar e informe).
@@ -67,6 +67,11 @@ código responde comentarios automáticamente). Problema conocido.
 - Con Publicidad en pausa, el Diseñador, el Redactor y el Guardián siguen
   con los posts de redes sociales; solo esperan los trabajos del anuncio, y
   su detalle lo avisa.
+- El prompt de instrucción de cada agente es editable en la pestaña Agentes
+  (botón «Guardar prompt», «Volver al original»). Se guarda en KV
+  `prompt:<id>` (máx. 8.000 caracteres); vacío o igual al original borra la
+  clave. Hoy queda guardado y visible: ningún agente lo lee todavía al
+  trabajar (igual que las instrucciones de los agentes con reglas fijas).
 - Pestaña **Agentes**: por agente, cómo trabaja, su prompt de instrucción,
   el prompt real que envía al generador (Diseñador y Publicidad), tus
   instrucciones (KV `instrucciones:<id>`, editables para los 17) y el botón de
@@ -144,6 +149,23 @@ paso 4 la exige. Ver `07-pendientes.md`.
 Mensajes completos del formulario de solvatek.cl (solo país CL; KV
 `contactos_web`, máximo 200) y estadísticas de visitas de Chile por origen (KV
 `web:visitas`). Todo se escapa antes de pintarse.
+
+## Log
+
+- Pestaña Log: todo lo que pasa en el sistema, lo más nuevo primero, con
+  filtro por tipo, «ver detalle» por registro y botón «Descargar log» (JSON).
+- Tabla `registro_log` en D1 (se crea sola la primera vez). Guarda los
+  últimos 5.000 registros (`MAX_LOG` en `worker/src/log.js`).
+- Tipos: `cambio` (cada POST a `/api/*` hecho desde el panel, con lo pedido y
+  el código de respuesta; si falló dice «no se aplicó» y el motivo),
+  `sesion` (entrar y salir), `error` (todo lo que va a Errores),
+  `publicacion` (cada post publicado con sus links) y `sistema` (cada ronda
+  programada). Los mensajes del formulario de solvatek.cl quedan como
+  `cambio` con origen «sitio web», sin su contenido.
+- Nunca se guardan claves: los campos cuyo nombre parece clave, token,
+  secreto o contraseña se reemplazan por `[oculto]` y el texto pasa además
+  por `tacharSecretos`. No se registran `/api/web/visita` ni `/api/errores`.
+- Ruta: `GET /api/log?tipo=&limite=` (límite máximo 2.000).
 
 ## Errores
 

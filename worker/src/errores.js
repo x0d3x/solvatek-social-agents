@@ -6,6 +6,8 @@
 const MAX_ERRORES = 500;
 const ORIGENES = new Set(["servidor", "cron", "verificacion", "panel", "cola", "gemini", "disenador", "publicador", "prospector", "interaccion", "metricas", "web"]);
 
+import { registrarLog } from "./log.js";
+
 // Tacha lo que parezca credencial: parámetros de URL tipo access_token/key,
 // cabeceras Bearer y cadenas largas sin espacios (tokens de Meta, claves AIza…).
 export function tacharSecretos(texto) {
@@ -58,6 +60,8 @@ export async function registrarError(env, datos) {
   } catch (err) {
     console.error("No se pudo registrar el error:", e.mensaje, String(err && err.message));
   }
+  // Todo error queda también en el Log completo.
+  await registrarLog(env, { tipo: "error", origen: e.origen, accion: e.mensaje, detalle: [e.detalle, e.ruta].filter(Boolean).join(" · ") || null });
 }
 
 export async function listarErrores(env, limite = 200) {

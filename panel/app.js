@@ -847,7 +847,8 @@ function cambiarVista(nombre) {
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("activo", b.dataset.vista === nombre));
   if (entra && nombre === "errores" && $("#login").classList.contains("oculto")) cargarErrores();
   if (entra && nombre === "agentes" && $("#login").classList.contains("oculto")) cargarPrompts();
-  for (const v of ["oficina", "agentes", "aprobaciones", "cola", "analiticas", "contactos", "conectores", "configuracion", "errores"]) {
+  if (entra && nombre === "log" && $("#login").classList.contains("oculto")) cargarLog();
+  for (const v of ["oficina", "agentes", "log", "aprobaciones", "cola", "analiticas", "contactos", "conectores", "configuracion", "errores"]) {
     $("#vista-" + v).classList.toggle("oculto", v !== nombre);
   }
 }
@@ -1090,6 +1091,39 @@ async function generarPruebaImagen() {
 $("#pi-generar").addEventListener("click", generarPruebaImagen);
 $("#pi-restaurar").addEventListener("click", () => { $("#pi-prompt").value = promptMarca(); });
 
+/* ---------- Pestaña Log ---------- */
+const TXT_TIPO_LOG = { cambio: "cambio", error: "error", publicacion: "publicación", sistema: "ronda programada", sesion: "sesión" };
+const CHIP_TIPO_LOG = { cambio: "en_cola", error: "rechazado", publicacion: "publicado", sistema: "sin_tareas", sesion: "esperando_aprobacion" };
+let registrosLog = [];
+async function cargarLog() {
+  const tipo = $("#log-tipo").value;
+  try {
+    const d = await api("/api/log?limite=500" + (tipo ? "&tipo=" + encodeURIComponent(tipo) : ""));
+    registrosLog = d.registros;
+  } catch { return; }
+  const detalle = (txt) => {
+    if (!txt) return "";
+    let bonito = txt;
+    try { bonito = JSON.stringify(JSON.parse(txt), null, 2); } catch {}
+    return `<details><summary>ver detalle</summary><pre class="prompt-agente">${escaparHtml(bonito)}</pre></details>`;
+  };
+  $("#tabla-log").innerHTML = registrosLog.length
+    ? `<thead><tr><th>Fecha</th><th>Tipo</th><th>Origen</th><th>Qué pasó</th></tr></thead><tbody>` +
+      registrosLog.map((r) => `<tr><td>${fechaCorta(r.fecha)}</td><td><span class="chip ${CHIP_TIPO_LOG[r.tipo] || ""}">${TXT_TIPO_LOG[r.tipo] || escaparHtml(r.tipo)}</span></td>
+        <td>${escaparHtml(r.origen || "—")}</td><td>${escaparHtml(r.accion)}${r.estado ? ` <span class="ayuda">(${r.estado})</span>` : ""}${detalle(r.detalle)}</td></tr>`).join("") + "</tbody>"
+    : '<tbody><tr><td class="ayuda">Todavía no hay registros.</td></tr></tbody>';
+}
+$("#log-tipo").addEventListener("change", cargarLog);
+$("#btn-log-actualizar").addEventListener("click", cargarLog);
+$("#btn-log-descargar").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(registrosLog, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "log-solvatek-" + new Date().toISOString().slice(0, 10) + ".json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
 /* ---------- Pestaña Agentes: prompts, instrucciones y pausa ---------- */
 let prompts = null;
 let agenteElegido = null;
@@ -1120,8 +1154,13 @@ function pintarPrompts() {
     ${ag.vuelve ? `<p><strong>Vuelve a trabajar:</strong> ${escaparHtml(ag.vuelve.texto)}</p>` : ""}
     ${ag.enEspera ? `<p class="aviso-espera">⏸ ${escaparHtml(ag.enEspera)}</p>` : ""}
     ${trabajaCon(ag)}
-    <h4>Prompt de instrucción</h4>
-    <pre class="prompt-agente">${escaparHtml(a.promptBase)}${a.instrucciones ? "\n\nTus instrucciones:\n" + escaparHtml(a.instrucciones) : ""}</pre>
+    <h4>Prompt de instrucción ${a.promptPersonalizado ? '<span class="chip aprobado">modificado</span>' : '<span class="chip sin_tareas">original</span>'}</h4>
+    <textarea id="prompt-editable" class="prompt-agente" maxlength="${prompts.maxPrompt}" rows="14">${escaparHtml(a.promptPersonalizado || a.promptBase)}</textarea>
+    <div class="fila-instrucciones">
+      <button class="btn-conector" data-guardar-prompt-base="${a.id}">Guardar prompt</button>
+      ${a.promptPersonalizado ? `<button class="btn-conector" data-restaurar-prompt="${a.id}">Volver al original</button>` : ""}
+      <span id="resultado-prompt-base" role="status" class="ayuda"></span>
+    </div>
     ${a.promptReal ? `<h4>Prompt real que envía al generador de imágenes (ejemplo con un tema de la semana)</h4><pre class="prompt-agente">${escaparHtml(a.promptReal)}</pre>` : ""}
     <h4>Tus instrucciones para este agente</h4>
     <textarea id="instrucciones-prompt" maxlength="${prompts.maxInstrucciones}" rows="6" placeholder="Ej.: más directo, ejemplos de pymes de Concón, evitar tecnicismos…">${escaparHtml(a.instrucciones)}</textarea>
@@ -1138,6 +1177,18 @@ document.addEventListener("click", async (e) => {
     pintarPrompts();
     // En el teléfono la ficha queda bajo la lista: se lleva a la vista.
     if (window.matchMedia("(max-width: 760px)").matches) $("#ficha-agente").scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  const pb = e.target.closest("[data-guardar-prompt-base], [data-restaurar-prompt]");
+  if (pb) {
+    const id = pb.dataset.guardarPromptBase || pb.dataset.restaurarPrompt;
+    const texto = pb.dataset.restaurarPrompt ? "" : $("#prompt-editable").value;
+    $("#resultado-prompt-base").textContent = "Guardando…";
+    try {
+      await api("/api/agente/prompt", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, texto }) });
+      await cargarPrompts();
+      $("#resultado-prompt-base").textContent = pb.dataset.restaurarPrompt ? "Volvió al original." : "Guardado.";
+    } catch { $("#resultado-prompt-base").textContent = "No se pudo guardar."; }
     return;
   }
   const g = e.target.closest("[data-guardar-prompt]");

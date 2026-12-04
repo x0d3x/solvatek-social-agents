@@ -104,6 +104,7 @@ h3 { color: var(--negro); }
 .ficha-agente { background: #fff; border: 2px solid #e7e1da; border-radius: 12px; padding: 14px 18px; min-height: 200px; }
 .ficha-agente h4 { margin: 16px 0 6px; }
 .ficha-agente textarea { width: 100%; box-sizing: border-box; }
+textarea.prompt-agente { width: 100%; box-sizing: border-box; max-height: none; font-family: ui-monospace, Consolas, monospace; border: 0; resize: vertical; }
 .prompt-agente { white-space: pre-wrap; background: #171310; color: #FFF6E9; border-radius: 8px; padding: 12px; font-size: .85rem; max-height: 320px; overflow-y: auto; }
 @media (max-width: 760px) { .agentes-layout { grid-template-columns: 1fr; } .lista-agentes-prompts { max-height: none; } }
 .trabaja-con ul { margin: 4px 0 10px; padding-left: 18px; }
