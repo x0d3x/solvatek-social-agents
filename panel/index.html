@@ -18,6 +18,7 @@
     <button data-vista="contactos">Contactos <span id="badge-contactos" class="badge"></span></button>
     <button data-vista="conectores">Conectores</button>
     <button data-vista="configuracion">Configuración</button>
+    <button data-vista="log">Log</button>
     <button data-vista="errores">Errores <span id="badge-errores" class="badge"></span></button>
   </nav>
   <div class="semana" id="semana"></div>
@@ -168,6 +169,24 @@
       </span>
     </div>
     <div id="lista-errores"></div>
+  </section>
+
+  <section id="vista-log" class="oculto">
+    <h2>Log</h2>
+    <p class="ayuda">Todo lo que pasa en el sistema: cada cambio hecho desde el panel, cada error, cada publicación y cada ronda programada. Las claves y tokens nunca se guardan. Se conservan los últimos 5.000 registros.</p>
+    <div class="fila-instrucciones">
+      <label>Mostrar <select id="log-tipo">
+        <option value="">todo</option>
+        <option value="cambio">cambios</option>
+        <option value="error">errores</option>
+        <option value="publicacion">publicaciones</option>
+        <option value="sistema">rondas programadas</option>
+        <option value="sesion">sesiones</option>
+      </select></label>
+      <button class="btn-conector" id="btn-log-actualizar">Actualizar</button>
+      <button class="btn-conector" id="btn-log-descargar">Descargar log</button>
+    </div>
+    <div class="tabla-scroll analitica-scroll"><table id="tabla-log"></table></div>
   </section>
 
   <section id="vista-configuracion" class="oculto">

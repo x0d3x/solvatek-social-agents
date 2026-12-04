@@ -34,6 +34,7 @@
 | Claves KV desconocidas `img:prueba`, `img:prueba:mime`, `trabajo_prueba` | 2026-12-04 | no borrar sin preguntar |
 | Código fuente del sitio y `build/make_en.py` fuera de GitHub | 2026-12-04 | solo existe la versión desplegada; la copia del Escritorio es de 2026-09-29 |
 | Descripción antigua del sistema con 13 agentes | 2026-12-04 | no se encontró en este PC ni en el repo |
-| Desplegar la pausa por agente, la pestaña Agentes (PR #19 y #20) y dejar Publicidad en pausa | 2026-12-04 | código en `main`; despliegue pendiente del «sí» de Carlos |
+| Desplegar la pausa por agente, la pestaña Agentes (PR #19 y #20), el prompt editable y la pestaña Log (PR #22) y dejar Publicidad en pausa | 2026-12-04 | código en `main`; despliegue pendiente del «sí» de Carlos |
+| Que los agentes usen el prompt editado | 2026-12-04 | el prompt se guarda (KV `prompt:<id>`) pero hoy ningún agente lo lee al trabajar; Diseñador y Publicidad usan su prompt fijo más las instrucciones |
 | Retención de imágenes (pedido de Carlos): mantener en el servidor las imágenes que se publicarán, borrarlas cada 3 días y antes guardarlas en un zip para no llenar la base | 2026-12-04 | por decidir dónde va el zip (R2 aún no está activo en la cuenta). Nota: JPEG/PNG ya vienen comprimidos y el zip casi no les reduce el peso. Hoy: KV `imagen:<id>` con 30 días y borrado al publicar |
 | Worker antiguo `solvatek-website` | 2026-12-04 | sin uso conocido; no tocar sin orden |

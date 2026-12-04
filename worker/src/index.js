@@ -5,6 +5,7 @@
 // La memoria del Worker solo arma la vista de cada petición.
 
 import { trabajoDetenido, AGENTES, promptBaseAgente } from "./cola.js";
+import { registrarLog, listarLog, ACCIONES_PANEL, SIN_LOG } from "./log.js";
 import { estadoInicial, sincronizarAgentes, crearPlanSemanal, avanzarCola, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, inicioSemana, temaAnuncio, PREFIJO_ANUNCIO, calcularTurnos } from "./cola.js";
 import { crearAlmacen } from "./almacen.js";
 import { CONFIG_RECOMENDADA, LIMITES, validarConfig } from "./config.js";
@@ -210,6 +211,7 @@ const APLICA_HOY = {
   disenador: "Se agregan al prompt de cada imagen que genera (posts y anuncios).",
   publicidad: "Se agregan al prompt de la pieza del anuncio que le encarga al Diseñador.",
 };
+const MAX_PROMPT = 8000;
 const NO_APLICA_HOY = "Quedan guardadas. Hoy este agente trabaja con reglas fijas del código (no envía prompts a un generador); se usarán cuando pase a redactar con un modelo de texto.";
 async function leerInstrucciones(env, id) {
   if (env && env.CONTROL) return (await env.CONTROL.get("instrucciones:" + id)) || "";
@@ -598,6 +600,7 @@ export async function ejecutarPublicacion(env, { soloId = null, ahora = new Date
     if (JSON.stringify(guardado) === JSON.stringify(original)) continue;
     await almacen.guardarPublicacion(guardado, "aprobado");
     if (guardado.estado === "publicado") {
+      await registrarLog(env, { tipo: "publicacion", origen: "publicador", accion: `Publicado «${guardado.tema}» en Instagram y Facebook`, detalle: { trabajo: guardado.id, instagram: guardado.link || null, facebook: guardado.linkFacebook || null, publicadoEn: guardado.publicadoEn } });
       await limpiarImagenesPost(env, almacen, guardado);
       if (guardado.publicacionId && !historial.some((x) => x.mediaId === guardado.publicacionId)) {
         historial = registrarEnHistorial(historial, { trabajoId: guardado.id, fechaISO: guardado.publicadoEn, tema: guardado.tema, eje: (TEMAS_SEMANALES.find((x) => x.tema === guardado.tema) || {}).eje || "", formato: "post", mediaId: guardado.publicacionId, link: guardado.link || null, linkFacebook: guardado.linkFacebook || null, metricas: null });
@@ -725,13 +728,34 @@ const worker = {
   // Toda petición pasa por aquí: si algo revienta, queda en la pestaña
   // Errores y el panel recibe un 500 claro en vez de una caída muda.
   async fetch(request, env, ctx) {
+    const ruta = new URL(request.url).pathname;
+    // Log: toda modificación pedida al Worker (POST a /api/*) queda
+    // registrada con su resultado; las claves y tokens se ocultan.
+    const alLog = request.method === "POST" && ruta.startsWith("/api/") && !SIN_LOG.has(ruta);
+    let cuerpo = null;
+    if (alLog && ruta !== "/api/web/contacto") { try { cuerpo = await request.clone().text(); } catch {} }
+    let resp;
     try {
-      return await worker.atender(request, env, ctx);
+      resp = await worker.atender(request, env, ctx);
     } catch (err) {
-      const ruta = new URL(request.url).pathname;
       await registrarError(env, { origen: "servidor", mensaje: String((err && err.message) || err), detalle: err && err.stack, ruta: request.method + " " + ruta });
-      return json({ ok: false, error: "error interno: quedó registrado en la pestaña Errores" }, 500);
+      resp = json({ ok: false, error: "error interno: quedó registrado en la pestaña Errores" }, 500);
     }
+    if (alLog) {
+      let peticion = null;
+      try { peticion = cuerpo ? JSON.parse(cuerpo) : null; } catch { peticion = cuerpo; }
+      let error = null;
+      if (resp.status >= 400) { try { error = (await resp.clone().json()).error || null; } catch {} }
+      const sesion = ruta === "/api/login" || ruta === "/api/logout";
+      await registrarLog(env, {
+        tipo: sesion ? "sesion" : "cambio",
+        origen: ruta === "/api/web/contacto" ? "sitio web" : "panel",
+        accion: (ACCIONES_PANEL[ruta] || "Acción " + ruta) + (resp.status >= 400 ? " — no se aplicó" : ""),
+        detalle: { ruta, peticion, ...(error ? { error } : {}) },
+        estado: resp.status,
+      });
+    }
+    return resp;
   },
 
   async atender(request, env, ctx) {
@@ -932,6 +956,9 @@ const worker = {
       e.trabajos = e.trabajos.filter((t) => !validos.includes(t.id));
       return json({ ok: true, borrados: validos.length });
     }
+    if (ruta === "/api/log" && request.method === "GET") {
+      return json({ ok: true, registros: await listarLog(env, { tipo: url.searchParams.get("tipo"), limite: url.searchParams.get("limite") }) });
+    }
     if (ruta === "/api/errores" && request.method === "GET") {
       return json(await listarErrores(env, 200));
     }
@@ -1060,11 +1087,29 @@ const worker = {
       for (const a of e.agentes) agentes.push({
         id: a.id, nombre: a.nombre, zona: a.zona, rol: a.rol, estado: a.estado, pausado: pausados.includes(a.id),
         promptBase: promptBaseAgente(a, nombres),
+        promptPersonalizado: env.CONTROL ? (await env.CONTROL.get("prompt:" + a.id)) || "" : ((e.promptsLocal || {})[a.id] || ""),
         promptReal: real[a.id] || null,
         instrucciones: await leerInstrucciones(env, a.id),
         seAplica: APLICA_HOY[a.id] || NO_APLICA_HOY,
       });
-      return json({ ok: true, agentes, maxInstrucciones: MAX_INSTRUCCIONES });
+      return json({ ok: true, agentes, maxInstrucciones: MAX_INSTRUCCIONES, maxPrompt: MAX_PROMPT });
+    }
+    // Prompt de instrucción editado desde la pestaña Agentes. Vacío o igual
+    // al original = vuelve al original.
+    if (ruta === "/api/agente/prompt" && request.method === "POST") {
+      const { id, texto } = await request.json();
+      const e = getEstado(env);
+      const a = e.agentes.find((x) => x.id === id);
+      if (!a) return json({ ok: false, error: "agente desconocido" }, 400);
+      const valor = String(texto || "").trim();
+      if (valor.length > MAX_PROMPT) return json({ ok: false, error: `máximo ${MAX_PROMPT} caracteres` }, 400);
+      const original = promptBaseAgente(a, Object.fromEntries(e.agentes.map((x) => [x.id, x.nombre])));
+      const guardar = valor && valor !== original.trim() ? valor : "";
+      if (env.CONTROL) {
+        if (guardar) await env.CONTROL.put("prompt:" + id, guardar);
+        else await env.CONTROL.delete("prompt:" + id);
+      } else (e.promptsLocal ||= {})[id] = guardar;
+      return json({ ok: true, id, personalizado: !!guardar });
     }
     if (ruta === "/api/agente/instrucciones" && request.method === "POST") {
       const { id, texto } = await request.json();
@@ -1137,8 +1182,12 @@ const worker = {
       await paso("Las respuestas a comentarios", () => ejecutarComentarios(env));
       await paso("Métricas", () => ejecutarMetricas(env));
     })();
-    if (ctx && ctx.waitUntil) ctx.waitUntil(trabajo);
-    await trabajo;
+    const conLog = trabajo.then(async () => {
+      const e = getEstado(env);
+      return registrarLog(env, { tipo: "sistema", origen: "cron", accion: lunes ? "Ronda programada del lunes (plan, clientes, radar e informe)" : "Ronda programada de cada 30 minutos", detalle: { semana: e.semana, pausado: !!e.pausado, inicioFresco: !!e.inicioFresco, agentesPausados: await agentesPausados(env).catch(() => []) } });
+    });
+    if (ctx && ctx.waitUntil) ctx.waitUntil(conLog);
+    await conLog;
   },
 };
 export default worker;
