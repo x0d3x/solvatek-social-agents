@@ -185,7 +185,10 @@ tr:last-child td { border-bottom: 0; }
 }
 .conector .via { color: var(--suave); font-size: 13px; margin-top: 2px; overflow-wrap: anywhere; }
 .conector > div:first-child { min-width: 0; }
-.acciones-conector { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.conector > div:first-child { flex: 1 1 280px; }
+.acciones-conector { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin-left: auto; }
+.fila-conector { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.acciones-conector .chip { font-size: 11px; }
 .btn-conector {
   min-height: 40px; padding: 8px 16px; border-radius: 999px; cursor: pointer; font-weight: 700;
   background: var(--superficie); color: var(--negro); border: 1px solid var(--borde);
@@ -193,9 +196,10 @@ tr:last-child td { border-bottom: 0; }
 .btn-conector:hover { border-color: var(--negro); }
 .btn-conector.peligro { color: var(--rojo); border-color: var(--rojo); }
 .btn-conector.peligro:hover { background: #FDECEC; }
-.api-clave { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.acciones-conector .btn-conector { min-height: 30px; padding: 4px 12px; font-size: 12px; }
+.api-clave { display: flex; gap: 6px; flex-wrap: nowrap; }
 .api-clave input {
-  flex: 1 1 260px; min-height: 40px; padding: 9px 12px;
+  width: 150px; min-height: 30px; padding: 4px 10px; font-size: 12px;
   border: 1px solid var(--borde); border-radius: 8px; background: var(--fondo); color: var(--texto);
 }
 
@@ -287,3 +291,8 @@ tr:last-child td { border-bottom: 0; }
 .ok-config { color: #166534; font-weight: 700; }
 .aviso-config { color: #92400e; font-weight: 700; }
 .error-config { color: #991b1b; font-weight: 700; }
+.motivo { margin-top: 4px; font-size: 12px; color: #991b1b; font-weight: 600; }
+.instrucciones { margin: 14px 0; padding: 12px; border: 1px solid var(--borde); border-radius: 12px; background: #FFF8F2; display: grid; gap: 8px; }
+.instrucciones textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; font: inherit; font-size: 13px; resize: vertical; }
+.fila-instrucciones { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; }
+.instrucciones .ayuda { margin: 0; font-size: 12px; color: var(--suave); }

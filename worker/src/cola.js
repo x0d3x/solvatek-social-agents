@@ -105,7 +105,8 @@ export function crearPlanSemanal(fechaISO = inicioSemana()) {
     trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "redactor", tipo: "copy", estado: "en_cola", detalle: tema.copy, hashtags: tema.hashtags, ...base });
     trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "seo", tipo: "keyword", estado: "en_cola", detalle: tema.keyword, ...base });
     trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "guardian", tipo: "revision", estado: "en_cola", detalle: "QA de marca, datos y regla sin marcas de IA", ...base });
-    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "publicador", tipo: "publicacion", estado: "esperando_aprobacion", detalle: "Post de imagen 1080x1350 — Instagram y Facebook", ...base });
+    // El post pasa a tu aprobación recién cuando aprobaste sus cuatro piezas (avanzarCola).
+    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "publicador", tipo: "publicacion", estado: "en_cola", detalle: "Post de imagen 1080x1350 — Instagram y Facebook", ...base });
   }
   // Trabajos fijos de la semana
   trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "prospector", tipo: "lista_prospectos", estado: "trabajando", detalle: "Nueva tanda de pymes sin web en Chile y el extranjero (datos públicos)", semana: fechaISO, tema: "Prospección", hash: hashContenido("prospeccion|" + fechaISO) });
@@ -140,12 +141,88 @@ export function sincronizarAgentes(estado) {
     if (mios.some((t) => t.estado === "trabajando")) agente.estado = "trabajando";
     else if (mios.some((t) => t.estado === "esperando_aprobacion")) agente.estado = "esperando_aprobacion";
     else if (mios.some((t) => t.estado === "bloqueado")) agente.estado = "bloqueado";
-    else if (mios.length && mios.every((t) => ["aprobado", "publicado"].includes(t.estado))) agente.estado = "listo";
+    else if (mios.length && mios.every((t) => ["aprobado", "publicado", "rechazado"].includes(t.estado))) agente.estado = "listo";
     else if (mios.length) agente.estado = "en_cola";
     else agente.estado = "sin_tareas";
     agente.tareaActual = (mios.find((t) => t.estado === "trabajando") || mios.find((t) => t.estado === "esperando_aprobacion") || null)?.detalle || null;
   }
   return estado;
+}
+
+// --- Avance de la cola: lo terminado va a tu aprobación ---
+// Ningún trabajo se queda en "trabajando" o "en_cola" si ya está hecho.
+// Devuelve solo los trabajos que cambian, con `desde` (estado anterior)
+// para que el almacén actualice únicamente si nadie lo cambió antes.
+const CADENA = ["pieza_imagen", "copy", "keyword", "revision"];
+const FINALES = ["aprobado", "publicado", "rechazado"];
+// "IA" en mayúsculas como palabra suelta; el resto sin importar mayúsculas.
+const MARCAS_GENERADO = { test: (s) => /\bIA\b/.test(s) || /\b(inteligencia artificial|generad[oa]s? (por|con)|chatgpt|gemini|midjourney|dall-?e)\b/i.test(s) };
+
+// Trabajos que no pueden terminar sin una fuente de datos real conectada.
+const SIN_FUENTE = {
+  lista_prospectos: "Bloqueado: falta conectar una fuente de datos de pymes (buscador o directorio público). Sin ella no hay una lista real que aprobar.",
+  informe_semanal: "Bloqueado: falta conectar la lectura de insights de Instagram (API de Meta). Sin datos reales no hay informe que aprobar.",
+  informe_ads: "Bloqueado: falta conectar Meta Ads. Sin datos de campañas no hay informe que aprobar.",
+};
+
+// QA del Guardián sobre las piezas de un tema: chequeos concretos.
+export function revisarTema(piezas, publicados = []) {
+  const pieza = piezas.find((t) => t.tipo === "pieza_imagen");
+  const copy = piezas.find((t) => t.tipo === "copy");
+  const tags = (copy && copy.hashtags) || [];
+  const texto = [pieza && pieza.detalle, copy && copy.detalle, tags.join(" ")].join(" ");
+  const chequeos = [
+    ["imagen de la pieza", !!(pieza && pieza.imagen)],
+    ["texto del post", !!(copy && copy.detalle && copy.detalle.trim())],
+    [`${tags.length} hashtags (máximo 5)`, tags.length <= 5],
+    ["sin marcas de contenido generado", !MARCAS_GENERADO.test(texto)],
+    ["no repite un post ya publicado", !piezas.some((t) => publicados.includes(t.hash))],
+  ];
+  const fallas = chequeos.filter(([, ok]) => !ok).map(([n]) => n);
+  return { ok: fallas.length === 0, resumen: chequeos.map(([n, ok]) => `${ok ? "✓" : "✗"} ${n}`).join(" · "), fallas };
+}
+
+function hecho(t) {
+  if (t.tipo === "pieza_imagen") return !!t.imagen;
+  if (t.tipo === "copy" || t.tipo === "keyword") return !!(t.detalle && t.detalle.trim());
+  return false;
+}
+
+export function avanzarCola(trabajos, publicados = []) {
+  const cambios = [];
+  const cambiar = (t, estado, extra = {}) => cambios.push({ ...t, ...extra, estado, desde: t.estado });
+  const pendiente = (t) => t.estado === "trabajando" || t.estado === "en_cola";
+
+  const temas = new Map();
+  for (const t of trabajos) if (CADENA.includes(t.tipo) || t.tipo === "publicacion") {
+    if (!temas.has(t.tema)) temas.set(t.tema, []);
+    temas.get(t.tema).push(t);
+  }
+  for (const grupo of temas.values()) {
+    const post = grupo.find((t) => t.tipo === "publicacion");
+    const piezas = grupo.filter((t) => CADENA.includes(t.tipo));
+    // Si ya decidiste el post completo, sus piezas siguen esa decisión.
+    if (post && FINALES.includes(post.estado)) {
+      const rechazado = post.estado === "rechazado";
+      for (const t of piezas) if (pendiente(t))
+        cambiar(t, rechazado ? "rechazado" : "aprobado", rechazado ? { motivoRechazo: "El post de este tema fue rechazado" + (post.motivoRechazo ? ": " + post.motivoRechazo : "") } : {});
+      continue;
+    }
+    for (const t of piezas) {
+      if (!pendiente(t)) continue;
+      if (t.tipo === "revision") {
+        const listas = piezas.filter((x) => x.tipo !== "revision").every((x) => hecho(x) || FINALES.includes(x.estado) || x.estado === "esperando_aprobacion");
+        if (!listas) continue;
+        const qa = revisarTema(piezas, publicados);
+        if (qa.ok) cambiar(t, "esperando_aprobacion", { detalle: "QA de marca y datos: " + qa.resumen });
+        else cambiar(t, "bloqueado", { detalle: "QA de marca y datos: " + qa.resumen, motivoRechazo: "Bloqueado por el Guardián: " + qa.fallas.join(", ") });
+      } else if (hecho(t)) cambiar(t, "esperando_aprobacion");
+    }
+    // El post va a aprobación cuando aprobaste sus cuatro piezas.
+    if (post && pendiente(post) && piezas.length && piezas.every((t) => t.estado === "aprobado")) cambiar(post, "esperando_aprobacion");
+  }
+  for (const t of trabajos) if (SIN_FUENTE[t.tipo] && pendiente(t)) cambiar(t, "bloqueado", { motivoRechazo: SIN_FUENTE[t.tipo] });
+  return cambios;
 }
 
 // Aprobar: solo trabajos en esperando_aprobacion. Al aprobar una

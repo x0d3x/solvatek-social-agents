@@ -4,9 +4,22 @@
 // (almacen.js); la pausa, los conectores y las claves, en KV (CONTROL).
 // La memoria del Worker solo arma la vista de cada petición.
 
-import { estadoInicial, sincronizarAgentes, crearPlanSemanal, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, inicioSemana } from "./cola.js";
+import { estadoInicial, sincronizarAgentes, crearPlanSemanal, avanzarCola, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, inicioSemana } from "./cola.js";
 import { crearAlmacen } from "./almacen.js";
 import { CONFIG_RECOMENDADA, LIMITES, validarConfig } from "./config.js";
+
+// Lo que ya está hecho pasa a aprobación (o queda bloqueado con su motivo):
+// ningún trabajo se queda estancado en "trabajando". No corre en pausa.
+async function avanzarYGuardar(almacen, semana) {
+  const trabajos = await almacen.listarTrabajos(semana);
+  const cambios = avanzarCola(trabajos, await almacen.hashesPublicados());
+  if (cambios.length) await almacen.actualizarEstados(cambios);
+  return cambios.length;
+}
+
+// Agentes a los que se les puede escribir instrucciones desde su ficha.
+const CON_INSTRUCCIONES = ["disenador"];
+const MAX_INSTRUCCIONES = 1500;
 
 // Siembra el plan de la semana si aún no existe (idempotente).
 async function asegurarPlanSemanal(almacen, semana) {
@@ -48,7 +61,7 @@ function getEstado(env) {
   for (const c of estado.conectores) {
     if (["instagram", "facebook", "meta-ads"].includes(c.id) && !hayTokenMeta && !c.claveGuardada && !c.desconectado && c.estado === "conectado") {
       c.estado = "pendiente_secreto";
-      c.via = "Falta el token de la Página Solvatek.cl: se obtiene en la app de Meta «Solvatek Social Agents» (Explorador de la API Graph) y se pega en el campo API de aquí abajo.";
+      c.via = "Falta el token de la Página Solvatek.cl: se obtiene en la app de Meta «Solvatek Social Agents» (Explorador de la API Graph) y se pega en el campo API de la derecha.";
     }
   }
   // Piezas de imagen ya generadas (vista previa en el panel).
@@ -125,6 +138,11 @@ async function cargarControl(env) {
     }
   }
   e.inicioFresco = fresco;
+  // Instrucciones que le dejas a un agente (hoy: el Diseñador).
+  for (const a of e.agentes) {
+    if (!CON_INSTRUCCIONES.includes(a.id)) continue;
+    a.instrucciones = env && env.CONTROL ? (await env.CONTROL.get("instrucciones:" + a.id)) || "" : (e.instruccionesLocal || {})[a.id] || "";
+  }
   // Ritmos de publicación e interacción: KV "config"; sin KV, en memoria.
   let guardada = e.configLocal || null;
   if (env && env.CONTROL) {
@@ -136,6 +154,7 @@ async function cargarControl(env) {
   // mismo y las aprobaciones no se pierden cuando el Worker se reinicia.
   const almacen = crearAlmacen(env);
   if (!fresco) await asegurarPlanSemanal(almacen, e.semana);
+  if (!fresco && !e.pausado) await avanzarYGuardar(almacen, e.semana);
   e.trabajos = await almacen.listarTrabajos(e.semana);
   e.publicados = await almacen.hashesPublicados();
 }
@@ -294,15 +313,30 @@ export default {
     }
     if (ruta === "/api/aprobar" && request.method === "POST") {
       if (getEstado(env).pausado) return json({ ok: false, error: "Sistema en pausa: reanúdalo para aprobar" }, 423);
-      const igOff = getEstado(env).conectores.find((c) => c.id === "instagram");
-      if (igOff && igOff.desconectado) return json({ ok: false, error: "Instagram está desconectado: reconéctalo para publicar" }, 423);
       const { id } = await request.json();
+      const igOff = getEstado(env).conectores.find((c) => c.id === "instagram");
+      const esPost = (getEstado(env).trabajos.find((t) => t.id === id) || {}).tipo === "publicacion";
+      if (esPost && igOff && igOff.desconectado) return json({ ok: false, error: "Instagram está desconectado: reconéctalo para publicar" }, 423);
       return decidirYGuardar(env, id, aprobar(getEstado(env), id));
     }
     if (ruta === "/api/rechazar" && request.method === "POST") {
       if (getEstado(env).pausado) return json({ ok: false, error: "Sistema en pausa: reanúdalo para rechazar" }, 423);
       const { id, motivo } = await request.json();
       return decidirYGuardar(env, id, rechazar(getEstado(env), id, motivo || ""), motivo);
+    }
+    if (ruta === "/api/agente/instrucciones" && request.method === "POST") {
+      const { id, texto } = await request.json();
+      if (!CON_INSTRUCCIONES.includes(id)) return json({ ok: false, error: "este agente no recibe instrucciones" }, 400);
+      const valor = String(texto || "").trim();
+      if (valor.length > MAX_INSTRUCCIONES) return json({ ok: false, error: `máximo ${MAX_INSTRUCCIONES} caracteres` }, 400);
+      const e = getEstado(env);
+      if (env.CONTROL) {
+        if (valor) await env.CONTROL.put("instrucciones:" + id, valor);
+        else await env.CONTROL.delete("instrucciones:" + id);
+      } else (e.instruccionesLocal ||= {})[id] = valor;
+      const a = e.agentes.find((x) => x.id === id);
+      if (a) a.instrucciones = valor;
+      return json({ ok: true, id, instrucciones: valor });
     }
     if (ruta === "/api/config" && request.method === "GET") {
       return json({ ok: true, config: getEstado(env).config, recomendada: CONFIG_RECOMENDADA, limites: LIMITES });
@@ -359,6 +393,7 @@ export async function orquestarSemana(env) {
   const almacen = crearAlmacen(env);
   const antes = (await almacen.listarTrabajos(semana)).length;
   await asegurarPlanSemanal(almacen, semana);
+  const avanzados = await avanzarYGuardar(almacen, semana);
   const despues = (await almacen.listarTrabajos(semana)).length;
-  return { semana, sembrado: despues > antes, trabajos: despues };
+  return { semana, sembrado: despues > antes, trabajos: despues, avanzados };
 }

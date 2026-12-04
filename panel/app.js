@@ -40,6 +40,14 @@ const TXT_TRABAJO = {
   publicado: "publicado",
   rechazado: "rechazado",
 };
+// Qué se está aprobando, según el tipo de trabajo.
+const TIPO_TRABAJO = {
+  pieza_imagen: "pieza de imagen",
+  copy: "texto del post",
+  keyword: "keyword SEO",
+  revision: "revisión del Guardián",
+  publicacion: "publicación",
+};
 const txtTrabajo = (e) => TXT_TRABAJO[e] || e.replaceAll("_", " ");
 
 async function api(ruta, opciones) {
@@ -192,6 +200,16 @@ function verAgente(id) {
     <p><strong>Trabajos esta semana (${mios.length}):</strong></p>
     ${mios.length ? `<ul>${mios.map((t) => `<li>${t.tema || t.tipo} — ${t.detalle}<span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></li>`).join("")}</ul>` : "<p>Sin trabajos asignados esta semana.</p>"}
     ${a.id === "disenador" && estado.piezas && estado.piezas.length ? `<p><strong>Imágenes generadas (vista previa):</strong></p><div class="miniaturas">${estado.piezas.map((p) => `<img class="img-previa" src="${p.imagen}" alt="${p.tema}" data-txt="${p.tema}">`).join("")}</div><p class="ayuda">Toca una imagen para verla en grande.</p>` : ""}
+    ${a.instrucciones !== undefined ? `
+    <div class="instrucciones">
+      <label for="instrucciones-agente"><strong>Instrucciones para mejorar sus piezas</strong></label>
+      <textarea id="instrucciones-agente" maxlength="1500" rows="5" placeholder="Ej.: fondos más oscuros, menos texto en la imagen, mostrar personas reales usando el sistema, siempre el logo arriba a la izquierda…">${escaparHtml(a.instrucciones)}</textarea>
+      <div class="fila-instrucciones">
+        <button class="btn-conector" data-guardar-instrucciones="${a.id}">Guardar instrucciones</button>
+        <span id="resultado-instrucciones" role="status"></span>
+      </div>
+      <p class="ayuda">Se aplican a cada pieza nueva del Diseñador en cuanto se conecte la API de imágenes; mientras tanto quedan guardadas.</p>
+    </div>` : ""}
     ${limitesAgente(a.id)}
     <p class="regla">Regla de oro: nadie publica, contacta ni gasta sin tu aprobación.</p>`;
   abrirDetalle();
@@ -202,18 +220,27 @@ function pintarAprobaciones() {
   $("#badge-aprob").textContent = pendientes.length || "";
   // Agrupa por tema: la publicación trae la pieza del Diseñador del mismo tema.
   $("#lista-aprobaciones").innerHTML = pendientes.length ? pendientes.map((t) => {
-    const pieza = estado.trabajos.find((x) => x.tema === t.tema && x.tipo === "pieza_imagen");
-    const copy = estado.trabajos.find((x) => x.tema === t.tema && x.tipo === "copy");
+    const del = (tipo) => estado.trabajos.find((x) => x.tema === t.tema && x.tipo === tipo);
+    const agente = (estado.agentes.find((a) => a.id === t.agente) || {}).nombre || t.agente;
+    const pieza = t.tipo === "pieza_imagen" ? t : t.tipo === "publicacion" ? del("pieza_imagen") : null;
+    const copy = t.tipo === "copy" ? t : t.tipo === "publicacion" ? del("copy") : null;
+    const cuerpo = {
+      pieza_imagen: `<p><strong>Titular:</strong> ${t.detalle}</p>`,
+      copy: "",
+      keyword: `<p><strong>Keyword objetivo:</strong> ${t.detalle}</p>`,
+      revision: `<p>${t.detalle}</p>`,
+      publicacion: `<p>${t.detalle}</p>`,
+    }[t.tipo] ?? `<p>${t.detalle}</p>`;
     return `<article class="pieza">
-      <div class="pieza-head"><span class="arroba">@</span>solvatek.cl<span class="chip esperando_aprobacion">esperando aprobación</span></div>
-      ${pieza ? `<img class="img-previa" src="${pieza.imagen}" alt="Pieza: ${t.tema}" data-txt="${t.tema} — toca para ampliar">` : ""}
+      <div class="pieza-head"><span class="arroba">@</span>solvatek.cl · ${agente}<span class="chip esperando_aprobacion">${TIPO_TRABAJO[t.tipo] || t.tipo}</span></div>
+      ${pieza && pieza.imagen ? `<img class="img-previa" src="${pieza.imagen}" alt="Pieza: ${t.tema}" data-txt="${t.tema} — toca para ampliar">` : ""}
       <div class="pieza-body">
         <h3>${t.tema}</h3>
-        <p>${t.detalle}</p>
+        ${cuerpo}
         ${copy ? `<p>${copy.detalle}</p><p class="tags">${(copy.hashtags || []).map((h) => "#" + h).join(" ")}</p>` : ""}
       </div>
       <div class="acciones">
-        <button class="btn-aprobar" data-aprobar="${t.id}">Aprobar y publicar</button>
+        <button class="btn-aprobar" data-aprobar="${t.id}">${t.tipo === "publicacion" ? "Aprobar y publicar" : "Aprobar"}</button>
         <button class="btn-rechazar" data-rechazar="${t.id}">Rechazar</button>
       </div></article>`;
   }).join("") : `<div class="vacio">Nada esperando. La oficina está al día.</div>`;
@@ -241,7 +268,7 @@ function pintarCola() {
   $("#tabla-cola").innerHTML = `<tr><th>Agente</th><th>Tipo</th><th>Tema</th><th>Detalle</th><th>Estado</th></tr>` +
     estado.trabajos.map((t) => `<tr>
       <td>${(estado.agentes.find((a) => a.id === t.agente) || {}).nombre || t.agente}</td>
-      <td>${t.tipo}</td><td>${t.tema || ""}</td><td>${t.detalle}</td>
+      <td>${t.tipo}</td><td>${t.tema || ""}</td><td>${t.detalle}${t.motivoRechazo ? `<div class="motivo">${t.motivoRechazo}</div>` : ""}</td>
       <td><span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></td></tr>`).join("");
 }
 
@@ -263,21 +290,24 @@ function pintarConectores() {
   $("#lista-conectores").innerHTML = estado.conectores.map((c) => {
     const sinApi = c.desconectado || ["pendiente_secreto", "por_conectar", "sin_verificar"].includes(c.estado);
     const colorChip = ["conectado", "clave_guardada"].includes(c.estado) ? "publicado" : c.estado === "con_error" ? "rechazado" : "esperando_aprobacion";
+    // Todos los controles juntos a la derecha y en tamaño pequeño.
     return `
     <div class="conector"><div><strong>${c.nombre}</strong><div class="via">${c.via}</div>
     ${c.claveGuardada ? `<div class="via">API guardada ✓ termina en ${c.finClave || "…"} (el resto no se muestra)</div>` : ""}
-    ${sinApi ? `<div class="api-clave">
-        <input type="password" data-api-input="${c.id}" placeholder="Pega aquí la API de ${c.nombre}" autocomplete="off">
+    </div>
+    <div class="acciones-conector">
+      ${sinApi ? `<div class="api-clave">
+        <input type="password" data-api-input="${c.id}" placeholder="Pega la API" aria-label="API de ${c.nombre}" autocomplete="off">
         <button class="btn-conector" data-guardar-api="${c.id}">Guardar API</button>
       </div>` : ""}
-    </div>
-    <span class="acciones-conector">
-      <span class="chip ${colorChip}">${c.estado.replaceAll("_", " ")}</span>
-      ${c.claveGuardada ? `<button class="btn-conector" data-quitar-api="${c.id}">Quitar API</button>` : ""}
-      ${c.desconectado
-        ? `<button class="btn-conector" data-reconectar="${c.id}">Reconectar</button>`
-        : `<button class="btn-conector peligro" data-desconectar="${c.id}">Desconectar</button>`}
-    </span></div>`;
+      <div class="fila-conector">
+        <span class="chip ${colorChip}">${c.estado.replaceAll("_", " ")}</span>
+        ${c.claveGuardada ? `<button class="btn-conector" data-quitar-api="${c.id}">Quitar API</button>` : ""}
+        ${c.desconectado
+          ? `<button class="btn-conector" data-reconectar="${c.id}">Conectar</button>`
+          : `<button class="btn-conector peligro" data-desconectar="${c.id}">Desconectar</button>`}
+      </div>
+    </div></div>`;
   }).join("");
   document.querySelectorAll("[data-desconectar]").forEach((b) =>
     b.addEventListener("click", () => fijarConectorPanel(b.dataset.desconectar, "desconectar")));
@@ -370,6 +400,24 @@ $("#form-sim").addEventListener("submit", async (e) => {
   const r = await api("/api/ads/simular", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(datos) });
   $("#resultado-sim").innerHTML =
     `Con ese presupuesto: <strong>${r.leads} leads</strong> → <strong>${r.ventas} ventas</strong> estimadas → <strong>${clp(r.ingresosEstimados)}</strong> en ingresos.`;
+});
+
+const escaparHtml = (t) => String(t || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+// Instrucciones al agente desde su ficha (hoy: el Diseñador).
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-guardar-instrucciones]");
+  if (!b) return;
+  const id = b.dataset.guardarInstrucciones;
+  const texto = $("#instrucciones-agente").value;
+  const salida = $("#resultado-instrucciones");
+  try {
+    const r = await fetch("/api/agente/instrucciones", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, texto }) }).then((x) => x.json());
+    if (!r.ok) { salida.textContent = "No se guardó: " + r.error; return; }
+    const a = estado.agentes.find((x) => x.id === id);
+    if (a) a.instrucciones = r.instrucciones;
+    salida.textContent = r.instrucciones ? "✓ Guardadas" : "✓ Instrucciones borradas";
+  } catch { salida.textContent = "No se guardó: error de red"; }
 });
 
 /* ---------- Configuración de tiempos e intervalos ---------- */
