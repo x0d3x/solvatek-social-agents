@@ -46,8 +46,8 @@ explícita registrada en el panel.
 ## Conectores (solo APIs oficiales)
 
 Meta Graph API (Instagram + Facebook) · Meta Marketing API (Ads) ·
-Gmail API · Google Calendar API · **Gemini API** (texto e imagen) ·
-Ideogram API (imágenes con texto) — ver `docs/04-conectores-y-apis.md`.
+Gmail API · Google Calendar API · Google Maps Places API · Mercado
+Público — ver `docs/04-conectores-y-apis.md`.
 
 Lo que la API oficial no permite (seguir/dejar de seguir automáticamente)
 queda **semiautomático**: el agente prepara, la persona confirma en tandas.

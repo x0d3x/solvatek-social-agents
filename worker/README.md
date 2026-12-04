@@ -7,7 +7,8 @@ Cloudflare Worker `solvatek-social-agents` (cuenta personal de Carlos).
 - `src/almacen.js`: guarda la cola en D1 (binding `DB`) o en memoria si no
   hay D1 (servidor local y tests).
 - `src/config.js`: tiempos e intervalos anti-baneo (posts por día/semana, horas entre posts, horario, tandas de interacción). Valores recomendados por defecto, topes duros y la regla `puedePublicar`. Se guarda en KV (`config`) desde la pestaña Configuración (`GET/POST /api/config`).
-- Tests: `node --test test/cola.test.js test/almacen.test.js test/conectores.test.js test/tarea-semanal.test.js test/config.test.js`
+- `src/errores.js`: registro de la pestaña Errores (D1 o memoria), tacha claves y tokens.
+- Tests: `node --test test/*.test.js`
 - `src/index.js`: API `/api/estado`, `/api/trabajos`, `/api/aprobaciones`,
   `/api/aprobar`, `/api/rechazar`, `/api/ads/analizar`, `/api/ads/simular`,
   `/api/plan`; el resto lo sirve el panel (assets).

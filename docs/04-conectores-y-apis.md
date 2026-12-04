@@ -11,7 +11,6 @@ de navegador sobre las redes (riesgo de bloqueo de cuenta).
 | Gmail | Gmail API | Avisos de aprobación e informe semanal; leads SOLO si se define una etiqueta | Conectado en Muse |
 | Calendario | Google Calendar API | Calendario de contenido | Por conectar |
 | Gemini | Gemini API (AI Studio) | Texto (copys, SEO) e imagen (Nano Banana / Gemini Pro Image) | Clave usada en Clips Ultravirales |
-| Ideogram | Ideogram API | Piezas donde el texto dentro de la imagen es protagonista | Por conectar |
 | Google Maps | Places API (New) | Crecimiento busca negocios por rubro y zona; el Prospector revisa si tienen web y en qué estado | Por conectar (la API se pega en Conectores) |
 
 ## Límites oficiales que el diseño respeta
