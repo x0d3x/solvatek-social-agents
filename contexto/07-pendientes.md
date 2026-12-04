@@ -34,4 +34,5 @@
 | Claves KV desconocidas `img:prueba`, `img:prueba:mime`, `trabajo_prueba` | 2026-12-04 | no borrar sin preguntar |
 | Código fuente del sitio y `build/make_en.py` fuera de GitHub | 2026-12-04 | solo existe la versión desplegada; la copia del Escritorio es de 2026-09-29 |
 | Descripción antigua del sistema con 13 agentes | 2026-12-04 | no se encontró en este PC ni en el repo |
+| Desplegar la pausa por agente y dejar Publicidad en pausa | 2026-12-04 | código en `main`; despliegue pendiente del «sí» de Carlos |
 | Worker antiguo `solvatek-website` | 2026-12-04 | sin uso conocido; no tocar sin orden |

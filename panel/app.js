@@ -13,6 +13,7 @@ const TXT_ESTADO = {
   en_cola: "en cola",
   bloqueado: "bloqueado",
   sin_tareas: "sin tareas",
+  pausado: "en pausa",
 };
 
 // Color de acento por zona (maqueta Canva aprobada): banda de la tarjeta,
@@ -36,6 +37,7 @@ const TXT_TRABAJO = {
   en_cola: "en cola",
   bloqueado: "bloqueado",
   sin_tareas: "sin tareas",
+  pausado: "en pausa",
   aprobado: "aprobado",
   publicado: "publicado",
   rechazado: "rechazado",
@@ -284,6 +286,20 @@ function estadoApi(c) {
   if (c.claveGuardada) return ["esperando_aprobacion", "guardada, sin verificar", "Tiene una API guardada; este servicio aún no tiene verificación automática."];
   return ["en_cola", "sin conectar", "Falta pegar la API o el token en Conectores."];
 }
+// Con qué agentes trabaja: cada nombre abre el detalle de ese agente.
+function trabajaCon(a) {
+  const filas = (a.trabajaCon || []).map(({ id, para }) => {
+    const otro = estado.agentes.find((x) => x.id === id);
+    if (!otro) return "";
+    return `<li><button class="enlace-agente" data-ver-agente="${otro.id}">${escaparHtml(otro.nombre)}</button>${otro.pausado ? ' <span class="chip pausado">en pausa</span>' : ""} — ${escaparHtml(para)}</li>`;
+  }).join("");
+  return filas ? `<div class="trabaja-con"><p><strong>Trabaja con:</strong></p><ul>${filas}</ul></div>` : "";
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ver-agente]");
+  if (b) verAgente(b.dataset.verAgente);
+});
+
 function apisAgente(a) {
   const filas = (a.apis || []).map(({ id, uso }) => {
     const c = estado.conectores.find((x) => x.id === id);
@@ -318,6 +334,7 @@ function verAgente(id) {
     ${a.aplica ? `<p><strong>Qué aplica:</strong> ${a.aplica}</p>` : ""}
     ${a.tareaActual ? `<p><strong>Tarea actual:</strong> ${a.tareaActual}</p>` : ""}
     ${timerAgente(a)}
+    ${trabajaCon(a)}
     ${apisAgente(a)}
     <p><strong>Trabajos esta semana (${mios.length}):</strong></p>
     ${mios.length ? `<ul>${mios.map((t) => `<li>${t.tema || t.tipo} — ${t.detalle}<span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></li>`).join("")}</ul>` : "<p>Sin trabajos asignados esta semana.</p>"}
@@ -333,6 +350,14 @@ function verAgente(id) {
       <p class="ayuda">Se aplican a cada pieza nueva del Diseñador en cuanto se conecte la API de imágenes; mientras tanto quedan guardadas.</p>
     </div>` : ""}
     ${(a.apis || []).some((x) => x.id === "gemini") && (a.id === "disenador" || a.id === "carruseles") ? `<p><button class="btn-conector" data-probar-imagen>🖼 Probar imagen con Gemini</button></p>` : ""}
+    <div class="reiniciar-agente">
+      <p><strong>${a.pausado ? "Agente en pausa" : "Pausar este agente"}</strong></p>
+      <p class="ayuda">${a.pausado
+        ? "No avanza su trabajo hasta que lo reanudes. El resto de los agentes sigue trabajando."
+        : `Deja a ${escaparHtml(a.nombre)} sin avanzar su trabajo; el resto sigue normal.${a.id === "publicidad" ? " En pausa, Publicidad no encarga anuncios: el Diseñador, el Redactor y el Guardián no reciben trabajo del anuncio." : ""}`}</p>
+      <button class="btn-conector" data-pausar-agente="${a.id}" data-pausar="${a.pausado ? "0" : "1"}">${a.pausado ? "▶ Reanudar agente" : "⏸ Pausar agente"}</button>
+      <span id="resultado-pausa-agente" role="status" class="ayuda"></span>
+    </div>
     <div class="reiniciar-agente">
       <p><strong>Empezar de nuevo</strong></p>
       <p class="ayuda">Limpia los trabajos de ${escaparHtml(a.nombre)} de esta semana (rechazos, bloqueos y avances) y los vuelve a poner en marcha desde el plan. Lo ya publicado no se toca y el historial de aprobaciones se conserva. Si rehace una pieza de un post, ese post vuelve a esperar tu aprobación.</p>
@@ -1063,6 +1088,19 @@ async function generarPruebaImagen() {
 $("#pi-generar").addEventListener("click", generarPruebaImagen);
 $("#pi-restaurar").addEventListener("click", () => { $("#pi-prompt").value = promptMarca(); });
 
+/* ---------- Pausar o reanudar un agente ---------- */
+async function pausarAgente(id, pausar) {
+  const caja = $("#resultado-pausa-agente");
+  if (caja) caja.textContent = pausar ? "Pausando…" : "Reanudando…";
+  let d;
+  try {
+    d = await api("/api/agente/pausa", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, pausar }) });
+  } catch { d = { ok: false, error: "sin conexión con el servidor" }; }
+  await cargar();
+  verAgente(id);
+  $("#resultado-pausa-agente").textContent = d.ok ? (pausar ? "Listo: el agente quedó en pausa." : "Listo: el agente volvió a trabajar.") : "No se pudo: " + d.error;
+}
+
 /* ---------- Limpiar el trabajo de un agente y empezar de nuevo ---------- */
 async function reiniciarAgente(id) {
   const a = estado.agentes.find((x) => x.id === id);
@@ -1088,4 +1126,6 @@ document.addEventListener("click", (e) => {
   if (e.target.closest("[data-cerrar-pi]") || e.target.id === "prueba-imagen") { $("#prueba-imagen").classList.add("oculto"); return; }
   const r = e.target.closest("[data-reiniciar-agente]");
   if (r) reiniciarAgente(r.dataset.reiniciarAgente);
+  const p = e.target.closest("[data-pausar-agente]");
+  if (p) pausarAgente(p.dataset.pausarAgente, p.dataset.pausar === "1");
 });

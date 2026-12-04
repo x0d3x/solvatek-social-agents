@@ -4,6 +4,7 @@
 // (almacen.js); la pausa, los conectores y las claves, en KV (CONTROL).
 // La memoria del Worker solo arma la vista de cada petición.
 
+import { trabajoDetenido } from "./cola.js";
 import { estadoInicial, sincronizarAgentes, crearPlanSemanal, avanzarCola, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, inicioSemana, temaAnuncio, PREFIJO_ANUNCIO, calcularTurnos } from "./cola.js";
 import { crearAlmacen } from "./almacen.js";
 import { CONFIG_RECOMENDADA, LIMITES, validarConfig } from "./config.js";
@@ -27,10 +28,21 @@ async function avanzarYGuardar(almacen, semana, env) {
   const cambios = avanzarCola(trabajos, await almacen.hashesPublicados(), {
     generadorImagen: await generadorListo(env),
     fuentes: { mapas: !!(await claveConector(env, "google-maps")), meta: !!(await tokenMeta(env)) },
+    pausados: await agentesPausados(env),
   });
   if (cambios.length) await almacen.actualizarEstados(cambios);
   return cambios.length;
 }
+
+// Agentes en pausa uno por uno (KV "agentes_pausados"; sin KV, en memoria).
+async function agentesPausados(env) {
+  if (env && env.CONTROL) {
+    const txt = await env.CONTROL.get("agentes_pausados");
+    try { return txt ? JSON.parse(txt) : []; } catch { return []; }
+  }
+  return getEstado(env).agentesPausados || [];
+}
+const agentePausado = async (env, id) => (await agentesPausados(env)).includes(id);
 
 // API de un conector pegada en Conectores (KV) y sin desconectar. Todas
 // las APIs se pegan desde el panel: ningún conector usa secretos del Worker.
@@ -152,7 +164,8 @@ async function guardarImagen(env, id, r) {
 // cron de cada 30 minutos, todas las pendientes).
 export async function crearPiezasPendientes(env, semana, { max = Infinity } = {}) {
   const almacen = crearAlmacen(env);
-  const pendientes = (await almacen.listarTrabajos(semana)).filter((t) => (t.tipo === "pieza_anuncio" || t.tipo === "pieza_imagen") && t.estado === "trabajando" && !t.imagen);
+  const pausados = await agentesPausados(env);
+  const pendientes = (await almacen.listarTrabajos(semana)).filter((t) => (t.tipo === "pieza_anuncio" || t.tipo === "pieza_imagen") && t.estado === "trabajando" && !t.imagen && !trabajoDetenido(t, pausados));
   if (!pendientes.length || !(await generadorListo(env))) return 0;
   const instrucciones = env && env.CONTROL ? (await env.CONTROL.get("instrucciones:disenador")) || "" : "";
   let hechas = 0, intentos = 0;
@@ -430,6 +443,7 @@ async function cargarControl(env) {
     fresco = (await env.CONTROL.get("inicio_fresco")) === "1";
     const d = await env.CONTROL.get("desconectados");
     if (d) for (const id of JSON.parse(d)) fijarConector(e, id, false);
+    e.agentesPausados = await agentesPausados(env);
     // APIs guardadas desde el panel: solo se marca que existen; el valor
     // jamás sale del KV ni se incluye en el estado que ve el panel.
     for (const c of e.conectores) {
@@ -525,6 +539,7 @@ const FALTA_TOKEN = "falta el token de la Página de Meta en Conectores (Instagr
 export async function ejecutarPublicacion(env, { soloId = null, ahora = new Date(), fetchFn = fetch, baseUrl = urlPublica(env) } = {}) {
   const e = getEstado(env);
   if (e.pausado || e.inicioFresco) return { ok: true, omitido: e.pausado ? "sistema en pausa" : "inicio fresco" };
+  if (await agentePausado(env, "publicador")) return { ok: true, omitido: "Publicador en pausa" };
   const almacen = crearAlmacen(env);
   const trabajos = await almacen.listarTrabajos(e.semana);
   const posts = trabajos.filter((t) => t.tipo === "publicacion" && t.estado === "aprobado" && (!soloId || t.id === soloId));
@@ -616,6 +631,7 @@ export async function ejecutarProspeccion(env, { fetchFn = fetch } = {}) {
 export async function ejecutarComentarios(env, { fetchFn = fetch } = {}) {
   const e = getEstado(env);
   if (e.pausado || e.inicioFresco) return { ok: true, omitido: "en pausa o inicio fresco" };
+  if (await agentePausado(env, "interaccion")) return { ok: true, omitido: "Interacción en pausa" };
   const token = await tokenMeta(env);
   if (!token) return { ok: false, error: "sin token de Meta" };
   try {
@@ -643,6 +659,7 @@ export async function ejecutarComentarios(env, { fetchFn = fetch } = {}) {
 
 // --- Métricas: mide las publicaciones reales del historial ---
 export async function ejecutarMetricas(env, { fetchFn = fetch } = {}) {
+  if (await agentePausado(env, "metricas")) return { ok: true, omitido: "Métricas en pausa" };
   const historial = await leerKV(env, "metricas:historial", []);
   if (!historial.length) return { ok: true, sinHistorial: true };
   const token = await tokenMeta(env);
@@ -963,6 +980,20 @@ const worker = {
       }
       return json(r);
     }
+    // Pausar o reanudar un agente (los demás siguen trabajando).
+    if (ruta === "/api/agente/pausa" && request.method === "POST") {
+      const { id, pausar } = await request.json();
+      const e = getEstado(env);
+      if (!e.agentes.some((a) => a.id === id)) return json({ ok: false, error: "agente desconocido" }, 400);
+      const lista = new Set(await agentesPausados(env));
+      if (pausar) lista.add(id); else lista.delete(id);
+      e.agentesPausados = [...lista];
+      if (env.CONTROL) await env.CONTROL.put("agentes_pausados", JSON.stringify(e.agentesPausados));
+      // Al reanudar, su trabajo retoma de inmediato.
+      if (!pausar && !e.pausado && !e.inicioFresco) await avanzarYGuardar(crearAlmacen(env), e.semana, env);
+      e.trabajos = await crearAlmacen(env).listarTrabajos(e.semana);
+      return json({ ok: true, id, pausado: !!pausar, pausados: e.agentesPausados });
+    }
     if (ruta === "/api/agente/reiniciar" && request.method === "POST") {
       // Limpia el trabajo de un agente en la semana y lo pone a empezar de
       // nuevo desde el plan. Lo ya publicado (y sus piezas) no se toca;
@@ -1100,7 +1131,8 @@ export async function informeDelLunes(env, { fetchFn = fetch } = {}) {
   const almacen = crearAlmacen(env);
   const semanaPasada = new Date(Date.parse(e.semana + "T00:00:00Z") - 7 * 864e5).toISOString().slice(0, 10);
   const trabajosPrevios = await almacen.listarTrabajos(semanaPasada);
-  if (await claveConector(env, "google-maps")) await ejecutarProspeccion(env, { fetchFn });
+  const pausados = await agentesPausados(env);
+  if (!pausados.includes("crecimiento") && !pausados.includes("prospector") && (await claveConector(env, "google-maps"))) await ejecutarProspeccion(env, { fetchFn });
   const token = await tokenMeta(env);
   let seguidoresNuevos = null;
   let radar = await leerKV(env, "radar", []);
