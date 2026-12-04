@@ -47,6 +47,11 @@ const TIPO_TRABAJO = {
   keyword: "keyword SEO",
   revision: "revisión del Guardián",
   publicacion: "publicación",
+  encargo_anuncio: "encargo al Diseñador",
+  pieza_anuncio: "pieza del anuncio",
+  copy_anuncio: "texto del anuncio",
+  revision_anuncio: "revisión de calidad y contexto",
+  campana: "campaña en pausa",
   recoleccion_prospectos: "recolección de prospectos",
   analisis_prospectos: "análisis de prospectos",
 };
@@ -227,7 +232,7 @@ $("#btn-verificar").addEventListener("click", verificarConectores);
 
 // Un resultado de la verificación no es un conector: su botón lleva a la
 // tarjeta donde se pega la API o el token (Meta → la de Instagram).
-const CONECTOR_DE_RESULTADO = { meta: "instagram", "google-maps": "google-maps", gemini: "gemini", "mercado-publico": "mercado-publico" };
+const CONECTOR_DE_RESULTADO = { meta: "instagram", "google-maps": "google-maps", gemini: "gemini" };
 $("#resultado-verificacion").addEventListener("click", (e) => {
   const b = e.target.closest("[data-ir-conector]");
   if (!b) return;
@@ -313,9 +318,16 @@ function verAgente(id) {
 // arma (Diseñador → Redactor → SEO → Guardián → Publicador) y lo que
 // entregó cada uno, para aprobar las piezas en contexto.
 const CADENA_POST = ["pieza_imagen", "copy", "keyword", "revision", "publicacion"];
+// Anuncio: Publicidad encarga → Diseñador crea → Redactor y Guardián revisan → campaña en pausa.
+const CADENA_ANUNCIO = ["encargo_anuncio", "pieza_anuncio", "copy_anuncio", "revision_anuncio", "campana"];
+const esAnuncio = (tema) => String(tema || "").startsWith("Anuncio · ");
+const cadenaDe = (tema) => (esAnuncio(tema) ? CADENA_ANUNCIO : CADENA_POST);
+const CIERRE = ["publicacion", "campana"];
+const txtPaso = (t) => (t.tipo === "encargo_anuncio" && t.estado === "aprobado" ? "encargo enviado" : txtTrabajo(t.estado));
 
 function contenidoPaso(t) {
-  if (t.tipo === "pieza_imagen") return `<p><strong>Titular:</strong> ${t.detalle}</p>`;
+  if (t.tipo === "pieza_imagen" || t.tipo === "pieza_anuncio") return `<p><strong>Titular:</strong> ${t.detalle}</p>`;
+  if (t.tipo === "copy_anuncio") return `<p>${t.detalle}</p><p class="ayuda">${t.detalle.length} de 125 caracteres</p>`;
   if (t.tipo === "copy") return `<p>${t.detalle}</p><p class="tags">${(t.hashtags || []).map((h) => "#" + h).join(" ")}</p>`;
   if (t.tipo === "keyword") return `<p><strong>Keyword objetivo:</strong> ${t.detalle}</p>`;
   return `<p>${t.detalle}</p>`;
@@ -323,39 +335,39 @@ function contenidoPaso(t) {
 
 function botonesDecision(t) {
   return `<div class="acciones-paso">
-    <button class="btn-aprobar" data-aprobar="${t.id}">${t.tipo === "publicacion" ? "Aprobar y publicar" : "Aprobar"}</button>
+    <button class="btn-aprobar" data-aprobar="${t.id}">${t.tipo === "publicacion" ? "Aprobar y publicar" : t.tipo === "campana" ? "Aprobar campaña (queda en pausa)" : "Aprobar"}</button>
     <button class="btn-rechazar" data-rechazar="${t.id}">Rechazar</button></div>`;
 }
 
 function tarjetaPost(tema, trabajos) {
-  const pasos = CADENA_POST.map((tipo) => trabajos.find((t) => t.tipo === tipo)).filter(Boolean);
-  const piezas = pasos.filter((t) => t.tipo !== "publicacion");
-  const post = pasos.find((t) => t.tipo === "publicacion");
-  const imagen = (pasos.find((t) => t.tipo === "pieza_imagen") || {}).imagen;
+  const pasos = cadenaDe(tema).map((tipo) => trabajos.find((t) => t.tipo === tipo)).filter(Boolean);
+  const piezas = pasos.filter((t) => !CIERRE.includes(t.tipo));
+  const post = pasos.find((t) => CIERRE.includes(t.tipo));
+  const imagen = (pasos.find((t) => t.tipo === "pieza_imagen" || t.tipo === "pieza_anuncio") || {}).imagen;
   const aprobadas = piezas.filter((t) => ["aprobado", "publicado"].includes(t.estado)).length;
   const pendientes = piezas.filter((t) => t.estado === "esperando_aprobacion");
   const nombre = (id) => (estado.agentes.find((a) => a.id === id) || {}).nombre || id;
   return `<article class="pieza post-equipo">
     <div class="post-visual">
-      <div class="pieza-head"><span class="arroba">@</span>solvatek.cl<span class="chip ${post ? post.estado : ""}">${post ? txtTrabajo(post.estado) : ""}</span></div>
+      <div class="pieza-head"><span class="arroba">@</span>solvatek.cl${esAnuncio(tema) ? ' <span class="etiqueta-ad">Anuncio</span>' : ""}<span class="chip ${post ? post.estado : ""}">${post ? txtTrabajo(post.estado) : ""}</span></div>
       ${imagen ? `<img class="img-previa" src="${imagen}" alt="Pieza: ${tema}" data-txt="${tema} — toca para ampliar">` : `<div class="sin-imagen">Sin imagen todavía</div>`}
     </div>
     <div class="post-cadena">
       <h3>${tema}</h3>
       <div class="progreso-post"><span style="width:${piezas.length ? (aprobadas / piezas.length) * 100 : 0}%"></span></div>
-      <p class="ayuda">${aprobadas} de ${piezas.length} piezas aprobadas${post && post.estado === "en_cola" ? " · el post se habilita al aprobar las " + piezas.length : ""}</p>
+      <p class="ayuda">${aprobadas} de ${piezas.length} piezas aprobadas${post && post.estado === "en_cola" ? ` · ${esAnuncio(tema) ? "la campaña" : "el post"} se habilita al aprobar las ` + piezas.length : ""}</p>
       ${pendientes.length > 1 ? `<button class="btn-aprobar btn-todo" data-aprobar-todo="${pendientes.map((t) => t.id).join(",")}">Aprobar las ${pendientes.length} piezas pendientes</button>` : ""}
       <ol class="pasos">
         ${pasos.map((t) => `<li class="paso-post est-${t.estado}">
           <div class="paso-cab"><span class="avatar mini" style="--zc:${colorZona((estado.agentes.find((a) => a.id === t.agente) || {}).zona)}">${iniciales(nombre(t.agente))}</span>
             <strong>${nombre(t.agente)}</strong><span class="paso-tipo">${TIPO_TRABAJO[t.tipo] || t.tipo}</span>
-            <span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></div>
-          <div class="paso-cuerpo">${t.tipo === "publicacion" ? `<p>${t.detalle}</p>` : contenidoPaso(t)}
+            <span class="chip ${t.estado}">${txtPaso(t)}</span></div>
+          <div class="paso-cuerpo">${CIERRE.includes(t.tipo) ? `<p>${t.detalle}</p>` : contenidoPaso(t)}
             ${t.motivoRechazo ? `<p class="motivo">${t.motivoRechazo}</p>` : ""}
             ${t.estado === "esperando_aprobacion" ? botonesDecision(t) : ""}</div>
         </li>`).join("")}
       </ol>
-      <button class="btn-conector btn-vista-post" data-vista-post="${escaparHtml(tema)}">👁 Vista previa del post</button>
+      <button class="btn-conector btn-vista-post" data-vista-post="${escaparHtml(tema)}">👁 Vista previa del ${esAnuncio(tema) ? "anuncio" : "post"}</button>
     </div></article>`;
 }
 
@@ -363,6 +375,7 @@ function tarjetaPost(tema, trabajos) {
 // Diseñador, el copy y hashtags del Redactor, y abajo lo que aportó cada
 // agente (keyword de SEO, revisión del Guardián, formato del Publicador).
 function abrirVistaPost(tema) {
+  if (esAnuncio(tema)) return abrirVistaAnuncio(tema);
   const de = (tipo) => estado.trabajos.find((t) => t.tema === tema && t.tipo === tipo) || null;
   const pieza = de("pieza_imagen"), copy = de("copy"), seo = de("keyword"), qa = de("revision"), pub = de("publicacion");
   const nombre = (id) => (estado.agentes.find((a) => a.id === id) || {}).nombre || id;
@@ -391,6 +404,35 @@ function abrirVistaPost(tema) {
     </div>`;
   $("#vista-post").classList.remove("oculto");
 }
+// Vista previa del anuncio como se ve en el feed (Patrocinado), con el
+// encargo de Publicidad y lo que aportó cada agente.
+function abrirVistaAnuncio(tema) {
+  const de = (tipo) => estado.trabajos.find((t) => t.tema === tema && t.tipo === tipo) || null;
+  const encargo = de("encargo_anuncio"), pieza = de("pieza_anuncio"), copy = de("copy_anuncio"), qa = de("revision_anuncio"), camp = de("campana");
+  const nombre = (id) => (estado.agentes.find((a) => a.id === id) || {}).nombre || id;
+  const chip = (t) => (t ? `<span class="chip ${t.estado}">${txtPaso(t)}</span>` : '<span class="chip">sin trabajo</span>');
+  const aporte = (t, titulo, cuerpo) => `<li><div class="vp-aporte-cab"><strong>${t ? escaparHtml(nombre(t.agente)) : "—"}</strong> · ${titulo} ${chip(t)}</div>${cuerpo}${t && t.motivoRechazo ? `<p class="motivo">${escaparHtml(t.motivoRechazo)}</p>` : ""}</li>`;
+  $("#vp-contenido").innerHTML = `
+    <div class="vp-ig">
+      <div class="vp-ig-cab"><span class="vp-logo">S</span><strong>solvatek.cl</strong><span class="ayuda">Patrocinado</span></div>
+      ${copy ? `<p class="vp-ig-copy">${escaparHtml(copy.detalle)}</p>` : ""}
+      ${pieza && pieza.imagen ? `<img src="/${escaparHtml(pieza.imagen.replace(/^\//, ""))}" alt="Pieza del anuncio: ${escaparHtml(tema)}">`
+        : `<div class="sin-imagen vp-sin-imagen">${pieza && pieza.estado === "trabajando" ? "El Diseñador está creando la pieza…" : "Sin imagen todavía"}</div>`}
+      <div class="vp-ad-pie"><strong>${pieza ? escaparHtml(pieza.detalle) : ""}</strong><span class="vp-ad-cta">Enviar WhatsApp</span></div>
+    </div>
+    <div class="vp-equipo">
+      <h3>${escaparHtml(tema)}</h3>
+      <p class="ayuda">Así queda el anuncio que armaron Publicidad y el Diseñador. ${camp ? "Campaña: " + txtTrabajo(camp.estado) + " (se crea en pausa)." : ""}</p>
+      <ol class="vp-aportes">
+        ${aporte(encargo, "encargo", encargo ? `<p>${escaparHtml(encargo.detalle)}</p>` : "")}
+        ${aporte(pieza, "pieza llamativa", pieza ? `<p>Titular: ${escaparHtml(pieza.detalle)}</p>` : "")}
+        ${aporte(copy, "texto del anuncio", copy ? `<p>${escaparHtml(copy.detalle)}</p>` : "")}
+        ${aporte(qa, "calidad y contexto", qa ? `<p>${escaparHtml(qa.detalle)}</p>` : "")}
+        ${aporte(camp, "campaña", camp ? `<p>${escaparHtml(camp.detalle)}</p>` : "")}
+      </ol>
+    </div>`;
+  $("#vista-post").classList.remove("oculto");
+}
 function cerrarVistaPost() { $("#vista-post").classList.add("oculto"); }
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-vista-post]");
@@ -403,8 +445,9 @@ function pintarAprobaciones() {
   const pendientes = estado.trabajos.filter((t) => t.estado === "esperando_aprobacion");
   $("#badge-aprob").textContent = pendientes.length || "";
   // Un post aparece si alguno de sus pasos espera tu aprobación.
-  const temas = [...new Set(pendientes.filter((t) => CADENA_POST.includes(t.tipo)).map((t) => t.tema))];
-  const sueltos = pendientes.filter((t) => !CADENA_POST.includes(t.tipo));
+  const enCadena = (t) => CADENA_POST.includes(t.tipo) || CADENA_ANUNCIO.includes(t.tipo);
+  const temas = [...new Set(pendientes.filter(enCadena).map((t) => t.tema))];
+  const sueltos = pendientes.filter((t) => !enCadena(t));
   const html = temas.map((tema) => tarjetaPost(tema, estado.trabajos.filter((t) => t.tema === tema))).join("") +
     sueltos.map((t) => `<article class="pieza"><div class="pieza-head">${(estado.agentes.find((a) => a.id === t.agente) || {}).nombre || t.agente}<span class="chip esperando_aprobacion">${TIPO_TRABAJO[t.tipo] || t.tipo}</span></div>
       <div class="pieza-body"><h3>${t.tema || ""}</h3>${contenidoPaso(t)}</div><div class="acciones">${botonesDecision(t)}</div></article>`).join("");

@@ -392,3 +392,14 @@ tr:last-child td { border-bottom: 0; }
 
 /* ---------- Empezar de nuevo (detalle del agente) ---------- */
 .reiniciar-agente { border-top: 1px solid var(--borde); margin-top: 16px; padding-top: 8px; }
+
+/* Anuncio: etiqueta en la tarjeta y pie con llamado a la acción en la vista previa */
+.etiqueta-ad { font-size: 11px; font-weight: 700; color: #111; background: #ff5c00; border-radius: 4px; padding: 1px 6px; margin-left: 6px; }
+.vp-ad-pie { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-top: 1px solid rgba(255,255,255,.08); }
+.vp-ad-cta { flex: none; background: #ff5c00; color: #111; font-weight: 700; font-size: 13px; border-radius: 6px; padding: 6px 10px; }
+
+/* El visor de imágenes pinta sus párrafos en blanco; dentro de las vistas
+   previas (fondo blanco) el texto vuelve al color de la caja. */
+.vp-caja p, .vp-caja li { color: inherit; text-align: left; font-weight: 400; }
+.vp-caja .ayuda { color: var(--suave); }
+.vp-caja .motivo { color: var(--rojo); }

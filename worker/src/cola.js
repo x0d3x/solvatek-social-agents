@@ -5,10 +5,10 @@
 export const AGENTES = [
   { id: "orquestador", nombre: "Orquestador", zona: "Central", rol: "Planifica la semana, reparte tareas y pide aprobación",
     resumen: "El cerebro del sistema: arma el plan semanal de contenido, crea los trabajos en la cola, los reparte entre los agentes y junta los borradores para pedir tu aprobación. No produce contenido ni publica.",
-    aplica: "Aplica el plan de 3 posts por semana (uno por servicio) y la cadena Diseñador → Redactor → SEO → Guardián por cada tema, más las tareas semanales de Crecimiento, Prospector, Métricas y Analista de Ads." },
+    aplica: "Aplica el plan de 3 posts por semana (uno por servicio) y la cadena Diseñador → Redactor → SEO → Guardián por cada tema, un anuncio semanal (Publicidad → Diseñador → Redactor → Guardián), más las tareas semanales de Crecimiento, Prospector, Métricas y Analista de Ads." },
   { id: "disenador", nombre: "Diseñador", zona: "Diseño", rol: "Genera las piezas de imagen con la identidad de marca",
     resumen: "Crea las piezas de imagen de cada post siguiendo la identidad de Solvatek: paleta negro/naranjo/blanco, formatos 1080×1350 y 1080×1080, sin video ni narrador.",
-    aplica: "Genera una ilustración por tema y la compone en la plantilla de marca con titular, logo y pie con WhatsApp y sitio web. La pieza final no dice ni muestra que es contenido generado." },
+    aplica: "Genera una ilustración por tema y la compone en la plantilla de marca con titular, logo y pie con WhatsApp y sitio web. Además atiende los encargos de Publicidad: piezas de anuncio más llamativas, generadas con Gemini. La pieza final no dice ni muestra que es contenido generado." },
   { id: "redactor", nombre: "Redactor", zona: "Contenido", rol: "Copys, títulos y hashtags",
     resumen: "Escribe el texto de cada post en español con tuteo: gancho en el primer renglón, beneficio concreto para la pyme y llamado a escribir por WhatsApp.",
     aplica: "Entrega el copy junto a la pieza del Diseñador, con máximo 5 hashtags relevantes y sin repetir textos entre posts (anti-duplicados)." },
@@ -34,8 +34,8 @@ export const AGENTES = [
     resumen: "Juzga con números si la publicidad rinde o quema plata: calcula CPL, costo por venta, ROAS y el CPL máximo sano (ticket × tasa de cierre) por campaña. No crea campañas; las evalúa.",
     aplica: "Entrega un semáforo por campaña — escalar, mantener o pausar — y simula resultados antes de gastar: con X presupuesto, cuántos leads y ventas estimadas salen." },
   { id: "publicidad", nombre: "Publicidad", zona: "Ads", rol: "Campañas de Meta Ads creadas en pausa",
-    resumen: "Propone campañas de Meta Ads a partir de los servicios y prospectos, y las crea siempre EN PAUSA vía la Marketing API.",
-    aplica: "Ninguna campaña se activa ni cambia de presupuesto sin tu aprobación expresa. Trabaja junto al Analista de Ads, que valida el costo–beneficio antes y después." },
+    resumen: "Propone un anuncio por semana de uno de los servicios y le encarga al Diseñador una pieza más llamativa que la de un post normal. Arma la campaña de Meta Ads y la deja siempre EN PAUSA.",
+    aplica: "Trabaja en conjunto con el Diseñador: le pasa el encargo (servicio, titular, idea visual) y espera la pieza. Antes de pedirte aprobación, el anuncio pasa por el Redactor (texto) y el Guardián (calidad y contexto). Ninguna campaña se activa ni cambia de presupuesto sin tu aprobación expresa; el Analista de Ads valida el costo–beneficio." },
   { id: "guardian", nombre: "Guardián", zona: "Datos", rol: "QA final de marca y de datos",
     resumen: "La última revisión antes de que cualquier pieza llegue a tus Aprobaciones: ortografía, tono de marca, y datos duros correctos (precios, teléfono, WhatsApp, URL, paleta y logo).",
     aplica: "Bloquea lo que tenga promesas falsas, servicios que Solvatek no ofrece, datos incorrectos o cualquier marca de contenido generado. También vigila los topes anti-baneo del Publicador y de Crecimiento." },
@@ -48,9 +48,6 @@ export const AGENTES = [
   { id: "enriquecedor", nombre: "Enriquecedor", zona: "Ventas", rol: "Completa los datos de cada prospecto",
     resumen: "Toma los negocios que el Prospector marca como viables y completa su ficha desde fuentes públicas: teléfono, WhatsApp, Instagram, correo, sitio web y nombre del dueño o encargado.",
     aplica: "Devuelve la ficha lista para contactar, con la fuente de cada dato. Sin datos inventados: lo que no se puede verificar queda vacío y marcado como faltante." },
-  { id: "licitaciones", nombre: "Licitaciones", zona: "Ventas", rol: "Busca licitaciones de software en Mercado Público",
-    resumen: "Revisa Mercado Público y ChileCompra buscando compras de software, sitios web y sistemas que calcen con lo que hace Solvatek, en todo Chile.",
-    aplica: "Avisa cada licitación que calza con su fecha de cierre, monto y requisitos, y descarta las que exijan requisitos imposibles. Solo avisa y resume: no se postula a nada sin tu orden expresa." },
   { id: "interaccion", nombre: "Interacción", zona: "Ventas", rol: "Calienta cuentas objetivo con interacción real",
     resumen: "Interactúa a diario con las cuentas objetivo del Prospector y de Crecimiento — comentarios con valor en sus posts y respuestas a historias — para que el seguimiento no llegue en frío.",
     aplica: "Trabaja en tandas cortas confirmadas por ti, con textos únicos por cuenta y dentro de los topes anti-baneo del Guardián (comentarios: el tope diario de Configuración, 20 por defecto). Nada de mensajes masivos ni comentarios de relleno." },
@@ -62,7 +59,7 @@ export const AGENTES = [
 // nombra lo que necesitaría y todavía no se puede conectar desde el panel.
 const APIS_AGENTE = {
   orquestador: { apis: [["gmail", "avisos y resumen de la semana"], ["calendar", "calendario de publicaciones"]] },
-  disenador: { apis: [["gemini", "generar y editar las piezas de imagen con las referencias de marca"]] },
+  disenador: { apis: [["gemini", "generar las piezas de imagen y las de los anuncios que encarga Publicidad"]] },
   redactor: { apis: [["gemini", "redactar copys, títulos y hashtags"]] },
   seo: { apis: [] },
   publicador: { apis: [["instagram", "publicar los posts aprobados"], ["facebook", "publicar en la Página"], ["calendar", "agendar las publicaciones"]] },
@@ -71,12 +68,11 @@ const APIS_AGENTE = {
   atencion: { apis: [["instagram", "leer y responder DMs y comentarios"], ["facebook", "mensajes de la Página"]] },
   metricas: { apis: [["instagram", "insights: alcance, seguidores, mejores posts"], ["facebook", "insights de la Página"], ["gmail", "enviar el informe semanal"]] },
   "analista-ads": { apis: [["meta-ads", "gasto, leads y resultados por campaña"]] },
-  publicidad: { apis: [["meta-ads", "crear campañas en pausa"]] },
+  publicidad: { apis: [["meta-ads", "crear campañas en pausa"], ["gemini", "la pieza del anuncio que genera el Diseñador por su encargo"]] },
   guardian: { apis: [] },
   tendencias: { apis: [], sinConector: "Búsqueda pública en Google, Instagram y TikTok: hoy no hay una API conectada para esto." },
   carruseles: { apis: [["gemini", "generar las láminas del carrusel"]] },
   enriquecedor: { apis: [["google-maps", "teléfono, sitio y dirección del negocio"], ["instagram", "perfil público del negocio"]] },
-  licitaciones: { apis: [["mercado-publico", "licitaciones activas de software"]] },
   interaccion: { apis: [["instagram", "comentar y responder historias"]] },
   reputacion: { apis: [], sinConector: "Google Business Profile (reseñas): necesita autorización de Google y todavía no está en Conectores." },
 };
@@ -106,6 +102,12 @@ export const TEMAS_SEMANALES = [
     copy: "Creamos páginas web a medida para pymes de todo Chile: rápidas, con WhatsApp a un toque y listas para que te encuentren en Google. Escríbenos y cotiza la tuya.",
     hashtags: ["DesarrolloWeb", "PymesChile", "Chile", "Solvatek"],
     imagen: "assets/post-web.png",
+    anuncio: {
+      titular: "¿Tu web vende o solo decora?",
+      texto: "Páginas web a medida para pymes: rápidas, con WhatsApp a un toque y listas para Google. Cotiza por WhatsApp.",
+      escena: "un celular enorme que sale de la pantalla de un notebook, con un botón de WhatsApp brillante y una flecha de ventas que sube con fuerza",
+      contexto: ["web", "página"],
+    },
   },
   {
     tema: "Sistema de gestión para tu empresa",
@@ -114,6 +116,12 @@ export const TEMAS_SEMANALES = [
     copy: "Deja las planillas sueltas. Un sistema de gestión a medida ordena tu inventario, tus facturas y tus gastos en un solo lugar. Hecho para tu negocio, no al revés.",
     hashtags: ["GestionEmpresarial", "ERP", "PymesChile", "Solvatek"],
     imagen: "assets/post-gestion.png",
+    anuncio: {
+      titular: "Chao planillas: todo en un sistema",
+      texto: "Inventario, facturas y gastos en un solo sistema hecho para tu empresa. Escríbenos por WhatsApp y te lo mostramos.",
+      escena: "una pila de planillas de papel desordenadas que se transforma en un tablero limpio con gráficos, inventario y facturas ordenadas",
+      contexto: ["sistema", "inventario", "gestión"],
+    },
   },
   {
     tema: "Que te encuentren en Google",
@@ -122,6 +130,12 @@ export const TEMAS_SEMANALES = [
     copy: "Posicionamiento para que cuando busquen tu rubro en Chile o desde el extranjero, aparezcas tú. Web rápida, ficha de Google ordenada y contenido que responde lo que tus clientes preguntan.",
     hashtags: ["SEO", "GoogleBusiness", "Chile", "Solvatek"],
     imagen: "assets/post-seo.png",
+    anuncio: {
+      titular: "Que te encuentren en Google",
+      texto: "Si buscan tu rubro y no apareces, ganan otros. Posicionamos tu negocio en Google. Escríbenos por WhatsApp.",
+      escena: "una lupa gigante sobre un mapa de Chile con un pin naranjo que brilla más que todos los demás resultados de búsqueda",
+      contexto: ["google", "posicion"],
+    },
   },
 ];
 
@@ -133,6 +147,18 @@ export function inicioSemana(fecha = new Date()) {
   const desdeLunes = (d.getUTCDay() + 6) % 7;
   d.setUTCDate(d.getUTCDate() - desdeLunes);
   return d.toISOString().slice(0, 10);
+}
+
+// Anuncio de la semana: rota entre los servicios, uno por semana.
+export function temaAnuncio(fechaISO) {
+  const semanas = Math.floor(Date.parse(fechaISO + "T00:00:00Z") / (7 * 864e5));
+  return TEMAS_SEMANALES[((semanas % TEMAS_SEMANALES.length) + TEMAS_SEMANALES.length) % TEMAS_SEMANALES.length];
+}
+export const PREFIJO_ANUNCIO = "Anuncio · ";
+
+// Encargo de Publicidad al Diseñador: lo que debe tener la pieza del anuncio.
+export function encargoAnuncio(tema) {
+  return `Pieza de anuncio para «${tema.tema}», más llamativa que un post: 1080×1350, alto contraste negro y naranjo, un solo foco visual grande (${tema.anuncio.escena}). Sin texto en la imagen: el titular «${tema.anuncio.titular}» va en la plantilla.`;
 }
 
 // El Orquestador crea el plan: por cada tema, trabajos encadenados
@@ -151,6 +177,16 @@ export function crearPlanSemanal(fechaISO = inicioSemana()) {
     // El post pasa a tu aprobación recién cuando aprobaste sus cuatro piezas (avanzarCola).
     trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "publicador", tipo: "publicacion", estado: "en_cola", detalle: "Post de imagen 1080x1350 — Instagram y Facebook", ...base });
   }
+  // Anuncio de la semana: Publicidad le encarga la pieza al Diseñador,
+  // el Redactor escribe el texto del anuncio y el Guardián revisa calidad
+  // y contexto. Recién ahí Publicidad pide aprobar la campaña (en pausa).
+  const ad = temaAnuncio(fechaISO);
+  const baseAd = { semana: fechaISO, tema: PREFIJO_ANUNCIO + ad.tema, hash: hashContenido("anuncio|" + fechaISO + "|" + ad.tema) };
+  trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "publicidad", tipo: "encargo_anuncio", estado: "trabajando", detalle: encargoAnuncio(ad), ...baseAd });
+  trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "disenador", tipo: "pieza_anuncio", estado: "en_cola", detalle: ad.anuncio.titular, ...baseAd });
+  trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "redactor", tipo: "copy_anuncio", estado: "en_cola", detalle: ad.anuncio.texto, ...baseAd });
+  trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "guardian", tipo: "revision_anuncio", estado: "en_cola", detalle: "Calidad y contexto del anuncio", ...baseAd });
+  trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "publicidad", tipo: "campana", estado: "en_cola", detalle: "Campaña de Meta Ads con esta pieza, creada EN PAUSA: activarla o darle presupuesto es decisión tuya", ...baseAd });
   // Trabajos fijos de la semana
   trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "crecimiento", tipo: "recoleccion_prospectos", estado: "trabajando", detalle: "Recolectar negocios de Chile y el extranjero en Google Maps, la web, Instagram y Facebook", semana: fechaISO, tema: "Prospección", hash: hashContenido("recoleccion|" + fechaISO) });
   trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "prospector", tipo: "analisis_prospectos", estado: "en_cola", detalle: "Analizar lo recolectado: sin web o con web caída, desactualizada o con errores = viable", semana: fechaISO, tema: "Prospección", hash: hashContenido("prospeccion|" + fechaISO) });
@@ -174,8 +210,7 @@ export function estadoInicial(fechaISO = inicioSemana()) {
       { id: "gmail", nombre: "Gmail", estado: "por_conectar", via: "Gmail API — sin credenciales: los avisos e informes por correo todavía no funcionan" },
       { id: "calendar", nombre: "Google Calendar", estado: "por_conectar", via: "Calendar API" },
       { id: "google-maps", nombre: "Google Maps (búsqueda de negocios)", estado: "por_conectar", via: "Google Maps Places API: para que Crecimiento encuentre negocios sin web o con web desactualizada. Se crea en Google Cloud Console con la «Places API (New)» activada." },
-      { id: "gemini", nombre: "Gemini (imágenes y textos)", estado: "por_conectar", via: "Gemini API de Google: para que el Diseñador y Carruseles generen las piezas y el Redactor los textos. La API se crea en Google AI Studio y se pega en el campo de la derecha." },
-      { id: "mercado-publico", nombre: "Mercado Público (licitaciones)", estado: "por_conectar", via: "API de Mercado Público/ChileCompra: para que Licitaciones revise compras de software. El ticket es gratuito: se pide en api.mercadopublico.cl y se pega en el campo de la derecha." },
+      { id: "gemini", nombre: "Gemini (imágenes y textos)", estado: "por_conectar", via: "Gemini API de Google: para que el Diseñador genere las piezas (también las de los anuncios que encarga Publicidad), Carruseles sus láminas y el Redactor los textos. La API se crea en Google AI Studio y se pega en el campo de la derecha." },
     ],
   };
 }
@@ -200,6 +235,13 @@ export function sincronizarAgentes(estado) {
 // Devuelve solo los trabajos que cambian, con `desde` (estado anterior)
 // para que el almacén actualice únicamente si nadie lo cambió antes.
 const CADENA = ["pieza_imagen", "copy", "keyword", "revision"];
+// Cadena del anuncio: encargo de Publicidad → pieza del Diseñador → texto
+// del Redactor → revisión del Guardián; al final, la campaña en pausa.
+export const CADENA_ANUNCIO = ["encargo_anuncio", "pieza_anuncio", "copy_anuncio", "revision_anuncio"];
+const PIEZAS = [...CADENA, ...CADENA_ANUNCIO];
+const CIERRES = ["publicacion", "campana"];
+const REVISIONES = ["revision", "revision_anuncio"];
+const SIN_GEMINI = "Bloqueado: el Diseñador necesita la API de Gemini para crear la pieza del anuncio. Pégala en Conectores.";
 const FINALES = ["aprobado", "publicado", "rechazado"];
 // "IA" en mayúsculas como palabra suelta; el resto sin importar mayúsculas.
 const MARCAS_GENERADO = { test: (s) => /\bIA\b/.test(s) || /\b(inteligencia artificial|generad[oa]s? (por|con)|chatgpt|gemini|midjourney|dall-?e)\b/i.test(s) };
@@ -230,25 +272,51 @@ export function revisarTema(piezas, publicados = []) {
   return { ok: fallas.length === 0, resumen: chequeos.map(([n, ok]) => `${ok ? "✓" : "✗"} ${n}`).join(" · "), fallas };
 }
 
+// Revisión del Guardián para el anuncio: calidad (formato de Meta Ads,
+// llamado a la acción, sin promesas falsas) y contexto (que hable del
+// servicio que encargó Publicidad).
+const PROMESAS_FALSAS = /\b(garantizad[oa]s?|gratis|el mejor|los mejores|n[uú]mero 1)\b|100 ?%/i;
+export function revisarAnuncio(piezas, contexto = []) {
+  const pieza = piezas.find((t) => t.tipo === "pieza_anuncio");
+  const copy = piezas.find((t) => t.tipo === "copy_anuncio");
+  const titular = (pieza && pieza.detalle) || "";
+  const texto = (copy && copy.detalle) || "";
+  const todo = (titular + " " + texto).toLowerCase();
+  const chequeos = [
+    ["imagen de la pieza", !!(pieza && pieza.imagen)],
+    [`titular de ${titular.length} caracteres (máximo 40)`, titular.length > 0 && titular.length <= 40],
+    [`texto de ${texto.length} caracteres (máximo 125, lo que Meta muestra sin «ver más»)`, texto.length > 0 && texto.length <= 125],
+    ["llamado a escribir por WhatsApp", /whatsapp/i.test(texto)],
+    ["habla del servicio encargado", !contexto.length || contexto.some((c) => todo.includes(c.toLowerCase()))],
+    ["sin promesas falsas", !PROMESAS_FALSAS.test(titular + " " + texto)],
+    ["sin marcas de contenido generado", !MARCAS_GENERADO.test(titular + " " + texto)],
+  ];
+  const fallas = chequeos.filter(([, ok]) => !ok).map(([n]) => n);
+  return { ok: fallas.length === 0, resumen: chequeos.map(([n, ok]) => `${ok ? "✓" : "✗"} ${n}`).join(" · "), fallas };
+}
+const contextoDe = (tema) => ((TEMAS_SEMANALES.find((x) => PREFIJO_ANUNCIO + x.tema === tema) || {}).anuncio || {}).contexto || [];
+
 function hecho(t) {
-  if (t.tipo === "pieza_imagen") return !!t.imagen;
-  if (t.tipo === "copy" || t.tipo === "keyword") return !!(t.detalle && t.detalle.trim());
+  if (t.tipo === "pieza_imagen" || t.tipo === "pieza_anuncio") return !!t.imagen;
+  if (["copy", "keyword", "copy_anuncio", "encargo_anuncio"].includes(t.tipo)) return !!(t.detalle && t.detalle.trim());
   return false;
 }
 
-export function avanzarCola(trabajos, publicados = []) {
+// `generadorImagen`: hay una API de Gemini lista para que el Diseñador
+// cree las piezas de anuncio (la generación misma la hace index.js).
+export function avanzarCola(trabajos, publicados = [], { generadorImagen = false } = {}) {
   const cambios = [];
   const cambiar = (t, estado, extra = {}) => cambios.push({ ...t, ...extra, estado, desde: t.estado });
   const pendiente = (t) => t.estado === "trabajando" || t.estado === "en_cola";
 
   const temas = new Map();
-  for (const t of trabajos) if (CADENA.includes(t.tipo) || t.tipo === "publicacion") {
+  for (const t of trabajos) if (PIEZAS.includes(t.tipo) || CIERRES.includes(t.tipo)) {
     if (!temas.has(t.tema)) temas.set(t.tema, []);
     temas.get(t.tema).push(t);
   }
   for (const grupo of temas.values()) {
-    const post = grupo.find((t) => t.tipo === "publicacion");
-    const piezas = grupo.filter((t) => CADENA.includes(t.tipo));
+    const post = grupo.find((t) => CIERRES.includes(t.tipo));
+    const piezas = grupo.filter((t) => PIEZAS.includes(t.tipo));
     // Si ya decidiste el post completo, sus piezas siguen esa decisión.
     if (post && FINALES.includes(post.estado)) {
       const rechazado = post.estado === "rechazado";
@@ -256,17 +324,30 @@ export function avanzarCola(trabajos, publicados = []) {
         cambiar(t, rechazado ? "rechazado" : "aprobado", rechazado ? { motivoRechazo: "El post de este tema fue rechazado" + (post.motivoRechazo ? ": " + post.motivoRechazo : "") } : {});
       continue;
     }
+    const encargo = piezas.find((t) => t.tipo === "encargo_anuncio");
+    const encargado = !!encargo && (encargo.estado === "aprobado" || hecho(encargo));
     for (const t of piezas) {
+      // Pieza de anuncio: el Diseñador la toma cuando llega el encargo, y
+      // sin Gemini queda bloqueada hasta que pegues la API.
+      if (t.tipo === "pieza_anuncio" && !hecho(t)) {
+        if (!encargado) continue;
+        if (!generadorImagen && t.estado !== "bloqueado" && pendiente(t)) cambiar(t, "bloqueado", { motivoRechazo: SIN_GEMINI });
+        else if (generadorImagen && (t.estado === "en_cola" || (t.estado === "bloqueado" && t.motivoRechazo === SIN_GEMINI))) cambiar(t, "trabajando", { motivoRechazo: undefined });
+        continue;
+      }
       if (!pendiente(t)) continue;
-      if (t.tipo === "revision") {
-        const listas = piezas.filter((x) => x.tipo !== "revision").every((x) => hecho(x) || FINALES.includes(x.estado) || x.estado === "esperando_aprobacion");
+      // El encargo de Publicidad no necesita tu aprobación: es una orden
+      // interna al Diseñador. Lo que apruebas es el anuncio terminado.
+      if (t.tipo === "encargo_anuncio") { if (hecho(t)) cambiar(t, "aprobado"); continue; }
+      if (REVISIONES.includes(t.tipo)) {
+        const listas = piezas.filter((x) => !REVISIONES.includes(x.tipo)).every((x) => hecho(x) || FINALES.includes(x.estado) || x.estado === "esperando_aprobacion");
         if (!listas) continue;
-        const qa = revisarTema(piezas, publicados);
+        const qa = t.tipo === "revision_anuncio" ? revisarAnuncio(piezas, contextoDe(t.tema)) : revisarTema(piezas, publicados);
         if (qa.ok) cambiar(t, "esperando_aprobacion", { detalle: "QA de marca y datos: " + qa.resumen });
         else cambiar(t, "bloqueado", { detalle: "QA de marca y datos: " + qa.resumen, motivoRechazo: "Bloqueado por el Guardián: " + qa.fallas.join(", ") });
-      } else if (hecho(t)) cambiar(t, "esperando_aprobacion");
+      } else if (hecho(t)) cambiar(t, "esperando_aprobacion", { motivoRechazo: undefined });
     }
-    // El post va a aprobación cuando aprobaste sus cuatro piezas.
+    // El post (o la campaña) va a aprobación cuando aprobaste sus piezas.
     if (post && pendiente(post) && piezas.length && piezas.every((t) => t.estado === "aprobado")) cambiar(post, "esperando_aprobacion");
   }
   for (const t of trabajos) if (SIN_FUENTE[t.tipo] && pendiente(t)) cambiar(t, "bloqueado", { motivoRechazo: SIN_FUENTE[t.tipo] });

@@ -66,29 +66,29 @@ test("al publicar un post se borran sus imágenes generadas, no las plantillas",
 test("cada agente declara sus APIs y todas existen en Conectores; Ideogram ya no está", () => {
   const ids = new Set(estadoInicial("2026-12-07").conectores.map((c) => c.id));
   assert.equal(ids.has("ideogram"), false);
-  assert.ok(ids.has("mercado-publico"));
+  assert.equal(ids.has("mercado-publico"), false);
   for (const a of AGENTES) {
     assert.ok(Array.isArray(a.apis), a.id);
     for (const x of a.apis) assert.ok(ids.has(x.id) && x.uso, `${a.id} → ${x.id}`);
   }
-  assert.deepEqual(AGENTES.find((a) => a.id === "licitaciones").apis.map((x) => x.id), ["mercado-publico"]);
+  assert.deepEqual(AGENTES.find((a) => a.id === "publicidad").apis.map((x) => x.id), ["meta-ads", "gemini"]);
 });
 
 test("la verificación guarda el estado de cada API para el detalle del agente", async () => {
-  const kv = new Map([["clave:mercado-publico", "ticket-de-prueba-1234"]]);
+  const kv = new Map([["clave:google-maps", "clave-de-prueba-maps-1234"]]);
   const CONTROL = { get: async (k) => kv.get(k) ?? null, put: async (k, v) => void kv.set(k, v), delete: async (k) => void kv.delete(k) };
   const original = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify({ Mensaje: "ticket inválido" }), { status: 400 });
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: { status: "PERMISSION_DENIED" } }), { status: 403 });
   try {
     const env = { CONTROL };
     const v = await (await worker.fetch(new Request("http://local/api/verificar", { method: "POST", body: "{}" }), env)).json();
-    assert.equal(v.resultados.find((r) => r.id === "mercado-publico").ok, false);
+    assert.equal(v.resultados.find((r) => r.id === "google-maps").ok, false);
     const estado = await (await worker.fetch(new Request("http://local/api/estado"), env)).json();
-    const c = estado.conectores.find((x) => x.id === "mercado-publico");
+    const c = estado.conectores.find((x) => x.id === "google-maps");
     assert.equal(c.verificacion.ok, false);
     assert.ok(c.verificacion.fecha);
     const errs = await listarErrores({});
-    assert.ok(errs.some((e) => e.origen === "verificacion" && !/ticket-de-prueba/.test(e.detalle)));
+    assert.ok(errs.some((e) => e.origen === "verificacion" && !/clave-de-prueba/.test(e.detalle)));
   } finally {
     globalThis.fetch = original;
   }

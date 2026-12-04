@@ -19,7 +19,7 @@ trabajos + «Cerebro» programado), adaptado a contenido de marca.
 | Publicador | Cola y calendario; publica vía API oficial de Meta |
 | Crecimiento | Recolecta posibles clientes en Google Maps, la web, Instagram y Facebook |
 | Métricas | Lee insights, rankea resultados y alimenta el plan siguiente |
-| Publicidad | Propone campañas de Meta Ads y las deja creadas en pausa |
+| Publicidad | Encarga al Diseñador la pieza llamativa del anuncio semanal y deja la campaña de Meta Ads en pausa |
 | Prospector | Analiza lo recolectado: viable si no tiene web o la tiene caída, desactualizada o con errores |
 | Atención | Clasifica consultas y DMs, redacta respuestas y deriva a WhatsApp |
 | Guardián | QA final: ortografía, datos, marca y que no se note contenido de IA |
@@ -27,7 +27,6 @@ trabajos + «Cerebro» programado), adaptado a contenido de marca.
 | Tendencias | Detecta tendencias y temas del rubro en Chile y propone los de la semana |
 | Carruseles | Diseña carruseles educativos lámina por lámina con la identidad de marca |
 | Enriquecedor | Completa la ficha de contacto de cada prospecto viable con datos públicos |
-| Licitaciones | Busca licitaciones de software en Mercado Público y avisa con fecha de cierre |
 | Interacción | Calienta cuentas objetivo con comentarios y respuestas en tandas confirmadas |
 | Reputación | Gestiona reseñas de Google y prepara pedidos de reseña a clientes reales |
 
@@ -46,8 +45,8 @@ explícita registrada en el panel.
 ## Conectores (solo APIs oficiales)
 
 Meta Graph API (Instagram + Facebook) · Meta Marketing API (Ads) ·
-Gmail API · Google Calendar API · Google Maps Places API · Mercado
-Público — ver `docs/04-conectores-y-apis.md`.
+Gmail API · Google Calendar API · Google Maps Places API · Gemini API —
+ver `docs/04-conectores-y-apis.md`.
 
 Lo que la API oficial no permite (seguir/dejar de seguir automáticamente)
 queda **semiautomático**: el agente prepara, la persona confirma en tandas.

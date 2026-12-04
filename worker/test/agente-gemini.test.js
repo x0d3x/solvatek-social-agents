@@ -87,7 +87,7 @@ test("limpiar a un agente rehace su trabajo, devuelve el post a aprobación y no
 
   const r = await api("/api/agente/reiniciar", { id: "redactor" });
   assert.equal(r.status, 200);
-  assert.equal(r.datos.reiniciados, 2); // el copy del post ya publicado no se rehace; los otros 2 sí
+  assert.equal(r.datos.reiniciados, 3); // el copy del post ya publicado no se rehace; los otros 2 y el del anuncio sí
   assert.equal(r.datos.conservados, 1);
   const trabajos = (await api("/api/trabajos")).datos;
   const copyBahora = trabajos.find((t) => t.id === copyB.id);
