@@ -24,6 +24,12 @@ trabajos + «Cerebro» programado), adaptado a contenido de marca.
 | Atención | Clasifica consultas y DMs, redacta respuestas y deriva a WhatsApp |
 | Guardián | QA final: ortografía, datos, marca y que no se note contenido de IA |
 | Analista de Ads | Costo–beneficio de Meta Ads: CPL, CPA, ROAS y semáforo por campaña |
+| Tendencias | Detecta tendencias y temas del rubro en Chile y propone los de la semana |
+| Carruseles | Diseña carruseles educativos lámina por lámina con la identidad de marca |
+| Enriquecedor | Completa la ficha de contacto de cada prospecto viable con datos públicos |
+| Licitaciones | Busca licitaciones de software en Mercado Público y avisa con fecha de cierre |
+| Interacción | Calienta cuentas objetivo con comentarios y respuestas en tandas confirmadas |
+| Reputación | Gestiona reseñas de Google y prepara pedidos de reseña a clientes reales |
 
 **Regla de oro:** ningún agente publica ni gasta dinero sin aprobación humana
 explícita registrada en el panel.

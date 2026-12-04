@@ -36,3 +36,20 @@ junto a Crecimiento.
 - **Analista de Ads**: costo–beneficio de Meta Ads (CPL, CPA, ROAS, punto de
   equilibrio y semáforo escalar/mantener/pausar por campaña). Juzga las
   campañas que crea Publicidad; no gasta, recomienda con números.
+- **Tendencias**: vigila formatos, hashtags y temas del rubro en Chile y
+  propone los temas de la semana (Contenido). Solo propone; adapta la idea,
+  nunca copia la pieza ajena.
+- **Carruseles**: diseña los posts en formato carrusel, de 4 a 7 láminas,
+  con la identidad de marca (Diseño). Pasa por Redactor y Guardián.
+- **Enriquecedor**: completa la ficha de cada prospecto que el Prospector
+  marca como viable (WhatsApp, Instagram, correo, encargado) solo con datos
+  públicos verificables; lo que no se verifica queda vacío (Ventas).
+- **Licitaciones**: busca en Mercado Público/ChileCompra compras de
+  software que calcen con Solvatek y avisa con fecha de cierre; no
+  postula sin orden de Carlos (Ventas).
+- **Interacción**: comenta y responde historias de las cuentas objetivo
+  en tandas confirmadas, con textos únicos y dentro de los topes de
+  Configuración (Ventas).
+- **Reputación**: detecta reseñas de Google, redacta las respuestas como
+  borrador en Aprobaciones y prepara pedidos de reseña a clientes reales;
+  prohibido inventar reseñas (Datos).

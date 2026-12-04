@@ -136,11 +136,11 @@
   });
 
   // Escritorios: sillas en y-1 detrás de cada escritorio, el agente mira a cámara.
-  const COL_ESCRITORIO = [11, 13, 15, 17, 19];
+  const COL_ESCRITORIO = [9, 11, 13, 15, 17, 19];
   const FILA_ESCRITORIO = [3, 7, 11];
   const puestos = [];
   FILA_ESCRITORIO.forEach((fy, f) => COL_ESCRITORIO.forEach((fx, c) => {
-    if (f === 2 && c > 1) return; // 12 escritorios, uno por agente
+    // 18 escritorios (3 filas de 6), uno por agente.
     const i = puestos.length;
     escritorio(fx, fy, i);
     sillaEscritorio(fx, fy - 1);
@@ -166,7 +166,7 @@
   mesaCentro(2, 11); mesaCentro(2, 12);
   dispensador(5, 9); cafetera(6, 9); meson(7, 9);
   planta(0, 9); planta(0, 15); planta(6, 15);
-  for (const [x, y, dir] of [[5, 10, "-y"], [6, 10, "-y"], [7, 10, "-y"], [4, 11, "-x"], [4, 12, "-x"], [3, 13, "-y"], [6, 12, "-x"], [5, 14, "-y"]])
+  for (const [x, y, dir] of [[5, 10, "-y"], [6, 10, "-y"], [7, 10, "-y"], [4, 11, "-x"], [4, 12, "-x"], [3, 13, "-y"], [6, 12, "-x"], [5, 14, "-y"], [7, 12, "-x"], [6, 14, "-y"], [7, 13, "-x"]])
     descanso.push({ x, y, dir, dx: 0, dy: 0, alto: 0 });
 
   // Recepción, entrada y decoración.
