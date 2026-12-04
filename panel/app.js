@@ -84,7 +84,9 @@ function reportarError(mensaje, detalle, ruta) {
   fetch("/api/errores", { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ mensaje: String(mensaje).slice(0, 300), detalle: String(detalle || "").slice(0, 4000), ruta: ruta || location.pathname }) }).catch(() => {});
 }
-window.addEventListener("error", (e) => reportarError("Error en el panel: " + e.message, `${e.filename || ""}:${e.lineno || ""}:${e.colno || ""}\n${(e.error && e.error.stack) || ""}`, "panel"));
+// «ResizeObserver loop…» es un aviso inofensivo del navegador, no un error.
+const AVISO_INOFENSIVO = /ResizeObserver loop/i;
+window.addEventListener("error", (e) => AVISO_INOFENSIVO.test(e.message || "") || reportarError("Error en el panel: " + e.message, `${e.filename || ""}:${e.lineno || ""}:${e.colno || ""}\n${(e.error && e.error.stack) || ""}`, "panel"));
 window.addEventListener("unhandledrejection", (e) => {
   const m = String((e.reason && e.reason.message) || e.reason);
   if (m === "401") return;
@@ -295,6 +297,13 @@ function verAgente(id) {
       </div>
       <p class="ayuda">Se aplican a cada pieza nueva del Diseñador en cuanto se conecte la API de imágenes; mientras tanto quedan guardadas.</p>
     </div>` : ""}
+    ${(a.apis || []).some((x) => x.id === "gemini") && (a.id === "disenador" || a.id === "carruseles") ? `<p><button class="btn-conector" data-probar-imagen>🖼 Probar imagen con Gemini</button></p>` : ""}
+    <div class="reiniciar-agente">
+      <p><strong>Empezar de nuevo</strong></p>
+      <p class="ayuda">Limpia los trabajos de ${escaparHtml(a.nombre)} de esta semana (rechazos, bloqueos y avances) y los vuelve a poner en marcha desde el plan. Lo ya publicado no se toca y el historial de aprobaciones se conserva. Si rehace una pieza de un post, ese post vuelve a esperar tu aprobación.</p>
+      <button class="btn-conector peligro" data-reiniciar-agente="${a.id}">🔄 Limpiar y empezar de nuevo</button>
+      <span id="resultado-reinicio" role="status" class="ayuda"></span>
+    </div>
     ${limitesAgente(a.id)}
     <p class="regla">Regla de oro: nadie publica, contacta ni gasta sin tu aprobación.</p>`;
   abrirDetalle();
@@ -566,6 +575,7 @@ function pintarConectores() {
       <div class="fila-conector">
         <span class="chip ${colorChip}">${c.estado.replaceAll("_", " ")}</span>
         ${c.claveGuardada ? `<button class="btn-conector" data-quitar-api="${c.id}">Quitar API</button>` : ""}
+        ${c.id === "gemini" && c.claveGuardada && !c.desconectado ? `<button class="btn-conector" data-probar-imagen>Probar imagen</button>` : ""}
         ${c.desconectado
           ? `<button class="btn-conector" data-reconectar="${c.id}">Conectar</button>`
           : `<button class="btn-conector peligro" data-desconectar="${c.id}">Desconectar</button>`}
@@ -808,7 +818,7 @@ cargar();
 
 /* ---------- Pestaña Errores ---------- */
 let listaErrores = [];
-const NOMBRE_ORIGEN = { servidor: "Servidor", cron: "Orquestador (lunes)", verificacion: "Verificación de APIs", panel: "Panel", cola: "Cola" };
+const NOMBRE_ORIGEN = { servidor: "Servidor", cron: "Orquestador (lunes)", verificacion: "Verificación de APIs", panel: "Panel", cola: "Cola", gemini: "Gemini" };
 async function cargarErrores() {
   try { listaErrores = await api("/api/errores"); } catch { $("#lista-errores").innerHTML = "<p>No se pudo cargar el registro de errores.</p>"; return; }
   pintarErrores();
@@ -834,4 +844,68 @@ $("#btn-borrar-errores").addEventListener("click", async () => {
   if (!listaErrores.length || !confirm(`¿Borrar los ${listaErrores.length} errores del registro? No se puede deshacer.`)) return;
   try { await api("/api/errores/borrar", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }); } catch {}
   await cargarErrores();
+});
+
+/* ---------- Probar imagen con Gemini ---------- */
+function promptMarca() {
+  const dis = estado.agentes.find((a) => a.id === "disenador");
+  const extra = dis && dis.instrucciones ? " Instrucciones del Diseñador: " + dis.instrucciones : "";
+  return ((estado.promptPruebaImagen || "") + extra).slice(0, 1500);
+}
+function abrirPruebaImagen() {
+  if (!$("#pi-prompt").value.trim()) $("#pi-prompt").value = promptMarca();
+  $("#pi-estado").textContent = "";
+  $("#prueba-imagen").classList.remove("oculto");
+}
+async function generarPruebaImagen() {
+  const btn = $("#pi-generar");
+  btn.disabled = true;
+  $("#pi-estado").textContent = "Generando… puede tardar hasta un minuto.";
+  $("#pi-resultado").innerHTML = "";
+  try {
+    const r = await fetch("/api/gemini/probar-imagen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt: $("#pi-prompt").value }) });
+    if (r.status === 401) { mostrarLogin(); return; }
+    const d = await r.json().catch(() => ({ ok: false, error: "respuesta inválida del servidor" }));
+    if (!d.ok) {
+      $("#pi-estado").textContent = "";
+      $("#pi-resultado").innerHTML = `<p class="motivo">${escaparHtml(d.error || "No se pudo generar")}</p>${r.status === 502 ? '<p class="ayuda">Quedó registrado en la pestaña Errores.</p>' : ""}`;
+      return;
+    }
+    $("#pi-estado").textContent = `Listo en ${d.segundos} s con ${d.modelo}.`;
+    $("#pi-resultado").innerHTML = `<img class="pi-img" src="data:${escaparHtml(d.mime)};base64,${d.imagen}" alt="Imagen de prueba generada con Gemini">
+      <p class="ayuda">Imagen de prueba: no se guarda. Para conservarla, clic derecho → Guardar imagen.</p>`;
+  } catch {
+    $("#pi-resultado").innerHTML = '<p class="motivo">Sin conexión con el servidor.</p>';
+  } finally {
+    btn.disabled = false;
+  }
+}
+$("#pi-generar").addEventListener("click", generarPruebaImagen);
+$("#pi-restaurar").addEventListener("click", () => { $("#pi-prompt").value = promptMarca(); });
+
+/* ---------- Limpiar el trabajo de un agente y empezar de nuevo ---------- */
+async function reiniciarAgente(id) {
+  const a = estado.agentes.find((x) => x.id === id);
+  if (!confirm(`¿Limpiar el trabajo de ${a ? a.nombre : id} de esta semana y que empiece de nuevo? Sus rechazos y avances se pierden; lo publicado y el historial se conservan.`)) return;
+  const caja = $("#resultado-reinicio");
+  if (caja) caja.textContent = "Reiniciando…";
+  let d;
+  try {
+    const r = await fetch("/api/agente/reiniciar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
+    if (r.status === 401) { mostrarLogin(); return; }
+    d = await r.json();
+  } catch { d = { ok: false, error: "sin conexión con el servidor" }; }
+  await cargar();
+  verAgente(id);
+  const msg = d.ok
+    ? `Listo: ${d.reiniciados} trabajo(s) empezaron de nuevo${d.postsVueltos ? `, ${d.postsVueltos} post(s) vuelven a esperar tu aprobación` : ""}${d.conservados ? `, ${d.conservados} publicado(s) se conservan` : ""}.${d.pausado ? " El sistema está en pausa: avanzarán al reanudar." : ""}`
+    : "No se pudo: " + d.error;
+  $("#resultado-reinicio").textContent = msg;
+}
+
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-probar-imagen]")) { abrirPruebaImagen(); return; }
+  if (e.target.closest("[data-cerrar-pi]") || e.target.id === "prueba-imagen") { $("#prueba-imagen").classList.add("oculto"); return; }
+  const r = e.target.closest("[data-reiniciar-agente]");
+  if (r) reiniciarAgente(r.dataset.reiniciarAgente);
 });

@@ -5,6 +5,17 @@ reglas cumple, qué trabajo recibe cada semana, qué APIs usa, **qué funciona
 hoy de verdad** y qué le falta. La fuente de verdad del texto que ve el panel
 es `worker/src/cola.js` (`AGENTES` y `APIS_AGENTE`).
 
+## Herramientas del panel para perfeccionarlos
+
+- **Limpiar y empezar de nuevo** (detalle de cada agente): rehace sus
+  trabajos de la semana desde el plan, sin rechazos ni bloqueos. No toca lo
+  publicado ni las piezas de un post ya publicado; si rehace una pieza, su
+  post vuelve a esperar tu aprobación.
+- **Probar imagen con Gemini** (Diseñador, Carruseles y la tarjeta de Gemini
+  en Conectores): genera una imagen 4:5 de prueba con la descripción que
+  escribas; no se guarda ni se publica. Máximo una por minuto (tiene costo).
+- **Instrucciones** (Diseñador): se suman a la descripción de la prueba.
+
 ## Cómo trabajan juntos
 
 1. **Lunes 09:00** el Orquestador crea el plan de la semana (o al reanudar

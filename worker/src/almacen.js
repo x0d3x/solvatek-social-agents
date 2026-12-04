@@ -13,7 +13,7 @@ const COLUMNAS = ["id", "semana", "agente", "tipo", "tema", "detalle", "estado",
 function aFila(t, orden) {
   return [
     t.id, t.semana, t.agente, t.tipo, t.tema ?? null, t.detalle ?? null, t.estado, t.hash,
-    t.imagen ?? null, t.hashtags ? JSON.stringify(t.hashtags) : null, t.motivoRechazo ?? null, orden,
+    t.imagen ?? null, t.hashtags ? JSON.stringify(t.hashtags) : null, t.motivoRechazo ?? null, t.orden ?? orden,
   ];
 }
 

@@ -4,7 +4,7 @@
 // y nunca se guarda una clave o token: se tachan antes de escribir.
 
 const MAX_ERRORES = 500;
-const ORIGENES = new Set(["servidor", "cron", "verificacion", "panel", "cola"]);
+const ORIGENES = new Set(["servidor", "cron", "verificacion", "panel", "cola", "gemini"]);
 
 // Tacha lo que parezca credencial: parámetros de URL tipo access_token/key,
 // cabeceras Bearer y cadenas largas sin espacios (tokens de Meta, claves AIza…).
