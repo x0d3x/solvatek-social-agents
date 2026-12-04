@@ -215,41 +215,85 @@ function verAgente(id) {
   abrirDetalle();
 }
 
+// Aprobaciones agrupadas por post: cada tarjeta muestra al equipo que lo
+// arma (Diseñador → Redactor → SEO → Guardián → Publicador) y lo que
+// entregó cada uno, para aprobar las piezas en contexto.
+const CADENA_POST = ["pieza_imagen", "copy", "keyword", "revision", "publicacion"];
+
+function contenidoPaso(t) {
+  if (t.tipo === "pieza_imagen") return `<p><strong>Titular:</strong> ${t.detalle}</p>`;
+  if (t.tipo === "copy") return `<p>${t.detalle}</p><p class="tags">${(t.hashtags || []).map((h) => "#" + h).join(" ")}</p>`;
+  if (t.tipo === "keyword") return `<p><strong>Keyword objetivo:</strong> ${t.detalle}</p>`;
+  return `<p>${t.detalle}</p>`;
+}
+
+function botonesDecision(t) {
+  return `<div class="acciones-paso">
+    <button class="btn-aprobar" data-aprobar="${t.id}">${t.tipo === "publicacion" ? "Aprobar y publicar" : "Aprobar"}</button>
+    <button class="btn-rechazar" data-rechazar="${t.id}">Rechazar</button></div>`;
+}
+
+function tarjetaPost(tema, trabajos) {
+  const pasos = CADENA_POST.map((tipo) => trabajos.find((t) => t.tipo === tipo)).filter(Boolean);
+  const piezas = pasos.filter((t) => t.tipo !== "publicacion");
+  const post = pasos.find((t) => t.tipo === "publicacion");
+  const imagen = (pasos.find((t) => t.tipo === "pieza_imagen") || {}).imagen;
+  const aprobadas = piezas.filter((t) => ["aprobado", "publicado"].includes(t.estado)).length;
+  const pendientes = piezas.filter((t) => t.estado === "esperando_aprobacion");
+  const nombre = (id) => (estado.agentes.find((a) => a.id === id) || {}).nombre || id;
+  return `<article class="pieza post-equipo">
+    <div class="post-visual">
+      <div class="pieza-head"><span class="arroba">@</span>solvatek.cl<span class="chip ${post ? post.estado : ""}">${post ? txtTrabajo(post.estado) : ""}</span></div>
+      ${imagen ? `<img class="img-previa" src="${imagen}" alt="Pieza: ${tema}" data-txt="${tema} — toca para ampliar">` : `<div class="sin-imagen">Sin imagen todavía</div>`}
+    </div>
+    <div class="post-cadena">
+      <h3>${tema}</h3>
+      <div class="progreso-post"><span style="width:${piezas.length ? (aprobadas / piezas.length) * 100 : 0}%"></span></div>
+      <p class="ayuda">${aprobadas} de ${piezas.length} piezas aprobadas${post && post.estado === "en_cola" ? " · el post se habilita al aprobar las " + piezas.length : ""}</p>
+      ${pendientes.length > 1 ? `<button class="btn-aprobar btn-todo" data-aprobar-todo="${pendientes.map((t) => t.id).join(",")}">Aprobar las ${pendientes.length} piezas pendientes</button>` : ""}
+      <ol class="pasos">
+        ${pasos.map((t) => `<li class="paso-post est-${t.estado}">
+          <div class="paso-cab"><span class="avatar mini" style="--zc:${colorZona((estado.agentes.find((a) => a.id === t.agente) || {}).zona)}">${iniciales(nombre(t.agente))}</span>
+            <strong>${nombre(t.agente)}</strong><span class="paso-tipo">${TIPO_TRABAJO[t.tipo] || t.tipo}</span>
+            <span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></div>
+          <div class="paso-cuerpo">${t.tipo === "publicacion" ? `<p>${t.detalle}</p>` : contenidoPaso(t)}
+            ${t.motivoRechazo ? `<p class="motivo">${t.motivoRechazo}</p>` : ""}
+            ${t.estado === "esperando_aprobacion" ? botonesDecision(t) : ""}</div>
+        </li>`).join("")}
+      </ol>
+    </div></article>`;
+}
+
 function pintarAprobaciones() {
   const pendientes = estado.trabajos.filter((t) => t.estado === "esperando_aprobacion");
   $("#badge-aprob").textContent = pendientes.length || "";
-  // Agrupa por tema: la publicación trae la pieza del Diseñador del mismo tema.
-  $("#lista-aprobaciones").innerHTML = pendientes.length ? pendientes.map((t) => {
-    const del = (tipo) => estado.trabajos.find((x) => x.tema === t.tema && x.tipo === tipo);
-    const agente = (estado.agentes.find((a) => a.id === t.agente) || {}).nombre || t.agente;
-    const pieza = t.tipo === "pieza_imagen" ? t : t.tipo === "publicacion" ? del("pieza_imagen") : null;
-    const copy = t.tipo === "copy" ? t : t.tipo === "publicacion" ? del("copy") : null;
-    const cuerpo = {
-      pieza_imagen: `<p><strong>Titular:</strong> ${t.detalle}</p>`,
-      copy: "",
-      keyword: `<p><strong>Keyword objetivo:</strong> ${t.detalle}</p>`,
-      revision: `<p>${t.detalle}</p>`,
-      publicacion: `<p>${t.detalle}</p>`,
-    }[t.tipo] ?? `<p>${t.detalle}</p>`;
-    return `<article class="pieza">
-      <div class="pieza-head"><span class="arroba">@</span>solvatek.cl · ${agente}<span class="chip esperando_aprobacion">${TIPO_TRABAJO[t.tipo] || t.tipo}</span></div>
-      ${pieza && pieza.imagen ? `<img class="img-previa" src="${pieza.imagen}" alt="Pieza: ${t.tema}" data-txt="${t.tema} — toca para ampliar">` : ""}
-      <div class="pieza-body">
-        <h3>${t.tema}</h3>
-        ${cuerpo}
-        ${copy ? `<p>${copy.detalle}</p><p class="tags">${(copy.hashtags || []).map((h) => "#" + h).join(" ")}</p>` : ""}
-      </div>
-      <div class="acciones">
-        <button class="btn-aprobar" data-aprobar="${t.id}">${t.tipo === "publicacion" ? "Aprobar y publicar" : "Aprobar"}</button>
-        <button class="btn-rechazar" data-rechazar="${t.id}">Rechazar</button>
-      </div></article>`;
-  }).join("") : `<div class="vacio">Nada esperando. La oficina está al día.</div>`;
+  // Un post aparece si alguno de sus pasos espera tu aprobación.
+  const temas = [...new Set(pendientes.filter((t) => CADENA_POST.includes(t.tipo)).map((t) => t.tema))];
+  const sueltos = pendientes.filter((t) => !CADENA_POST.includes(t.tipo));
+  const html = temas.map((tema) => tarjetaPost(tema, estado.trabajos.filter((t) => t.tema === tema))).join("") +
+    sueltos.map((t) => `<article class="pieza"><div class="pieza-head">${(estado.agentes.find((a) => a.id === t.agente) || {}).nombre || t.agente}<span class="chip esperando_aprobacion">${TIPO_TRABAJO[t.tipo] || t.tipo}</span></div>
+      <div class="pieza-body"><h3>${t.tema || ""}</h3>${contenidoPaso(t)}</div><div class="acciones">${botonesDecision(t)}</div></article>`).join("");
+  $("#lista-aprobaciones").innerHTML = html || `<div class="vacio">Nada esperando. La oficina está al día.</div>`;
   document.querySelectorAll("[data-aprobar]").forEach((b) =>
     b.addEventListener("click", async () => { await decidir("/api/aprobar", b.dataset.aprobar); }));
   document.querySelectorAll("[data-rechazar]").forEach((b) =>
     b.addEventListener("click", async () => {
       const motivo = prompt("Motivo del rechazo (queda registrado):") || "";
       await decidir("/api/rechazar", b.dataset.rechazar, motivo);
+    }));
+  document.querySelectorAll("[data-aprobar-todo]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      const errores = [];
+      for (const id of b.dataset.aprobarTodo.split(",")) {
+        try {
+          const r = await api("/api/aprobar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
+          if (!r.ok) errores.push(r.error);
+        } catch (e) { errores.push(e.message); }
+      }
+      if (errores.length) alert("Algunas no se pudieron aprobar: " + errores.join("; "));
+      await cargar();
+      cambiarVista("aprobaciones");
     }));
 }
 
