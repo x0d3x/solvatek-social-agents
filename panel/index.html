@@ -70,12 +70,25 @@
 
   <section id="vista-cola" class="oculto">
     <h2>Cola de trabajos de la semana</h2>
-    <div class="tabla-scroll"><table id="tabla-cola"></table></div>
+    <div class="barra-cola">
+      <span id="info-cola" class="ayuda"></span>
+      <button id="btn-borrar-sel" class="btn-conector peligro" disabled>Borrar seleccionados</button>
+    </div>
+    <div class="tabla-scroll cola-scroll"><table id="tabla-cola"></table></div>
+    <div class="paginacion" id="paginacion-cola"></div>
   </section>
 
   <section id="vista-analiticas" class="oculto">
     <h2>Analíticas</h2>
     <div class="tarjetas" id="tarjetas-metricas"></div>
+    <h3>Trabajos por agente</h3>
+    <div class="tabla-scroll"><table id="tabla-por-agente"></table></div>
+    <h3>Captación de clientes</h3>
+    <div id="detalle-captacion"></div>
+    <h3>Publicaciones</h3>
+    <div id="detalle-publicaciones"></div>
+    <h3>Historial de aprobaciones</h3>
+    <div class="tabla-scroll analitica-scroll"><table id="tabla-historial"></table></div>
     <h3>Analista de Ads — ¿vale la pena este gasto?</h3>
     <form id="form-ads" class="form-ads">
       <label>Gasto (CLP) <input type="number" id="ads-gasto" value="100000" min="0"></label>

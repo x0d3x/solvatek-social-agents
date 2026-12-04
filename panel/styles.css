@@ -328,3 +328,21 @@ tr:last-child td { border-bottom: 0; }
   .post-visual img { max-width: 260px; margin: 0 auto 12px; border-radius: 10px; }
   .paso-cuerpo { margin-left: 0; }
 }
+
+/* ---------- Cola: scroll, paginación y borrado ---------- */
+.barra-cola { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.barra-cola .btn-conector, .paginacion .btn-conector { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+.cola-scroll { max-height: 60vh; overflow: auto; }
+.cola-scroll thead th { position: sticky; top: 0; z-index: 1; }
+.col-sel { width: 32px; }
+.btn-borrar-fila { border: 1px solid var(--borde); background: var(--superficie); border-radius: 8px; padding: 4px 8px; cursor: pointer; }
+.btn-borrar-fila:hover { border-color: var(--rojo); background: #FDECEC; }
+.paginacion { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+.paginacion .pag-activa { background: var(--negro); color: #fff; border-color: var(--negro); }
+.paginacion button:disabled { opacity: .45; cursor: default; }
+
+/* ---------- Analíticas: detalle ---------- */
+#vista-analiticas h3 { margin-top: 24px; }
+.analitica-scroll { max-height: 45vh; overflow: auto; }
+.analitica-scroll thead th { position: sticky; top: 0; z-index: 1; }
+#tabla-por-agente .chip { margin: 2px 2px 2px 0; }

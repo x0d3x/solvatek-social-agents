@@ -21,11 +21,29 @@ async function avanzarYGuardar(almacen, semana) {
 const CON_INSTRUCCIONES = ["disenador"];
 const MAX_INSTRUCCIONES = 1500;
 
+// Marca de "esta semana ya se sembró": así, si borras todos los trabajos
+// de la semana desde la Cola, el plan no vuelve a aparecer solo. En KV en
+// línea; sin KV (local y tests), en memoria.
+const sembradasLocal = new Set();
+async function yaSembrada(env, semana) {
+  if (env && env.CONTROL) return (await env.CONTROL.get("sembrado:" + semana)) === "1";
+  return sembradasLocal.has(semana);
+}
+async function marcarSembrada(env, semana) {
+  if (env && env.CONTROL) await env.CONTROL.put("sembrado:" + semana, "1");
+  else sembradasLocal.add(semana);
+}
+
 // Siembra el plan de la semana si aún no existe (idempotente).
-async function asegurarPlanSemanal(almacen, semana) {
+async function asegurarPlanSemanal(almacen, semana, env) {
   const existentes = await almacen.listarTrabajos(semana);
-  if (existentes.length) return;
+  if (existentes.length) {
+    if (!(await yaSembrada(env, semana))) await marcarSembrada(env, semana);
+    return;
+  }
+  if (await yaSembrada(env, semana)) return;
   await almacen.guardarTrabajos(crearPlanSemanal(semana));
+  await marcarSembrada(env, semana);
 }
 
 // Últimos 4 caracteres de una clave, como los muestra AI Studio: sirven
@@ -175,7 +193,7 @@ async function cargarControl(env) {
   // La cola sale siempre del almacén (D1 en línea): todos los nodos ven lo
   // mismo y las aprobaciones no se pierden cuando el Worker se reinicia.
   const almacen = crearAlmacen(env);
-  if (!fresco) await asegurarPlanSemanal(almacen, e.semana);
+  if (!fresco) await asegurarPlanSemanal(almacen, e.semana, env);
   if (!fresco && !e.pausado) await avanzarYGuardar(almacen, e.semana);
   e.trabajos = await almacen.listarTrabajos(e.semana);
   e.publicados = await almacen.hashesPublicados();
@@ -346,6 +364,41 @@ export default {
       const { id, motivo } = await request.json();
       return decidirYGuardar(env, id, rechazar(getEstado(env), id, motivo || ""), motivo);
     }
+    if (ruta === "/api/trabajos/borrar" && request.method === "POST") {
+      // Borra trabajos de la cola. El registro de publicaciones (anti-
+      // duplicados) y el historial de aprobaciones se conservan.
+      const { ids } = await request.json();
+      if (!Array.isArray(ids) || !ids.length || ids.length > 200 || !ids.every((x) => typeof x === "string"))
+        return json({ ok: false, error: "indica entre 1 y 200 trabajos a borrar" }, 400);
+      const e = getEstado(env);
+      const existentes = new Set(e.trabajos.map((t) => t.id));
+      const validos = ids.filter((id) => existentes.has(id));
+      if (!validos.length) return json({ ok: false, error: "esos trabajos no están en la cola de esta semana" }, 404);
+      await marcarSembrada(env, e.semana); // que el plan no se vuelva a sembrar solo
+      await crearAlmacen(env).borrarTrabajos(validos);
+      e.trabajos = e.trabajos.filter((t) => !validos.includes(t.id));
+      return json({ ok: true, borrados: validos.length });
+    }
+    if (ruta === "/api/analiticas") {
+      // Detalle para Analíticas: trabajos por agente, publicaciones,
+      // historial de aprobaciones y estado de la captación de clientes.
+      const e = getEstado(env);
+      const porAgente = e.agentes.map((a) => {
+        const suyos = e.trabajos.filter((t) => t.agente === a.id);
+        const porEstado = {};
+        for (const t of suyos) porEstado[t.estado] = (porEstado[t.estado] || 0) + 1;
+        return { id: a.id, nombre: a.nombre, rol: a.rol, total: suyos.length, porEstado };
+      });
+      const { publicaciones, aprobaciones } = await crearAlmacen(env).historial(50);
+      const maps = e.conectores.find((c) => c.id === "google-maps") || {};
+      const captacion = {
+        busquedaActiva: maps.estado === "conectado" && !maps.desconectado,
+        estadoConector: maps.desconectado ? "desconectado" : maps.estado || "por_conectar",
+        trabajos: e.trabajos.filter((t) => ["recoleccion_prospectos", "analisis_prospectos"].includes(t.tipo)),
+        prospectos: [], // se llena cuando la búsqueda en Google Maps esté activa
+      };
+      return json({ semana: e.semana, porAgente, publicaciones, aprobaciones, captacion });
+    }
     if (ruta === "/api/agente/instrucciones" && request.method === "POST") {
       const { id, texto } = await request.json();
       if (!CON_INSTRUCCIONES.includes(id)) return json({ ok: false, error: "este agente no recibe instrucciones" }, 400);
@@ -414,7 +467,7 @@ export async function orquestarSemana(env) {
   }
   const almacen = crearAlmacen(env);
   const antes = (await almacen.listarTrabajos(semana)).length;
-  await asegurarPlanSemanal(almacen, semana);
+  await asegurarPlanSemanal(almacen, semana, env);
   const avanzados = await avanzarYGuardar(almacen, semana);
   const despues = (await almacen.listarTrabajos(semana)).length;
   return { semana, sembrado: despues > antes, trabajos: despues, avanzados };

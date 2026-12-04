@@ -47,7 +47,10 @@ const TIPO_TRABAJO = {
   keyword: "keyword SEO",
   revision: "revisión del Guardián",
   publicacion: "publicación",
+  recoleccion_prospectos: "recolección de prospectos",
+  analisis_prospectos: "análisis de prospectos",
 };
+const escaparHtml = (t) => String(t || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const txtTrabajo = (e) => TXT_TRABAJO[e] || e.replaceAll("_", " ");
 
 async function api(ruta, opciones) {
@@ -110,6 +113,7 @@ function pintar() {
   pintarAprobaciones();
   pintarCola();
   pintarMetricas();
+  if (vistaActual === "analiticas") cargarAnaliticas();
   pintarConectores();
   pintarConfig();
 }
@@ -317,13 +321,64 @@ async function decidir(ruta, id, motivo) {
   cambiarVista("aprobaciones");
 }
 
+// Cola paginada (con scroll dentro de la tabla) y borrado por fila o por
+// selección. Borrar pide confirmación; el registro de publicaciones
+// (anti-duplicados) y el historial de aprobaciones no se tocan.
+const POR_PAGINA_COLA = 10;
+let paginaCola = 1;
+
 function pintarCola() {
-  $("#tabla-cola").innerHTML = `<tr><th>Agente</th><th>Tipo</th><th>Tema</th><th>Detalle</th><th>Estado</th></tr>` +
-    estado.trabajos.map((t) => `<tr>
+  const total = estado.trabajos.length;
+  const paginas = Math.max(1, Math.ceil(total / POR_PAGINA_COLA));
+  paginaCola = Math.min(Math.max(1, paginaCola), paginas);
+  const desde = (paginaCola - 1) * POR_PAGINA_COLA;
+  const filas = estado.trabajos.slice(desde, desde + POR_PAGINA_COLA);
+  $("#info-cola").textContent = total ? `Mostrando ${desde + 1}–${desde + filas.length} de ${total} trabajos` : "La cola está vacía.";
+  $("#tabla-cola").innerHTML = `<thead><tr><th class="col-sel"><input type="checkbox" id="sel-todos" aria-label="Seleccionar los trabajos de esta página"></th><th>Agente</th><th>Tipo</th><th>Tema</th><th>Detalle</th><th>Estado</th><th></th></tr></thead><tbody>` +
+    filas.map((t) => `<tr>
+      <td class="col-sel"><input type="checkbox" data-sel-trabajo="${t.id}" aria-label="Seleccionar trabajo"></td>
       <td>${(estado.agentes.find((a) => a.id === t.agente) || {}).nombre || t.agente}</td>
-      <td>${t.tipo}</td><td>${t.tema || ""}</td><td>${t.detalle}${t.motivoRechazo ? `<div class="motivo">${t.motivoRechazo}</div>` : ""}</td>
-      <td><span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></td></tr>`).join("");
+      <td>${TIPO_TRABAJO[t.tipo] || t.tipo}</td><td>${t.tema || ""}</td><td>${t.detalle}${t.motivoRechazo ? `<div class="motivo">${t.motivoRechazo}</div>` : ""}</td>
+      <td><span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></td>
+      <td><button class="btn-borrar-fila" data-borrar-trabajo="${t.id}" aria-label="Borrar trabajo" title="Borrar">🗑</button></td></tr>`).join("") + "</tbody>";
+  $("#paginacion-cola").innerHTML = paginas > 1 ? `
+    <button class="btn-conector" data-pagina="${paginaCola - 1}" ${paginaCola === 1 ? "disabled" : ""}>‹ Anterior</button>
+    ${Array.from({ length: paginas }, (_, i) => `<button class="btn-conector ${i + 1 === paginaCola ? "pag-activa" : ""}" data-pagina="${i + 1}">${i + 1}</button>`).join("")}
+    <button class="btn-conector" data-pagina="${paginaCola + 1}" ${paginaCola === paginas ? "disabled" : ""}>Siguiente ›</button>` : "";
+  actualizarSeleccionCola();
 }
+
+function seleccionCola() {
+  return [...document.querySelectorAll("[data-sel-trabajo]:checked")].map((c) => c.dataset.selTrabajo);
+}
+function actualizarSeleccionCola() {
+  const n = seleccionCola().length;
+  $("#btn-borrar-sel").disabled = n === 0;
+  $("#btn-borrar-sel").textContent = n ? `Borrar seleccionados (${n})` : "Borrar seleccionados";
+}
+
+async function borrarTrabajos(ids) {
+  const texto = ids.length === 1 ? "¿Borrar este trabajo de la cola?" : `¿Borrar ${ids.length} trabajos de la cola?`;
+  if (!confirm(texto + " No se puede deshacer.")) return;
+  try {
+    const r = await api("/api/trabajos/borrar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids }) });
+    if (!r.ok) alert("No se pudo borrar: " + r.error);
+  } catch { alert("No se pudo borrar: error de red"); }
+  await cargar();
+  cambiarVista("cola");
+}
+
+$("#vista-cola").addEventListener("click", (e) => {
+  const pag = e.target.closest("[data-pagina]");
+  if (pag && !pag.disabled) { paginaCola = Number(pag.dataset.pagina); pintarCola(); $(".cola-scroll").scrollTop = 0; return; }
+  const fila = e.target.closest("[data-borrar-trabajo]");
+  if (fila) { borrarTrabajos([fila.dataset.borrarTrabajo]); return; }
+  if (e.target.id === "btn-borrar-sel") { const ids = seleccionCola(); if (ids.length) borrarTrabajos(ids); }
+});
+$("#vista-cola").addEventListener("change", (e) => {
+  if (e.target.id === "sel-todos") document.querySelectorAll("[data-sel-trabajo]").forEach((c) => { c.checked = e.target.checked; });
+  actualizarSeleccionCola();
+});
 
 function pintarMetricas() {
   const publicados = estado.trabajos.filter((t) => t.estado === "publicado").length;
@@ -337,6 +392,48 @@ function pintarMetricas() {
   $("#tarjetas-metricas").innerHTML = tarjetas.map(([nombre, cifra]) =>
     `<div class="tarjeta"><div class="cifra">${cifra}</div><div>${nombre}</div></div>`).join("") +
     `<p class="nota">Los insights reales de Instagram (alcance, seguidores, mejores posts) llegan con la API de Meta en la fase 3; esta vista ya muestra la producción real de la oficina y el análisis de Ads funcional.</p>`;
+}
+
+// Detalle de Analíticas: se pide al entrar a la vista y en cada recarga
+// mientras está abierta.
+const fechaCorta = (f) => {
+  if (!f) return "—";
+  const d = new Date(/Z|[+-]\d\d:?\d\d$/.test(f) ? f : f.replace(" ", "T") + "Z");
+  return isNaN(d) ? f : d.toLocaleString("es-CL", { dateStyle: "short", timeStyle: "short" });
+};
+const nombreAgente = (id) => (estado.agentes.find((a) => a.id === id) || {}).nombre || id || "—";
+
+async function cargarAnaliticas() {
+  let d;
+  try { d = await api("/api/analiticas"); } catch { return; }
+  const aprobadas = d.aprobaciones.filter((a) => a.decision === "aprobado").length;
+  $("#tabla-por-agente").innerHTML = `<thead><tr><th>Agente</th><th>Total</th><th>Detalle por estado</th></tr></thead><tbody>` +
+    d.porAgente.map((a) => `<tr><td><strong>${escaparHtml(a.nombre)}</strong><div class="via">${escaparHtml(a.rol || "")}</div></td><td>${a.total}</td>
+      <td>${Object.entries(a.porEstado).map(([e, n]) => `<span class="chip ${e}">${txtTrabajo(e)}: ${n}</span>`).join(" ") || '<span class="ayuda">sin trabajos esta semana</span>'}</td></tr>`).join("") + "</tbody>";
+
+  const c = d.captacion;
+  $("#detalle-captacion").innerHTML = `
+    <p>Búsqueda de negocios en Google Maps: <span class="chip ${c.busquedaActiva ? "publicado" : "esperando_aprobacion"}">${c.busquedaActiva ? "activa" : c.estadoConector.replaceAll("_", " ")}</span>
+    ${c.busquedaActiva ? "" : '<span class="ayuda">— pega y conecta la API de Google Maps en Conectores para empezar a recolectar.</span>'}</p>
+    <div class="tabla-scroll"><table><thead><tr><th>Agente</th><th>Trabajo</th><th>Estado</th></tr></thead><tbody>
+    ${c.trabajos.map((t) => `<tr><td>${escaparHtml(nombreAgente(t.agente))}</td><td>${escaparHtml(t.detalle || "")}${t.motivoRechazo ? `<div class="motivo">${escaparHtml(t.motivoRechazo)}</div>` : ""}</td><td><span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></td></tr>`).join("") || '<tr><td colspan="3" class="ayuda">No hay trabajos de captación esta semana.</td></tr>'}
+    </tbody></table></div>
+    <p class="ayuda">Prospectos encontrados: ${c.prospectos.length} · viables: ${c.prospectos.filter((p) => p.viable).length}</p>`;
+
+  const pubs = d.publicaciones;
+  $("#detalle-publicaciones").innerHTML = pubs.length
+    ? `<div class="tabla-scroll analitica-scroll"><table><thead><tr><th>Fecha</th><th>Tema</th><th>Plataforma</th><th>Enlace</th></tr></thead><tbody>` +
+      pubs.map((p) => `<tr><td>${fechaCorta(p.publicada_en)}</td><td>${escaparHtml(p.tema || p.trabajo_id)}</td><td>${escaparHtml(p.plataforma)}</td>
+        <td>${p.url_publicada && /^https:\/\//.test(p.url_publicada) ? `<a href="${escaparHtml(p.url_publicada)}" target="_blank" rel="noopener">ver post</a>` : '<span class="ayuda">aprobado, sin enlace aún</span>'}</td></tr>`).join("") + "</tbody></table></div>"
+    : '<p class="ayuda">Aún no hay posts aprobados para publicar.</p>';
+
+  $("#tabla-historial").innerHTML = d.aprobaciones.length
+    ? `<thead><tr><th>Fecha</th><th>Decisión</th><th>Agente</th><th>Trabajo</th><th>Motivo</th></tr></thead><tbody>` +
+      d.aprobaciones.map((a) => `<tr><td>${fechaCorta(a.fecha)}</td><td><span class="chip ${a.decision === "aprobado" ? "publicado" : "rechazado"}">${a.decision}</span></td>
+        <td>${escaparHtml(nombreAgente(a.agente))}</td><td>${escaparHtml([TIPO_TRABAJO[a.tipo] || a.tipo, a.tema].filter(Boolean).join(" · ") || a.trabajo_id)}</td><td>${escaparHtml(a.motivo || "—")}</td></tr>`).join("") + "</tbody>"
+    : '<tbody><tr><td class="ayuda">Aún no hay decisiones registradas.</td></tr></tbody>';
+  $("#tarjetas-metricas .tarjeta-decisiones")?.remove();
+  $("#tarjetas-metricas").insertAdjacentHTML("afterbegin", `<div class="tarjeta tarjeta-decisiones"><div class="cifra">${aprobadas} / ${d.aprobaciones.length - aprobadas}</div><div>Aprobadas / rechazadas</div></div>`);
 }
 
 function pintarConectores() {
@@ -417,6 +514,7 @@ function cambiarVista(nombre) {
   vistaActual = nombre;
   // Al entrar a Conectores, las APIs se verifican solas.
   if (entra && nombre === "conectores" && $("#login").classList.contains("oculto")) verificarConectores();
+  if (entra && nombre === "analiticas" && $("#login").classList.contains("oculto")) cargarAnaliticas();
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("activo", b.dataset.vista === nombre));
   for (const v of ["oficina", "aprobaciones", "cola", "analiticas", "conectores", "configuracion"]) {
     $("#vista-" + v).classList.toggle("oculto", v !== nombre);
@@ -461,7 +559,6 @@ $("#form-sim").addEventListener("submit", async (e) => {
     `Con ese presupuesto: <strong>${r.leads} leads</strong> → <strong>${r.ventas} ventas</strong> estimadas → <strong>${clp(r.ingresosEstimados)}</strong> en ingresos.`;
 });
 
-const escaparHtml = (t) => String(t || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 // Instrucciones al agente desde su ficha (hoy: el Diseñador).
 document.addEventListener("click", async (e) => {

@@ -88,6 +88,16 @@ function almacenD1(db) {
       return { ok: true };
     },
 
+    // Historial para Analíticas: últimas publicaciones y decisiones, con el
+    // tema y agente del trabajo si todavía existe en la cola.
+    async historial(limite = 50) {
+      const [pubs, aprs] = await db.batch([
+        db.prepare("SELECT p.trabajo_id, p.plataforma, p.url_publicada, p.publicada_en, t.tema, t.detalle, t.agente FROM publicaciones p LEFT JOIN trabajos t ON t.id = p.trabajo_id ORDER BY p.id DESC LIMIT ?").bind(limite),
+        db.prepare("SELECT a.trabajo_id, a.decision, a.motivo, a.fecha, t.tema, t.tipo, t.agente FROM aprobaciones a LEFT JOIN trabajos t ON t.id = a.trabajo_id ORDER BY a.id DESC LIMIT ?").bind(limite),
+      ]);
+      return { publicaciones: pubs.results, aprobaciones: aprs.results };
+    },
+
     // Inicio fresco: cola y registro de publicaciones en cero. El historial
     // de aprobaciones se conserva como auditoría.
     async vaciarCola() {
@@ -129,12 +139,19 @@ export const almacenMemoria = {
     if (!guardado || guardado.estado !== "esperando_aprobacion") return { ok: false, error: "el trabajo ya no está esperando aprobación" };
     if (t.estado === "publicado") {
       if (memoria.publicaciones.some((p) => p.hash === t.hash)) return { ok: false, error: "duplicado: ese contenido ya fue publicado" };
-      memoria.publicaciones.push({ trabajo_id: t.id, hash: t.hash, plataforma: "instagram" });
+      memoria.publicaciones.push({ trabajo_id: t.id, hash: t.hash, plataforma: "instagram", publicada_en: new Date().toISOString() });
     }
     guardado.estado = t.estado;
     if (t.motivoRechazo) guardado.motivoRechazo = t.motivoRechazo;
-    memoria.aprobaciones.push({ trabajo_id: t.id, decision: t.estado === "rechazado" ? "rechazado" : "aprobado", motivo });
+    memoria.aprobaciones.push({ trabajo_id: t.id, decision: t.estado === "rechazado" ? "rechazado" : "aprobado", motivo: motivo || null, fecha: new Date().toISOString() });
     return { ok: true };
+  },
+  async historial(limite = 50) {
+    const de = (id) => memoria.trabajos.find((t) => t.id === id) || {};
+    return {
+      publicaciones: memoria.publicaciones.slice(-limite).reverse().map((p) => ({ trabajo_id: p.trabajo_id, plataforma: p.plataforma, url_publicada: null, publicada_en: p.publicada_en, tema: de(p.trabajo_id).tema ?? null, detalle: de(p.trabajo_id).detalle ?? null, agente: de(p.trabajo_id).agente ?? null })),
+      aprobaciones: memoria.aprobaciones.slice(-limite).reverse().map((a) => ({ ...a, tema: de(a.trabajo_id).tema ?? null, tipo: de(a.trabajo_id).tipo ?? null, agente: de(a.trabajo_id).agente ?? null })),
+    };
   },
   async vaciarCola() {
     memoria.trabajos = [];

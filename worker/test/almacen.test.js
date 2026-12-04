@@ -79,3 +79,41 @@ test("API: reiniciar deja la cola vacía y reanudar siembra el plan de nuevo", a
   await api("/api/pausa", { pausar: false });
   assert.ok((await api("/api/trabajos")).datos.length > 0);
 });
+
+test("API: borrar trabajos de la cola, validar ids y no resembrar el plan", async () => {
+  await api("/api/reiniciar", {});
+  await api("/api/pausa", { pausar: false });
+  const { datos: antes } = await api("/api/trabajos");
+  assert.equal((await api("/api/trabajos/borrar", { ids: [] })).status, 400);
+  assert.equal((await api("/api/trabajos/borrar", { ids: [42] })).status, 400);
+  assert.equal((await api("/api/trabajos/borrar", { ids: ["no-existe"] })).status, 404);
+  const r = await api("/api/trabajos/borrar", { ids: [antes[0].id, "no-existe"] });
+  assert.equal(r.status, 200);
+  assert.equal(r.datos.borrados, 1);
+  assert.equal((await api("/api/trabajos")).datos.length, antes.length - 1);
+  // Borrar todo: la siguiente carga no vuelve a sembrar el plan de la semana.
+  const resto = (await api("/api/trabajos")).datos.map((t) => t.id);
+  assert.equal((await api("/api/trabajos/borrar", { ids: resto })).status, 200);
+  assert.equal((await api("/api/trabajos")).datos.length, 0);
+  assert.equal((await api("/api/estado")).datos.trabajos.length, 0);
+});
+
+test("API: analíticas muestra trabajos por agente, aprobaciones, publicaciones y captación", async () => {
+  await api("/api/reiniciar", {});
+  await api("/api/pausa", { pausar: false });
+  const { datos: pendientes } = await api("/api/aprobaciones");
+  await api("/api/aprobar", { id: pendientes[0].id });
+  await api("/api/rechazar", { id: pendientes[1].id, motivo: "no me gusta" });
+  const { status, datos } = await api("/api/analiticas");
+  assert.equal(status, 200);
+  assert.equal(datos.porAgente.length, 12);
+  const total = datos.porAgente.reduce((s, a) => s + a.total, 0);
+  assert.equal(total, (await api("/api/trabajos")).datos.length);
+  assert.equal(datos.aprobaciones.length, 2);
+  assert.equal(datos.aprobaciones[0].decision, "rechazado"); // lo más reciente primero
+  assert.equal(datos.aprobaciones[0].motivo, "no me gusta");
+  assert.ok(datos.aprobaciones[0].fecha);
+  assert.equal(datos.captacion.busquedaActiva, false);
+  assert.equal(datos.captacion.trabajos.length, 2);
+  assert.ok(Array.isArray(datos.publicaciones));
+});
