@@ -2,21 +2,30 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AGENTES, crearPlanSemanal, estadoInicial, sincronizarAgentes, aprobar, rechazar, hashContenido, analizarAds, simularAds } from "../src/cola.js";
 
-test("hay 19 agentes con zonas", () => {
-  assert.equal(AGENTES.length, 19);
+test("hay 18 agentes con zonas y ya no está Casos de éxito", () => {
+  assert.equal(AGENTES.length, 18);
+  for (const id of ["tendencias", "carruseles", "enriquecedor", "licitaciones", "interaccion", "reputacion"]) assert.ok(AGENTES.some((a) => a.id === id), id);
+  assert.equal(AGENTES.some((a) => a.id === "casos-de-exito"), false);
   assert.ok(AGENTES.every((a) => a.id && a.nombre && a.zona));
 });
 
-test("el plan semanal crea publicaciones de imagen esperando aprobación", () => {
+test("el plan semanal crea 3 publicaciones que esperan a que apruebes sus piezas", () => {
   const trabajos = crearPlanSemanal("2026-12-07");
   const pubs = trabajos.filter((t) => t.tipo === "publicacion");
   assert.equal(pubs.length, 3);
-  assert.ok(pubs.every((t) => t.estado === "esperando_aprobacion"));
+  assert.ok(pubs.every((t) => t.estado === "en_cola"));
 });
 
-test("aprobar una publicación la marca publicada y bloquea el duplicado", () => {
-  const estado = sincronizarAgentes(estadoInicial("2026-12-07"));
+// Deja una publicación lista para decidir (como queda tras aprobar sus piezas).
+const listaParaDecidir = (estado) => {
   const pub = estado.trabajos.find((t) => t.tipo === "publicacion");
+  pub.estado = "esperando_aprobacion";
+  return pub;
+};
+
+test("aprobar una publicación la marca publicada y bloquea el duplicado", () => {
+  const estado = estadoInicial("2026-12-07");
+  const pub = listaParaDecidir(estado);
   const r1 = aprobar(estado, pub.id);
   assert.equal(r1.ok, true);
   assert.equal(pub.estado, "publicado");
@@ -31,7 +40,7 @@ test("aprobar una publicación la marca publicada y bloquea el duplicado", () =>
 
 test("rechazar exige estado esperando_aprobacion y guarda el motivo", () => {
   const estado = estadoInicial("2026-12-07");
-  const pub = estado.trabajos.find((t) => t.tipo === "publicacion");
+  const pub = listaParaDecidir(estado);
   const r = rechazar(estado, pub.id, "titular débil");
   assert.equal(r.ok, true);
   assert.equal(pub.estado, "rechazado");
@@ -41,7 +50,9 @@ test("rechazar exige estado esperando_aprobacion y guarda el motivo", () => {
 });
 
 test("el estado de los agentes se deriva de la cola", () => {
-  const estado = sincronizarAgentes(estadoInicial("2026-12-07"));
+  const base = estadoInicial("2026-12-07");
+  listaParaDecidir(base);
+  const estado = sincronizarAgentes(base);
   const pub = estado.agentes.find((a) => a.id === "publicador");
   assert.equal(pub.estado, "esperando_aprobacion");
   const dis = estado.agentes.find((a) => a.id === "disenador");

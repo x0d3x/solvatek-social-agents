@@ -12,14 +12,25 @@ de navegador sobre las redes (riesgo de bloqueo de cuenta).
 | Calendario | Google Calendar API | Calendario de contenido | Por conectar |
 | Gemini | Gemini API (AI Studio) | Texto (copys, SEO) e imagen (Nano Banana / Gemini Pro Image) | Clave usada en Clips Ultravirales |
 | Ideogram | Ideogram API | Piezas donde el texto dentro de la imagen es protagonista | Por conectar |
+| Google Maps | Places API (New) | Crecimiento busca negocios por rubro y zona; el Prospector revisa si tienen web y en qué estado | Por conectar (la API se pega en Conectores) |
 
 ## Límites oficiales que el diseño respeta
 
 - Instagram/Facebook: publicar e insights SÍ; **seguir/dejar de seguir NO**
-  → agente de Crecimiento semiautomático.
+  y **no hay búsqueda abierta de negocios**: Crecimiento solo mira perfiles
+  públicos ahí; su fuente automática es Google Maps.
 - Los tokens vencen: el panel muestra salud por conector
   (conectado / por vencer / caído) y avisa antes del vencimiento.
 - Secretos solo como secretos del Worker / bóveda. Nunca en el repo.
+
+## Google Maps (Places API)
+
+- Se crea en Google Cloud Console con la **Places API (New)** activada; se
+  pega en Conectores y nunca se devuelve al panel.
+- «Verificar APIs» hace una búsqueda real mínima (solo ids, nivel sin costo)
+  para confirmar que la API sirve.
+- La búsqueda real (Text Search con nombre, dirección, teléfono y sitio web)
+  sí tiene costo por petición según la tabla de precios de Google.
 
 ## Gemini
 

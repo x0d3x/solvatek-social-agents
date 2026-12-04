@@ -40,6 +40,17 @@ const TXT_TRABAJO = {
   publicado: "publicado",
   rechazado: "rechazado",
 };
+// Qué se está aprobando, según el tipo de trabajo.
+const TIPO_TRABAJO = {
+  pieza_imagen: "pieza de imagen",
+  copy: "texto del post",
+  keyword: "keyword SEO",
+  revision: "revisión del Guardián",
+  publicacion: "publicación",
+  recoleccion_prospectos: "recolección de prospectos",
+  analisis_prospectos: "análisis de prospectos",
+};
+const escaparHtml = (t) => String(t || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const txtTrabajo = (e) => TXT_TRABAJO[e] || e.replaceAll("_", " ");
 
 async function api(ruta, opciones) {
@@ -62,6 +73,7 @@ async function cargar() {
     estado = await api("/api/estado");
   } catch (e) {
     if (String(e.message).includes("401")) return; // login ya visible
+    oficinaSinConexion();
     $("#oficina").innerHTML = "<p>No se pudo conectar con la API. Levanta el servidor local: <code>node worker/servidor-local.js</code> y abre http://127.0.0.1:8787</p>";
     return;
   }
@@ -101,10 +113,14 @@ function pintar() {
   pintarAprobaciones();
   pintarCola();
   pintarMetricas();
+  if (vistaActual === "analiticas") cargarAnaliticas();
   pintarConectores();
+  pintarConfig();
 }
 
 function pintarOficina() {
+  if (window.OficinaIso) OficinaIso.actualizar(estado.agentes, { pausado: estado.pausado });
+  try { localStorage.setItem("oficina-agentes", JSON.stringify(estado.agentes.map(({ id, nombre, zona, rol }) => ({ id, nombre, zona, rol })))); } catch {}
   const zonas = {};
   for (const a of estado.agentes) (zonas[a.zona] ||= []).push(a);
   $("#oficina").innerHTML = Object.entries(zonas).map(([zona, agentes]) => `
@@ -147,48 +163,36 @@ document.addEventListener("click", (e) => {
 $("#visor-cerrar").addEventListener("click", cerrarVisor);
 $("#visor").addEventListener("click", (e) => { if (e.target.id === "visor") cerrarVisor(); });
 
-/* ---------- Generar imagen de prueba con Gemini ---------- */
-$("#btn-generar").addEventListener("click", async () => {
-  const btn = $("#btn-generar");
-  const caja = $("#resultado-generar");
-  btn.disabled = true;
-  btn.textContent = "Generando con Gemini…";
-  caja.innerHTML = "";
-  try {
-    const d = await api("/api/generar-imagen", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-    if (d.ok) {
-      caja.innerHTML = `<div class="verif-item"><span class="marca-ok verif-ok">✓</span><div><strong>Imagen generada</strong><p>Quedó abajo, esperando tu aprobación. Tócala para verla en grande.</p></div></div>`;
-      await cargar();
-    } else {
-      caja.innerHTML = `<div class="verif-item"><span class="marca-ok verif-mal">✗</span><div><strong>No se pudo generar</strong><p>${d.error || "Error desconocido"}${d.status === 429 ? " — el proyecto de la clave sigue sin cuota de imágenes (sin facturación)." : ""}</p></div></div>`;
-    }
-  } catch {
-    caja.innerHTML = "<p>No se pudo generar (¿sesión vencida?).</p>";
-  }
-  btn.disabled = false;
-  btn.textContent = "Generar imagen de prueba con Gemini";
-});
-
 /* ---------- Verificación de APIs conectadas ---------- */
-$("#btn-verificar").addEventListener("click", async () => {
+// Corre sola al abrir Conectores y después de guardar una API; el botón
+// queda para repetirla a mano. Nunca corren dos verificaciones a la vez.
+let verificando = false;
+async function verificarConectores() {
+  if (verificando) return;
+  verificando = true;
   const btn = $("#btn-verificar");
   const caja = $("#resultado-verificacion");
   btn.disabled = true;
   btn.textContent = "Verificando…";
-  caja.innerHTML = "";
+  caja.innerHTML = `<p class="ayuda">Verificando las APIs conectadas…</p>`;
   try {
     const d = await api("/api/verificar", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-    caja.innerHTML = d.resultados.map((r) => `
+    const hora = new Date().toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" });
+    caja.innerHTML = `<p class="ayuda">Última verificación: ${hora}</p>` + d.resultados.map((r) => `
       <div class="verif-item">
         <span class="marca-ok ${r.ok === true ? "verif-ok" : r.ok === false ? "verif-mal" : "verif-na"}">${r.ok === true ? "✓" : r.ok === false ? "✗" : "–"}</span>
         <div><strong>${r.nombre}</strong><p>${r.detalle}</p></div>
       </div>`).join("");
+    await cargar(); // las tarjetas de conectores muestran la prueba recién hecha
   } catch {
     caja.innerHTML = "<p>No se pudo verificar (¿sesión vencida?).</p>";
+  } finally {
+    verificando = false;
+    btn.disabled = false;
+    btn.textContent = "Verificar de nuevo";
   }
-  btn.disabled = false;
-  btn.textContent = "Verificar APIs conectadas";
-});
+}
+$("#btn-verificar").addEventListener("click", verificarConectores);
 
 function verAgente(id) {
   const a = estado.agentes.find((x) => x.id === id);
@@ -209,36 +213,100 @@ function verAgente(id) {
     <p><strong>Trabajos esta semana (${mios.length}):</strong></p>
     ${mios.length ? `<ul>${mios.map((t) => `<li>${t.tema || t.tipo} — ${t.detalle}<span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></li>`).join("")}</ul>` : "<p>Sin trabajos asignados esta semana.</p>"}
     ${a.id === "disenador" && estado.piezas && estado.piezas.length ? `<p><strong>Imágenes generadas (vista previa):</strong></p><div class="miniaturas">${estado.piezas.map((p) => `<img class="img-previa" src="${p.imagen}" alt="${p.tema}" data-txt="${p.tema}">`).join("")}</div><p class="ayuda">Toca una imagen para verla en grande.</p>` : ""}
+    ${a.instrucciones !== undefined ? `
+    <div class="instrucciones">
+      <label for="instrucciones-agente"><strong>Instrucciones para mejorar sus piezas</strong></label>
+      <textarea id="instrucciones-agente" maxlength="1500" rows="5" placeholder="Ej.: fondos más oscuros, menos texto en la imagen, mostrar personas reales usando el sistema, siempre el logo arriba a la izquierda…">${escaparHtml(a.instrucciones)}</textarea>
+      <div class="fila-instrucciones">
+        <button class="btn-conector" data-guardar-instrucciones="${a.id}">Guardar instrucciones</button>
+        <span id="resultado-instrucciones" role="status"></span>
+      </div>
+      <p class="ayuda">Se aplican a cada pieza nueva del Diseñador en cuanto se conecte la API de imágenes; mientras tanto quedan guardadas.</p>
+    </div>` : ""}
+    ${limitesAgente(a.id)}
     <p class="regla">Regla de oro: nadie publica, contacta ni gasta sin tu aprobación.</p>`;
   abrirDetalle();
+}
+
+// Aprobaciones agrupadas por post: cada tarjeta muestra al equipo que lo
+// arma (Diseñador → Redactor → SEO → Guardián → Publicador) y lo que
+// entregó cada uno, para aprobar las piezas en contexto.
+const CADENA_POST = ["pieza_imagen", "copy", "keyword", "revision", "publicacion"];
+
+function contenidoPaso(t) {
+  if (t.tipo === "pieza_imagen") return `<p><strong>Titular:</strong> ${t.detalle}</p>`;
+  if (t.tipo === "copy") return `<p>${t.detalle}</p><p class="tags">${(t.hashtags || []).map((h) => "#" + h).join(" ")}</p>`;
+  if (t.tipo === "keyword") return `<p><strong>Keyword objetivo:</strong> ${t.detalle}</p>`;
+  return `<p>${t.detalle}</p>`;
+}
+
+function botonesDecision(t) {
+  return `<div class="acciones-paso">
+    <button class="btn-aprobar" data-aprobar="${t.id}">${t.tipo === "publicacion" ? "Aprobar y publicar" : "Aprobar"}</button>
+    <button class="btn-rechazar" data-rechazar="${t.id}">Rechazar</button></div>`;
+}
+
+function tarjetaPost(tema, trabajos) {
+  const pasos = CADENA_POST.map((tipo) => trabajos.find((t) => t.tipo === tipo)).filter(Boolean);
+  const piezas = pasos.filter((t) => t.tipo !== "publicacion");
+  const post = pasos.find((t) => t.tipo === "publicacion");
+  const imagen = (pasos.find((t) => t.tipo === "pieza_imagen") || {}).imagen;
+  const aprobadas = piezas.filter((t) => ["aprobado", "publicado"].includes(t.estado)).length;
+  const pendientes = piezas.filter((t) => t.estado === "esperando_aprobacion");
+  const nombre = (id) => (estado.agentes.find((a) => a.id === id) || {}).nombre || id;
+  return `<article class="pieza post-equipo">
+    <div class="post-visual">
+      <div class="pieza-head"><span class="arroba">@</span>solvatek.cl<span class="chip ${post ? post.estado : ""}">${post ? txtTrabajo(post.estado) : ""}</span></div>
+      ${imagen ? `<img class="img-previa" src="${imagen}" alt="Pieza: ${tema}" data-txt="${tema} — toca para ampliar">` : `<div class="sin-imagen">Sin imagen todavía</div>`}
+    </div>
+    <div class="post-cadena">
+      <h3>${tema}</h3>
+      <div class="progreso-post"><span style="width:${piezas.length ? (aprobadas / piezas.length) * 100 : 0}%"></span></div>
+      <p class="ayuda">${aprobadas} de ${piezas.length} piezas aprobadas${post && post.estado === "en_cola" ? " · el post se habilita al aprobar las " + piezas.length : ""}</p>
+      ${pendientes.length > 1 ? `<button class="btn-aprobar btn-todo" data-aprobar-todo="${pendientes.map((t) => t.id).join(",")}">Aprobar las ${pendientes.length} piezas pendientes</button>` : ""}
+      <ol class="pasos">
+        ${pasos.map((t) => `<li class="paso-post est-${t.estado}">
+          <div class="paso-cab"><span class="avatar mini" style="--zc:${colorZona((estado.agentes.find((a) => a.id === t.agente) || {}).zona)}">${iniciales(nombre(t.agente))}</span>
+            <strong>${nombre(t.agente)}</strong><span class="paso-tipo">${TIPO_TRABAJO[t.tipo] || t.tipo}</span>
+            <span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></div>
+          <div class="paso-cuerpo">${t.tipo === "publicacion" ? `<p>${t.detalle}</p>` : contenidoPaso(t)}
+            ${t.motivoRechazo ? `<p class="motivo">${t.motivoRechazo}</p>` : ""}
+            ${t.estado === "esperando_aprobacion" ? botonesDecision(t) : ""}</div>
+        </li>`).join("")}
+      </ol>
+    </div></article>`;
 }
 
 function pintarAprobaciones() {
   const pendientes = estado.trabajos.filter((t) => t.estado === "esperando_aprobacion");
   $("#badge-aprob").textContent = pendientes.length || "";
-  // Agrupa por tema: la publicación trae la pieza del Diseñador del mismo tema.
-  $("#lista-aprobaciones").innerHTML = pendientes.length ? pendientes.map((t) => {
-    const pieza = estado.trabajos.find((x) => x.tema === t.tema && x.tipo === "pieza_imagen");
-    const copy = estado.trabajos.find((x) => x.tema === t.tema && x.tipo === "copy");
-    return `<article class="pieza">
-      <div class="pieza-head"><span class="arroba">@</span>solvatek.cl<span class="chip esperando_aprobacion">esperando aprobación</span></div>
-      ${pieza ? `<img class="img-previa" src="${pieza.imagen}" alt="Pieza: ${t.tema}" data-txt="${t.tema} — toca para ampliar">` : ""}
-      <div class="pieza-body">
-        <h3>${t.tema}</h3>
-        <p>${t.detalle}</p>
-        ${copy ? `<p>${copy.detalle}</p><p class="tags">${(copy.hashtags || []).map((h) => "#" + h).join(" ")}</p>` : ""}
-      </div>
-      <div class="acciones">
-        <button class="btn-aprobar" data-aprobar="${t.id}">Aprobar y publicar</button>
-        <button class="btn-rechazar" data-rechazar="${t.id}">Rechazar</button>
-      </div></article>`;
-  }).join("") : `<div class="vacio">Nada esperando. La oficina está al día.</div>`;
+  // Un post aparece si alguno de sus pasos espera tu aprobación.
+  const temas = [...new Set(pendientes.filter((t) => CADENA_POST.includes(t.tipo)).map((t) => t.tema))];
+  const sueltos = pendientes.filter((t) => !CADENA_POST.includes(t.tipo));
+  const html = temas.map((tema) => tarjetaPost(tema, estado.trabajos.filter((t) => t.tema === tema))).join("") +
+    sueltos.map((t) => `<article class="pieza"><div class="pieza-head">${(estado.agentes.find((a) => a.id === t.agente) || {}).nombre || t.agente}<span class="chip esperando_aprobacion">${TIPO_TRABAJO[t.tipo] || t.tipo}</span></div>
+      <div class="pieza-body"><h3>${t.tema || ""}</h3>${contenidoPaso(t)}</div><div class="acciones">${botonesDecision(t)}</div></article>`).join("");
+  $("#lista-aprobaciones").innerHTML = html || `<div class="vacio">Nada esperando. La oficina está al día.</div>`;
   document.querySelectorAll("[data-aprobar]").forEach((b) =>
     b.addEventListener("click", async () => { await decidir("/api/aprobar", b.dataset.aprobar); }));
   document.querySelectorAll("[data-rechazar]").forEach((b) =>
     b.addEventListener("click", async () => {
       const motivo = prompt("Motivo del rechazo (queda registrado):") || "";
       await decidir("/api/rechazar", b.dataset.rechazar, motivo);
+    }));
+  document.querySelectorAll("[data-aprobar-todo]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      const errores = [];
+      for (const id of b.dataset.aprobarTodo.split(",")) {
+        try {
+          const r = await api("/api/aprobar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
+          if (!r.ok) errores.push(r.error);
+        } catch (e) { errores.push(e.message); }
+      }
+      if (errores.length) alert("Algunas no se pudieron aprobar: " + errores.join("; "));
+      await cargar();
+      cambiarVista("aprobaciones");
     }));
 }
 
@@ -253,13 +321,64 @@ async function decidir(ruta, id, motivo) {
   cambiarVista("aprobaciones");
 }
 
+// Cola paginada (con scroll dentro de la tabla) y borrado por fila o por
+// selección. Borrar pide confirmación; el registro de publicaciones
+// (anti-duplicados) y el historial de aprobaciones no se tocan.
+const POR_PAGINA_COLA = 10;
+let paginaCola = 1;
+
 function pintarCola() {
-  $("#tabla-cola").innerHTML = `<tr><th>Agente</th><th>Tipo</th><th>Tema</th><th>Detalle</th><th>Estado</th></tr>` +
-    estado.trabajos.map((t) => `<tr>
+  const total = estado.trabajos.length;
+  const paginas = Math.max(1, Math.ceil(total / POR_PAGINA_COLA));
+  paginaCola = Math.min(Math.max(1, paginaCola), paginas);
+  const desde = (paginaCola - 1) * POR_PAGINA_COLA;
+  const filas = estado.trabajos.slice(desde, desde + POR_PAGINA_COLA);
+  $("#info-cola").textContent = total ? `Mostrando ${desde + 1}–${desde + filas.length} de ${total} trabajos` : "La cola está vacía.";
+  $("#tabla-cola").innerHTML = `<thead><tr><th class="col-sel"><input type="checkbox" id="sel-todos" aria-label="Seleccionar los trabajos de esta página"></th><th>Agente</th><th>Tipo</th><th>Tema</th><th>Detalle</th><th>Estado</th><th></th></tr></thead><tbody>` +
+    filas.map((t) => `<tr>
+      <td class="col-sel"><input type="checkbox" data-sel-trabajo="${t.id}" aria-label="Seleccionar trabajo"></td>
       <td>${(estado.agentes.find((a) => a.id === t.agente) || {}).nombre || t.agente}</td>
-      <td>${t.tipo}</td><td>${t.tema || ""}</td><td>${t.detalle}</td>
-      <td><span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></td></tr>`).join("");
+      <td>${TIPO_TRABAJO[t.tipo] || t.tipo}</td><td>${t.tema || ""}</td><td>${t.detalle}${t.motivoRechazo ? `<div class="motivo">${t.motivoRechazo}</div>` : ""}</td>
+      <td><span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></td>
+      <td><button class="btn-borrar-fila" data-borrar-trabajo="${t.id}" aria-label="Borrar trabajo" title="Borrar">🗑</button></td></tr>`).join("") + "</tbody>";
+  $("#paginacion-cola").innerHTML = paginas > 1 ? `
+    <button class="btn-conector" data-pagina="${paginaCola - 1}" ${paginaCola === 1 ? "disabled" : ""}>‹ Anterior</button>
+    ${Array.from({ length: paginas }, (_, i) => `<button class="btn-conector ${i + 1 === paginaCola ? "pag-activa" : ""}" data-pagina="${i + 1}">${i + 1}</button>`).join("")}
+    <button class="btn-conector" data-pagina="${paginaCola + 1}" ${paginaCola === paginas ? "disabled" : ""}>Siguiente ›</button>` : "";
+  actualizarSeleccionCola();
 }
+
+function seleccionCola() {
+  return [...document.querySelectorAll("[data-sel-trabajo]:checked")].map((c) => c.dataset.selTrabajo);
+}
+function actualizarSeleccionCola() {
+  const n = seleccionCola().length;
+  $("#btn-borrar-sel").disabled = n === 0;
+  $("#btn-borrar-sel").textContent = n ? `Borrar seleccionados (${n})` : "Borrar seleccionados";
+}
+
+async function borrarTrabajos(ids) {
+  const texto = ids.length === 1 ? "¿Borrar este trabajo de la cola?" : `¿Borrar ${ids.length} trabajos de la cola?`;
+  if (!confirm(texto + " No se puede deshacer.")) return;
+  try {
+    const r = await api("/api/trabajos/borrar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids }) });
+    if (!r.ok) alert("No se pudo borrar: " + r.error);
+  } catch { alert("No se pudo borrar: error de red"); }
+  await cargar();
+  cambiarVista("cola");
+}
+
+$("#vista-cola").addEventListener("click", (e) => {
+  const pag = e.target.closest("[data-pagina]");
+  if (pag && !pag.disabled) { paginaCola = Number(pag.dataset.pagina); pintarCola(); $(".cola-scroll").scrollTop = 0; return; }
+  const fila = e.target.closest("[data-borrar-trabajo]");
+  if (fila) { borrarTrabajos([fila.dataset.borrarTrabajo]); return; }
+  if (e.target.id === "btn-borrar-sel") { const ids = seleccionCola(); if (ids.length) borrarTrabajos(ids); }
+});
+$("#vista-cola").addEventListener("change", (e) => {
+  if (e.target.id === "sel-todos") document.querySelectorAll("[data-sel-trabajo]").forEach((c) => { c.checked = e.target.checked; });
+  actualizarSeleccionCola();
+});
 
 function pintarMetricas() {
   const publicados = estado.trabajos.filter((t) => t.estado === "publicado").length;
@@ -275,24 +394,70 @@ function pintarMetricas() {
     `<p class="nota">Los insights reales de Instagram (alcance, seguidores, mejores posts) llegan con la API de Meta en la fase 3; esta vista ya muestra la producción real de la oficina y el análisis de Ads funcional.</p>`;
 }
 
+// Detalle de Analíticas: se pide al entrar a la vista y en cada recarga
+// mientras está abierta.
+const fechaCorta = (f) => {
+  if (!f) return "—";
+  const d = new Date(/Z|[+-]\d\d:?\d\d$/.test(f) ? f : f.replace(" ", "T") + "Z");
+  return isNaN(d) ? f : d.toLocaleString("es-CL", { dateStyle: "short", timeStyle: "short" });
+};
+const nombreAgente = (id) => (estado.agentes.find((a) => a.id === id) || {}).nombre || id || "—";
+
+async function cargarAnaliticas() {
+  let d;
+  try { d = await api("/api/analiticas"); } catch { return; }
+  const aprobadas = d.aprobaciones.filter((a) => a.decision === "aprobado").length;
+  $("#tabla-por-agente").innerHTML = `<thead><tr><th>Agente</th><th>Total</th><th>Detalle por estado</th></tr></thead><tbody>` +
+    d.porAgente.map((a) => `<tr><td><strong>${escaparHtml(a.nombre)}</strong><div class="via">${escaparHtml(a.rol || "")}</div></td><td>${a.total}</td>
+      <td>${Object.entries(a.porEstado).map(([e, n]) => `<span class="chip ${e}">${txtTrabajo(e)}: ${n}</span>`).join(" ") || '<span class="ayuda">sin trabajos esta semana</span>'}</td></tr>`).join("") + "</tbody>";
+
+  const c = d.captacion;
+  $("#detalle-captacion").innerHTML = `
+    <p>Búsqueda de negocios en Google Maps: <span class="chip ${c.busquedaActiva ? "publicado" : "esperando_aprobacion"}">${c.busquedaActiva ? "activa" : c.estadoConector.replaceAll("_", " ")}</span>
+    ${c.busquedaActiva ? "" : '<span class="ayuda">— pega y conecta la API de Google Maps en Conectores para empezar a recolectar.</span>'}</p>
+    <div class="tabla-scroll"><table><thead><tr><th>Agente</th><th>Trabajo</th><th>Estado</th></tr></thead><tbody>
+    ${c.trabajos.map((t) => `<tr><td>${escaparHtml(nombreAgente(t.agente))}</td><td>${escaparHtml(t.detalle || "")}${t.motivoRechazo ? `<div class="motivo">${escaparHtml(t.motivoRechazo)}</div>` : ""}</td><td><span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></td></tr>`).join("") || '<tr><td colspan="3" class="ayuda">No hay trabajos de captación esta semana.</td></tr>'}
+    </tbody></table></div>
+    <p class="ayuda">Prospectos encontrados: ${c.prospectos.length} · viables: ${c.prospectos.filter((p) => p.viable).length}</p>`;
+
+  const pubs = d.publicaciones;
+  $("#detalle-publicaciones").innerHTML = pubs.length
+    ? `<div class="tabla-scroll analitica-scroll"><table><thead><tr><th>Fecha</th><th>Tema</th><th>Plataforma</th><th>Enlace</th></tr></thead><tbody>` +
+      pubs.map((p) => `<tr><td>${fechaCorta(p.publicada_en)}</td><td>${escaparHtml(p.tema || p.trabajo_id)}</td><td>${escaparHtml(p.plataforma)}</td>
+        <td>${p.url_publicada && /^https:\/\//.test(p.url_publicada) ? `<a href="${escaparHtml(p.url_publicada)}" target="_blank" rel="noopener">ver post</a>` : '<span class="ayuda">aprobado, sin enlace aún</span>'}</td></tr>`).join("") + "</tbody></table></div>"
+    : '<p class="ayuda">Aún no hay posts aprobados para publicar.</p>';
+
+  $("#tabla-historial").innerHTML = d.aprobaciones.length
+    ? `<thead><tr><th>Fecha</th><th>Decisión</th><th>Agente</th><th>Trabajo</th><th>Motivo</th></tr></thead><tbody>` +
+      d.aprobaciones.map((a) => `<tr><td>${fechaCorta(a.fecha)}</td><td><span class="chip ${a.decision === "aprobado" ? "publicado" : "rechazado"}">${a.decision}</span></td>
+        <td>${escaparHtml(nombreAgente(a.agente))}</td><td>${escaparHtml([TIPO_TRABAJO[a.tipo] || a.tipo, a.tema].filter(Boolean).join(" · ") || a.trabajo_id)}</td><td>${escaparHtml(a.motivo || "—")}</td></tr>`).join("") + "</tbody>"
+    : '<tbody><tr><td class="ayuda">Aún no hay decisiones registradas.</td></tr></tbody>';
+  $("#tarjetas-metricas .tarjeta-decisiones")?.remove();
+  $("#tarjetas-metricas").insertAdjacentHTML("afterbegin", `<div class="tarjeta tarjeta-decisiones"><div class="cifra">${aprobadas} / ${d.aprobaciones.length - aprobadas}</div><div>Aprobadas / rechazadas</div></div>`);
+}
+
 function pintarConectores() {
   $("#lista-conectores").innerHTML = estado.conectores.map((c) => {
-    const sinApi = c.desconectado || ["pendiente_secreto", "por_conectar"].includes(c.estado);
+    const sinApi = c.desconectado || ["pendiente_secreto", "por_conectar", "sin_verificar"].includes(c.estado);
+    const colorChip = ["conectado", "clave_guardada"].includes(c.estado) ? "publicado" : c.estado === "con_error" ? "rechazado" : "esperando_aprobacion";
+    // Todos los controles juntos a la derecha y en tamaño pequeño.
     return `
     <div class="conector"><div><strong>${c.nombre}</strong><div class="via">${c.via}</div>
-    ${c.claveGuardada ? `<div class="via">API guardada ✓ (el valor no se muestra)</div>` : ""}
-    ${sinApi ? `<div class="api-clave">
-        <input type="password" data-api-input="${c.id}" placeholder="Pega aquí la API de ${c.nombre}" autocomplete="off">
+    ${c.claveGuardada ? `<div class="via">API guardada ✓ termina en ${c.finClave || "…"} (el resto no se muestra)</div>` : ""}
+    </div>
+    <div class="acciones-conector">
+      ${sinApi ? `<div class="api-clave">
+        <input type="password" data-api-input="${c.id}" placeholder="Pega la API" aria-label="API de ${c.nombre}" autocomplete="off">
         <button class="btn-conector" data-guardar-api="${c.id}">Guardar API</button>
       </div>` : ""}
-    </div>
-    <span class="acciones-conector">
-      <span class="chip ${c.estado === "conectado" || c.estado === "clave_guardada" ? "publicado" : "esperando_aprobacion"}">${c.estado.replaceAll("_", " ")}</span>
-      ${c.claveGuardada ? `<button class="btn-conector" data-quitar-api="${c.id}">Quitar API</button>` : ""}
-      ${c.desconectado
-        ? `<button class="btn-conector" data-reconectar="${c.id}">Reconectar</button>`
-        : `<button class="btn-conector peligro" data-desconectar="${c.id}">Desconectar</button>`}
-    </span></div>`;
+      <div class="fila-conector">
+        <span class="chip ${colorChip}">${c.estado.replaceAll("_", " ")}</span>
+        ${c.claveGuardada ? `<button class="btn-conector" data-quitar-api="${c.id}">Quitar API</button>` : ""}
+        ${c.desconectado
+          ? `<button class="btn-conector" data-reconectar="${c.id}">Conectar</button>`
+          : `<button class="btn-conector peligro" data-desconectar="${c.id}">Desconectar</button>`}
+      </div>
+    </div></div>`;
   }).join("");
   document.querySelectorAll("[data-desconectar]").forEach((b) =>
     b.addEventListener("click", () => fijarConectorPanel(b.dataset.desconectar, "desconectar")));
@@ -314,6 +479,7 @@ async function guardarApiPanel(id) {
   } catch (e) { alert("No se pudo guardar: error de red"); }
   await cargar();
   cambiarVista("conectores");
+  verificarConectores(); // prueba al tiro la API recién guardada
 }
 
 async function quitarApiPanel(id) {
@@ -342,9 +508,15 @@ $("#btn-pausa").addEventListener("click", async () => {
   await cargar();
 });
 
+let vistaActual = "oficina";
 function cambiarVista(nombre) {
+  const entra = nombre !== vistaActual;
+  vistaActual = nombre;
+  // Al entrar a Conectores, las APIs se verifican solas.
+  if (entra && nombre === "conectores" && $("#login").classList.contains("oculto")) verificarConectores();
+  if (entra && nombre === "analiticas" && $("#login").classList.contains("oculto")) cargarAnaliticas();
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("activo", b.dataset.vista === nombre));
-  for (const v of ["oficina", "aprobaciones", "cola", "analiticas", "conectores"]) {
+  for (const v of ["oficina", "aprobaciones", "cola", "analiticas", "conectores", "configuracion"]) {
     $("#vista-" + v).classList.toggle("oculto", v !== nombre);
   }
 }
@@ -386,5 +558,136 @@ $("#form-sim").addEventListener("submit", async (e) => {
   $("#resultado-sim").innerHTML =
     `Con ese presupuesto: <strong>${r.leads} leads</strong> → <strong>${r.ventas} ventas</strong> estimadas → <strong>${clp(r.ingresosEstimados)}</strong> en ingresos.`;
 });
+
+
+// Instrucciones al agente desde su ficha (hoy: el Diseñador).
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-guardar-instrucciones]");
+  if (!b) return;
+  const id = b.dataset.guardarInstrucciones;
+  const texto = $("#instrucciones-agente").value;
+  const salida = $("#resultado-instrucciones");
+  try {
+    const r = await fetch("/api/agente/instrucciones", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, texto }) }).then((x) => x.json());
+    if (!r.ok) { salida.textContent = "No se guardó: " + r.error; return; }
+    const a = estado.agentes.find((x) => x.id === id);
+    if (a) a.instrucciones = r.instrucciones;
+    salida.textContent = r.instrucciones ? "✓ Guardadas" : "✓ Instrucciones borradas";
+  } catch { salida.textContent = "No se guardó: error de red"; }
+});
+
+/* ---------- Configuración de tiempos e intervalos ---------- */
+const CAMPOS_CONFIG = {
+  publicacion: [
+    ["maxPostsDia", "Posts por día", "number"],
+    ["maxPostsSemana", "Posts por semana", "number"],
+    ["minHorasEntrePosts", "Horas mínimas entre posts", "number"],
+    ["horaInicio", "Publicar desde", "time"],
+    ["horaFin", "Publicar hasta", "time"],
+    ["variacionMinutos", "Variación al azar del horario (min)", "number"],
+    ["esperaTrasErrorMin", "Espera tras un error de Meta (min)", "number"],
+  ],
+  interaccion: [
+    ["maxSeguirDia", "Cuentas seguidas por día", "number"],
+    ["maxSeguirHora", "Cuentas seguidas por hora", "number"],
+    ["tamanoTanda", "Cuentas por tanda", "number"],
+    ["minutosEntreTandas", "Minutos entre tandas", "number"],
+    ["maxComentariosDia", "Comentarios por día", "number"],
+  ],
+};
+const DIAS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+let refConfig = null; // { recomendada, limites } desde /api/config
+
+function limitesAgente(id) {
+  const c = estado && estado.config;
+  if (!c) return "";
+  const p = c.publicacion, i = c.interaccion;
+  if (id === "publicador") return `<p><strong>Límites vigentes (Configuración):</strong> máximo ${p.maxPostsDia} posts al día y ${p.maxPostsSemana} a la semana, mínimo ${p.minHorasEntrePosts} h entre posts, solo entre ${p.horaInicio} y ${p.horaFin} (${p.dias.map((d) => DIAS[d]).join(", ")}).</p>`;
+  if (id === "crecimiento") return `<p><strong>Límites vigentes (Configuración):</strong> máximo ${i.maxSeguirDia} seguidos al día y ${i.maxSeguirHora} por hora, tandas de ${i.tamanoTanda} con ${i.minutosEntreTandas} min de pausa, ${i.maxComentariosDia} comentarios al día.</p>`;
+  return "";
+}
+
+async function pintarConfig() {
+  if (!estado || !estado.config) return;
+  if (!refConfig) { try { refConfig = await api("/api/config"); } catch { return; } }
+  const { recomendada, limites } = refConfig;
+  for (const seccion of ["publicacion", "interaccion"]) {
+    $("#campos-" + seccion).innerHTML = CAMPOS_CONFIG[seccion].map(([campo, nombre, tipo]) => {
+      const lim = limites[seccion][campo];
+      const rango = lim ? ` min="${lim[0]}" max="${lim[1]}" step="1"` : "";
+      return `<label>${nombre}
+        <input type="${tipo}" data-config="${seccion}.${campo}" value="${estado.config[seccion][campo]}"${rango} required>
+        <small>Recomendado: ${recomendada[seccion][campo]}${lim ? ` · permitido ${lim[0]}–${lim[1]}` : ""}</small></label>`;
+    }).join("");
+  }
+  $("#dias-config").innerHTML = DIAS.map((d, n) => `<label class="dia"><input type="checkbox" data-dia="${n}" ${estado.config.publicacion.dias.includes(n) ? "checked" : ""}>${d}</label>`).join("");
+}
+
+function leerConfig() {
+  const config = { publicacion: {}, interaccion: {} };
+  document.querySelectorAll("[data-config]").forEach((inp) => {
+    const [seccion, campo] = inp.dataset.config.split(".");
+    config[seccion][campo] = inp.type === "number" ? Number(inp.value) : inp.value;
+  });
+  config.publicacion.dias = [...document.querySelectorAll("[data-dia]:checked")].map((c) => Number(c.dataset.dia));
+  return config;
+}
+
+function mostrarResultadoConfig(r, okTxt) {
+  const lista = (xs) => `<ul>${xs.map((x) => `<li>${x}</li>`).join("")}</ul>`;
+  $("#resultado-config").innerHTML = r.ok
+    ? `<p class="ok-config">✓ ${okTxt}</p>${r.avisos && r.avisos.length ? `<p class="aviso-config">Ojo, quedó sobre lo recomendado:</p>${lista(r.avisos)}` : ""}`
+    : `<p class="error-config">No se guardó:</p>${lista(r.errores || [r.error || "error desconocido"])}`;
+}
+
+$("#form-config").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  let r;
+  try {
+    const resp = await fetch("/api/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ config: leerConfig() }) });
+    r = await resp.json();
+  } catch { r = { ok: false, errores: ["error de red"] }; }
+  if (r.ok) { estado.config = r.config; pintarConfig(); }
+  mostrarResultadoConfig(r, "Configuración guardada.");
+});
+
+$("#btn-restaurar-config").addEventListener("click", async () => {
+  let r;
+  try { r = await api("/api/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ accion: "restaurar" }) }); }
+  catch { r = { ok: false, errores: ["error de red"] }; }
+  if (r.ok) { estado.config = r.config; pintarConfig(); }
+  mostrarResultadoConfig(r, "Se restauraron los valores recomendados.");
+});
+
+/* ---------- Oficina isométrica: montaje, modo de vista y refresco ---------- */
+// Si la API no responde, los avatares conocidos (último estado recibido)
+// esperan en la zona de descanso, sin pantalla de error.
+function oficinaSinConexion() {
+  if (!window.OficinaIso) return;
+  let agentes = estado && estado.agentes;
+  if (!agentes) { try { agentes = JSON.parse(localStorage.getItem("oficina-agentes") || "[]"); } catch { agentes = []; } }
+  OficinaIso.actualizar(agentes, { sinConexion: true });
+}
+
+if (window.OficinaIso) {
+  OficinaIso.montar($("#lienzo-oficina"), { alElegir: (id) => { if (estado) verAgente(id); } });
+}
+document.querySelectorAll("[data-modo]").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("[data-modo]").forEach((x) => x.classList.toggle("activo", x === b));
+  $("#oficina-iso").classList.toggle("oculto", b.dataset.modo !== "iso");
+  $("#oficina").classList.toggle("oculto", b.dataset.modo !== "lista");
+}));
+
+// Refresco periódico mientras la Oficina está a la vista.
+const REFRESCO_OFICINA_MS = 15000;
+setInterval(async () => {
+  if (document.hidden || $("#vista-oficina").classList.contains("oculto") || !$("#login").classList.contains("oculto")) return;
+  try {
+    estado = await api("/api/estado");
+    pintar();
+  } catch (e) {
+    if (!String(e.message).includes("401")) oficinaSinConexion();
+  }
+}, REFRESCO_OFICINA_MS);
 
 cargar();
