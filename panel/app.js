@@ -62,6 +62,7 @@ async function cargar() {
     estado = await api("/api/estado");
   } catch (e) {
     if (String(e.message).includes("401")) return; // login ya visible
+    oficinaSinConexion();
     $("#oficina").innerHTML = "<p>No se pudo conectar con la API. Levanta el servidor local: <code>node worker/servidor-local.js</code> y abre http://127.0.0.1:8787</p>";
     return;
   }
@@ -102,9 +103,12 @@ function pintar() {
   pintarCola();
   pintarMetricas();
   pintarConectores();
+  pintarConfig();
 }
 
 function pintarOficina() {
+  if (window.OficinaIso) OficinaIso.actualizar(estado.agentes, { pausado: estado.pausado });
+  try { localStorage.setItem("oficina-agentes", JSON.stringify(estado.agentes.map(({ id, nombre, zona, rol }) => ({ id, nombre, zona, rol })))); } catch {}
   const zonas = {};
   for (const a of estado.agentes) (zonas[a.zona] ||= []).push(a);
   $("#oficina").innerHTML = Object.entries(zonas).map(([zona, agentes]) => `
@@ -188,6 +192,7 @@ function verAgente(id) {
     <p><strong>Trabajos esta semana (${mios.length}):</strong></p>
     ${mios.length ? `<ul>${mios.map((t) => `<li>${t.tema || t.tipo} — ${t.detalle}<span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></li>`).join("")}</ul>` : "<p>Sin trabajos asignados esta semana.</p>"}
     ${a.id === "disenador" && estado.piezas && estado.piezas.length ? `<p><strong>Imágenes generadas (vista previa):</strong></p><div class="miniaturas">${estado.piezas.map((p) => `<img class="img-previa" src="${p.imagen}" alt="${p.tema}" data-txt="${p.tema}">`).join("")}</div><p class="ayuda">Toca una imagen para verla en grande.</p>` : ""}
+    ${limitesAgente(a.id)}
     <p class="regla">Regla de oro: nadie publica, contacta ni gasta sin tu aprobación.</p>`;
   abrirDetalle();
 }
@@ -324,7 +329,7 @@ $("#btn-pausa").addEventListener("click", async () => {
 
 function cambiarVista(nombre) {
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("activo", b.dataset.vista === nombre));
-  for (const v of ["oficina", "aprobaciones", "cola", "analiticas", "conectores"]) {
+  for (const v of ["oficina", "aprobaciones", "cola", "analiticas", "conectores", "configuracion"]) {
     $("#vista-" + v).classList.toggle("oculto", v !== nombre);
   }
 }
@@ -366,5 +371,119 @@ $("#form-sim").addEventListener("submit", async (e) => {
   $("#resultado-sim").innerHTML =
     `Con ese presupuesto: <strong>${r.leads} leads</strong> → <strong>${r.ventas} ventas</strong> estimadas → <strong>${clp(r.ingresosEstimados)}</strong> en ingresos.`;
 });
+
+/* ---------- Configuración de tiempos e intervalos ---------- */
+const CAMPOS_CONFIG = {
+  publicacion: [
+    ["maxPostsDia", "Posts por día", "number"],
+    ["maxPostsSemana", "Posts por semana", "number"],
+    ["minHorasEntrePosts", "Horas mínimas entre posts", "number"],
+    ["horaInicio", "Publicar desde", "time"],
+    ["horaFin", "Publicar hasta", "time"],
+    ["variacionMinutos", "Variación al azar del horario (min)", "number"],
+    ["esperaTrasErrorMin", "Espera tras un error de Meta (min)", "number"],
+  ],
+  interaccion: [
+    ["maxSeguirDia", "Cuentas seguidas por día", "number"],
+    ["maxSeguirHora", "Cuentas seguidas por hora", "number"],
+    ["tamanoTanda", "Cuentas por tanda", "number"],
+    ["minutosEntreTandas", "Minutos entre tandas", "number"],
+    ["maxComentariosDia", "Comentarios por día", "number"],
+  ],
+};
+const DIAS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+let refConfig = null; // { recomendada, limites } desde /api/config
+
+function limitesAgente(id) {
+  const c = estado && estado.config;
+  if (!c) return "";
+  const p = c.publicacion, i = c.interaccion;
+  if (id === "publicador") return `<p><strong>Límites vigentes (Configuración):</strong> máximo ${p.maxPostsDia} posts al día y ${p.maxPostsSemana} a la semana, mínimo ${p.minHorasEntrePosts} h entre posts, solo entre ${p.horaInicio} y ${p.horaFin} (${p.dias.map((d) => DIAS[d]).join(", ")}).</p>`;
+  if (id === "crecimiento") return `<p><strong>Límites vigentes (Configuración):</strong> máximo ${i.maxSeguirDia} seguidos al día y ${i.maxSeguirHora} por hora, tandas de ${i.tamanoTanda} con ${i.minutosEntreTandas} min de pausa, ${i.maxComentariosDia} comentarios al día.</p>`;
+  return "";
+}
+
+async function pintarConfig() {
+  if (!estado || !estado.config) return;
+  if (!refConfig) { try { refConfig = await api("/api/config"); } catch { return; } }
+  const { recomendada, limites } = refConfig;
+  for (const seccion of ["publicacion", "interaccion"]) {
+    $("#campos-" + seccion).innerHTML = CAMPOS_CONFIG[seccion].map(([campo, nombre, tipo]) => {
+      const lim = limites[seccion][campo];
+      const rango = lim ? ` min="${lim[0]}" max="${lim[1]}" step="1"` : "";
+      return `<label>${nombre}
+        <input type="${tipo}" data-config="${seccion}.${campo}" value="${estado.config[seccion][campo]}"${rango} required>
+        <small>Recomendado: ${recomendada[seccion][campo]}${lim ? ` · permitido ${lim[0]}–${lim[1]}` : ""}</small></label>`;
+    }).join("");
+  }
+  $("#dias-config").innerHTML = DIAS.map((d, n) => `<label class="dia"><input type="checkbox" data-dia="${n}" ${estado.config.publicacion.dias.includes(n) ? "checked" : ""}>${d}</label>`).join("");
+}
+
+function leerConfig() {
+  const config = { publicacion: {}, interaccion: {} };
+  document.querySelectorAll("[data-config]").forEach((inp) => {
+    const [seccion, campo] = inp.dataset.config.split(".");
+    config[seccion][campo] = inp.type === "number" ? Number(inp.value) : inp.value;
+  });
+  config.publicacion.dias = [...document.querySelectorAll("[data-dia]:checked")].map((c) => Number(c.dataset.dia));
+  return config;
+}
+
+function mostrarResultadoConfig(r, okTxt) {
+  const lista = (xs) => `<ul>${xs.map((x) => `<li>${x}</li>`).join("")}</ul>`;
+  $("#resultado-config").innerHTML = r.ok
+    ? `<p class="ok-config">✓ ${okTxt}</p>${r.avisos && r.avisos.length ? `<p class="aviso-config">Ojo, quedó sobre lo recomendado:</p>${lista(r.avisos)}` : ""}`
+    : `<p class="error-config">No se guardó:</p>${lista(r.errores || [r.error || "error desconocido"])}`;
+}
+
+$("#form-config").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  let r;
+  try {
+    const resp = await fetch("/api/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ config: leerConfig() }) });
+    r = await resp.json();
+  } catch { r = { ok: false, errores: ["error de red"] }; }
+  if (r.ok) { estado.config = r.config; pintarConfig(); }
+  mostrarResultadoConfig(r, "Configuración guardada.");
+});
+
+$("#btn-restaurar-config").addEventListener("click", async () => {
+  let r;
+  try { r = await api("/api/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ accion: "restaurar" }) }); }
+  catch { r = { ok: false, errores: ["error de red"] }; }
+  if (r.ok) { estado.config = r.config; pintarConfig(); }
+  mostrarResultadoConfig(r, "Se restauraron los valores recomendados.");
+});
+
+/* ---------- Oficina isométrica: montaje, modo de vista y refresco ---------- */
+// Si la API no responde, los avatares conocidos (último estado recibido)
+// esperan en la zona de descanso, sin pantalla de error.
+function oficinaSinConexion() {
+  if (!window.OficinaIso) return;
+  let agentes = estado && estado.agentes;
+  if (!agentes) { try { agentes = JSON.parse(localStorage.getItem("oficina-agentes") || "[]"); } catch { agentes = []; } }
+  OficinaIso.actualizar(agentes, { sinConexion: true });
+}
+
+if (window.OficinaIso) {
+  OficinaIso.montar($("#lienzo-oficina"), { alElegir: (id) => { if (estado) verAgente(id); } });
+}
+document.querySelectorAll("[data-modo]").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("[data-modo]").forEach((x) => x.classList.toggle("activo", x === b));
+  $("#oficina-iso").classList.toggle("oculto", b.dataset.modo !== "iso");
+  $("#oficina").classList.toggle("oculto", b.dataset.modo !== "lista");
+}));
+
+// Refresco periódico mientras la Oficina está a la vista.
+const REFRESCO_OFICINA_MS = 15000;
+setInterval(async () => {
+  if (document.hidden || $("#vista-oficina").classList.contains("oculto") || !$("#login").classList.contains("oculto")) return;
+  try {
+    estado = await api("/api/estado");
+    pintar();
+  } catch (e) {
+    if (!String(e.message).includes("401")) oficinaSinConexion();
+  }
+}, REFRESCO_OFICINA_MS);
 
 cargar();

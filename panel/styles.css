@@ -257,3 +257,33 @@ tr:last-child td { border-bottom: 0; }
   .form-ads input { width: 100%; }
   .form-ads label { flex: 1 1 140px; }
 }
+
+/* ---------- Oficina isométrica ---------- */
+.oficina-barra { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.oficina-barra .pista { margin: 0; }
+.selector-modo { display: inline-flex; border: 1px solid var(--borde); border-radius: 999px; overflow: hidden; background: var(--superficie); }
+.selector-modo button { border: 0; background: transparent; padding: 8px 16px; font-weight: 700; font-size: 13px; cursor: pointer; color: var(--texto); }
+.selector-modo button.activo { background: var(--negro); color: #fff; }
+.oficina-iso { background: linear-gradient(180deg, #2a221d, #171310); border-radius: var(--radio); padding: 12px; box-shadow: var(--sombra); }
+.oficina-iso canvas { display: block; margin: 0 auto; image-rendering: pixelated; touch-action: manipulation; }
+.leyenda { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 4px 2px; padding: 0; color: #e9e2da; font-size: 12px; }
+.leyenda li { display: flex; align-items: center; gap: 6px; }
+.punto-l { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+/* ---------- Configuración ---------- */
+.nota-config { background: #FFF6EC; border: 1px solid #FFD2AE; color: #7a3a00; padding: 10px 14px; border-radius: 12px; font-size: 13px; }
+.form-config fieldset { border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); padding: 16px; margin: 0 0 16px; }
+.form-config legend { font-weight: 800; padding: 0 6px; }
+.campos-config { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.campos-config label { display: grid; gap: 4px; font-size: 13px; font-weight: 700; }
+.campos-config input { padding: 8px 10px; border: 1px solid var(--borde); border-radius: 10px; font: inherit; font-weight: 600; }
+.campos-config small { color: var(--suave); font-weight: 500; }
+.dias-config { margin-top: 14px; font-size: 13px; font-weight: 700; display: grid; gap: 6px; }
+.dias-config > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.dia { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--borde); border-radius: 999px; padding: 6px 12px; font-weight: 600; cursor: pointer; }
+.acciones-config { display: flex; gap: 10px; flex-wrap: wrap; }
+.btn-guardar-config { background: var(--naranjo); color: #fff; border: 0; border-radius: 999px; padding: 10px 20px; font-weight: 800; cursor: pointer; }
+.resultado-config { margin-top: 12px; font-size: 14px; }
+.ok-config { color: #166534; font-weight: 700; }
+.aviso-config { color: #92400e; font-weight: 700; }
+.error-config { color: #991b1b; font-weight: 700; }
