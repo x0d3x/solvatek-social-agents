@@ -58,6 +58,33 @@ const TIPO_TRABAJO = {
 const escaparHtml = (t) => String(t || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const txtTrabajo = (e) => TXT_TRABAJO[e] || e.replaceAll("_", " ");
 
+// Timer de cada agente: cuenta regresiva hasta que vuelve a trabajar.
+function faltaPara(iso) {
+  let s = Math.max(0, Math.round((new Date(iso) - Date.now()) / 1000));
+  if (s === 0) return "ahora";
+  const d = Math.floor(s / 86400); s -= d * 86400;
+  const h = Math.floor(s / 3600); s -= h * 3600;
+  const m = Math.floor(s / 60); s -= m * 60;
+  if (d) return `en ${d} d ${h} h ${m} min`;
+  if (h) return `en ${h} h ${String(m).padStart(2, "0")} min`;
+  return `en ${m} min ${String(s).padStart(2, "0")} s`;
+}
+const fechaTimer = (iso) => new Date(iso).toLocaleString("es-CL", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+function timerAgente(a, corto = false) {
+  const v = a.vuelve;
+  if (!v) return "";
+  if (corto) return v.hasta ? `<span class="timer-mini" data-hasta="${v.hasta}">⏱ ${faltaPara(v.hasta)}</span>` : "";
+  return `<div class="timer-agente"><span class="timer-icono">⏱</span><div>
+    <strong>Vuelve a trabajar:</strong> ${v.hasta ? `<span class="timer-cuenta" data-hasta="${v.hasta}">${faltaPara(v.hasta)}</span> <span class="ayuda">(${fechaTimer(v.hasta)})</span>` : ""}
+    <div class="ayuda">${escaparHtml(v.texto)}</div></div></div>`;
+}
+setInterval(() => {
+  document.querySelectorAll("[data-hasta]").forEach((el) => {
+    const txt = faltaPara(el.dataset.hasta);
+    el.textContent = el.classList.contains("timer-mini") ? "⏱ " + txt : txt;
+  });
+}, 1000);
+
 async function api(ruta, opciones) {
   let r;
   try {
@@ -164,7 +191,7 @@ function pintarOficina() {
         <button class="agente est-${a.estado}" data-agente="${a.id}" style="--zc:${colorZona(zona)}">
           <span class="avatar">${iniciales(a.nombre)}</span>
           <span class="quien"><span class="nombre">${a.nombre}</span>
-          <span class="estado-txt">${TXT_ESTADO[a.estado] || a.estado}</span></span>
+          <span class="estado-txt">${TXT_ESTADO[a.estado] || a.estado}</span>${timerAgente(a, true)}</span>
           <span class="punto"></span>
         </button>`).join("")}
     </div></div>`).join("");
@@ -288,6 +315,7 @@ function verAgente(id) {
     <p><strong>Qué hace:</strong> ${a.resumen || a.rol}</p>
     ${a.aplica ? `<p><strong>Qué aplica:</strong> ${a.aplica}</p>` : ""}
     ${a.tareaActual ? `<p><strong>Tarea actual:</strong> ${a.tareaActual}</p>` : ""}
+    ${timerAgente(a)}
     ${apisAgente(a)}
     <p><strong>Trabajos esta semana (${mios.length}):</strong></p>
     ${mios.length ? `<ul>${mios.map((t) => `<li>${t.tema || t.tipo} — ${t.detalle}<span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></li>`).join("")}</ul>` : "<p>Sin trabajos asignados esta semana.</p>"}
