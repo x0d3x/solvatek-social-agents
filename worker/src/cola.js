@@ -230,6 +230,43 @@ export function sincronizarAgentes(estado) {
   return estado;
 }
 
+// --- Cuándo vuelve a trabajar cada agente (timer del panel) ---
+// El Orquestador corre los lunes a las 12:00 UTC (cron de wrangler.toml,
+// ~09:00 en Santiago): ahí nace el plan de la semana.
+export function proximaRonda(ahora = new Date()) {
+  const d = new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), ahora.getUTCDate(), 12));
+  d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7));
+  if (d <= ahora) d.setUTCDate(d.getUTCDate() + 7);
+  return d;
+}
+
+// Agentes que reciben trabajo en el plan semanal (el Orquestador lo arma).
+const EN_PLAN = new Set(["orquestador", ...crearPlanSemanal("2026-01-05").map((t) => t.agente)]);
+
+// Por agente: `hasta` (ISO, para la cuenta regresiva) o null, y un texto
+// que explica de qué depende. `reintentos`: { idTrabajo: ISO } de piezas
+// que fallaron y se reintentan solas.
+export function calcularTurnos(estado, { ahora = new Date(), reintentos = {} } = {}) {
+  const ronda = proximaRonda(ahora).toISOString();
+  for (const a of estado.agentes) {
+    const mios = estado.trabajos.filter((t) => t.agente === a.id);
+    const con = (e) => mios.filter((t) => t.estado === e);
+    const reintento = mios.map((t) => reintentos[t.id]).filter((x) => x && new Date(x) > ahora).sort()[0];
+    let v;
+    if (estado.inicioFresco) v = { hasta: null, texto: "Vuelve a trabajar cuando presiones Reanudar: ahí nace el plan de la semana." };
+    else if (estado.pausado) v = { hasta: null, texto: "En pausa: vuelve a trabajar cuando reanudes el sistema." };
+    else if (reintento) v = { hasta: reintento, texto: "Reintenta su trabajo (el intento anterior falló; está en Errores)." };
+    else if (con("trabajando").length) v = { hasta: null, texto: "Trabajando ahora." };
+    else if (con("esperando_aprobacion").length) v = { hasta: null, texto: "Espera tu aprobación: sigue apenas decidas en Aprobaciones." };
+    else if (con("en_cola").length) v = { hasta: null, texto: "En cola: empieza cuando termine el paso anterior de la cadena." };
+    else if (con("bloqueado").length) v = { hasta: null, texto: "Bloqueado: vuelve cuando se resuelva el motivo (ver sus trabajos)." };
+    else if (EN_PLAN.has(a.id)) v = { hasta: ronda, texto: "Próxima ronda: el plan del lunes a las 09:00 (hora de Chile)." };
+    else v = { hasta: null, texto: "Sin trabajo programado: todavía no está en el plan semanal." };
+    a.vuelve = v;
+  }
+  return estado;
+}
+
 // --- Avance de la cola: lo terminado va a tu aprobación ---
 // Ningún trabajo se queda en "trabajando" o "en_cola" si ya está hecho.
 // Devuelve solo los trabajos que cambian, con `desde` (estado anterior)

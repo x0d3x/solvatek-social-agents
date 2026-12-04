@@ -4,7 +4,7 @@
 // (almacen.js); la pausa, los conectores y las claves, en KV (CONTROL).
 // La memoria del Worker solo arma la vista de cada petición.
 
-import { estadoInicial, sincronizarAgentes, crearPlanSemanal, avanzarCola, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, inicioSemana, temaAnuncio, PREFIJO_ANUNCIO } from "./cola.js";
+import { estadoInicial, sincronizarAgentes, crearPlanSemanal, avanzarCola, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, inicioSemana, temaAnuncio, PREFIJO_ANUNCIO, calcularTurnos } from "./cola.js";
 import { crearAlmacen } from "./almacen.js";
 import { CONFIG_RECOMENDADA, LIMITES, validarConfig } from "./config.js";
 import { registrarError, listarErrores, borrarErrores } from "./errores.js";
@@ -50,6 +50,24 @@ async function soltar(env, clave) {
   if (env && env.CONTROL) await env.CONTROL.delete(clave);
   else bloqueosLocal.delete(clave);
 }
+// Hora del próximo reintento de una pieza (para el timer del agente).
+const reintentosLocal = {};
+async function marcarReintento(env, id, segundos) {
+  const cuando = segundos ? new Date(Date.now() + segundos * 1000).toISOString() : null;
+  if (env && env.CONTROL) {
+    if (cuando) await env.CONTROL.put("reintento:" + id, cuando, { expirationTtl: Math.max(60, segundos) });
+    else await env.CONTROL.delete("reintento:" + id);
+  } else if (cuando) reintentosLocal[id] = cuando;
+  else delete reintentosLocal[id];
+}
+async function leerReintentos(env, trabajos) {
+  const r = {};
+  for (const t of trabajos.filter((x) => x.estado === "trabajando")) {
+    const v = env && env.CONTROL ? await env.CONTROL.get("reintento:" + t.id) : reintentosLocal[t.id];
+    if (v) r[t.id] = v;
+  }
+  return r;
+}
 async function claveGemini(env) {
   if (env && env.CONTROL) return env.CONTROL.get("clave:gemini");
   return (env && env.GEMINI_LOCAL) || null;
@@ -85,6 +103,7 @@ export async function crearPiezasAnuncio(env, semana) {
     if (!r.ok) {
       // El bloqueo queda una hora: así no se reintenta en cada visita.
       await registrarError(env, { origen: "gemini", mensaje: "El Diseñador no pudo crear la pieza del anuncio", detalle: r.error + " · se reintenta en una hora", ruta: t.id });
+      await marcarReintento(env, t.id, 3600);
       continue;
     }
     const guardada = JSON.stringify({ mime: r.mime, data: r.imagen });
@@ -92,6 +111,7 @@ export async function crearPiezasAnuncio(env, semana) {
     else imagenesLocal.set(t.id, guardada);
     await almacen.ponerImagen(t.id, "api/imagen/" + encodeURIComponent(t.id));
     await soltar(env, "generando:" + t.id);
+    await marcarReintento(env, t.id, 0);
     hechas++;
   }
   if (hechas) await avanzarYGuardar(almacen, semana, env);
@@ -152,7 +172,8 @@ function getEstado(env) {
   estado.promptPruebaImagen = PROMPT_PRUEBA_IMAGEN;
   // Piezas de imagen ya generadas (vista previa en el panel).
   estado.piezas = TEMAS_SEMANALES.filter((t) => t.imagen).map((t) => ({ tema: t.tema, titular: t.titular, imagen: "/" + t.imagen }));
-  return sincronizarAgentes(estado);
+  sincronizarAgentes(estado);
+  return calcularTurnos(estado, { reintentos: estado.reintentos || {} });
 }
 
 // Verificación REAL de las APIs conectadas (botón del panel): prueba
@@ -360,6 +381,7 @@ async function cargarControl(env) {
   if (!fresco && !e.pausado) await avanzarYGuardar(almacen, e.semana, env);
   e.trabajos = await almacen.listarTrabajos(e.semana);
   e.publicados = await almacen.hashesPublicados();
+  e.reintentos = await leerReintentos(env, e.trabajos);
 }
 // Escrituras separadas por clave: pausar nunca reescribe la lista de
 // desconectados ni al revés. Así, una lectura KV aún no propagada en un
@@ -679,6 +701,7 @@ const worker = {
         if (env.CONTROL) await env.CONTROL.delete("imagen:" + t.id);
         else imagenesLocal.delete(t.id);
         await soltar(env, "generando:" + t.id);
+        await marcarReintento(env, t.id, 0);
       }
       if (!e.pausado) {
         await avanzarYGuardar(almacen, e.semana, env);

@@ -403,3 +403,9 @@ tr:last-child td { border-bottom: 0; }
 .vp-caja p, .vp-caja li { color: inherit; text-align: left; font-weight: 400; }
 .vp-caja .ayuda { color: var(--suave); }
 .vp-caja .motivo { color: var(--rojo); }
+
+/* Timer de cada agente: cuándo vuelve a trabajar */
+.timer-agente { display: flex; gap: 10px; align-items: flex-start; background: var(--fondo); border: 1px solid var(--borde); border-radius: 12px; padding: 10px 12px; margin: 12px 0; }
+.timer-icono { font-size: 20px; line-height: 1; }
+.timer-cuenta { font-weight: 800; color: var(--naranjo); font-variant-numeric: tabular-nums; }
+.timer-mini { display: block; font-size: 11px; color: var(--suave); font-variant-numeric: tabular-nums; }

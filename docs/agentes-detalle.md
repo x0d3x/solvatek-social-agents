@@ -7,6 +7,11 @@ es `worker/src/cola.js` (`AGENTES` y `APIS_AGENTE`).
 
 ## Herramientas del panel para perfeccionarlos
 
+- **Timer «Vuelve a trabajar»** (detalle de cada agente; en la vista Lista
+  como ⏱): cuenta regresiva hasta su próxima ronda (el plan del lunes a las
+  09:00, hora de Chile) o hasta el reintento de una pieza que falló. Si no
+  hay hora fija, dice de qué depende: tu aprobación, el paso anterior, un
+  bloqueo, la pausa o «Reanudar» tras un inicio fresco.
 - **Limpiar y empezar de nuevo** (detalle de cada agente): rehace sus
   trabajos de la semana desde el plan, sin rechazos ni bloqueos. No toca lo
   publicado ni las piezas de un post ya publicado; si rehace una pieza, su
