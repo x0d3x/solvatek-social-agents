@@ -466,7 +466,7 @@
 
   const COLOR_ESTADO = {
     trabajando: "#16a34a", esperando_aprobacion: "#f59e0b", en_cola: "#2563eb",
-    bloqueado: "#dc2626", listo: "#16a34a", sin_tareas: "#9ca3af",
+    bloqueado: "#dc2626", listo: "#16a34a", sin_tareas: "#9ca3af", pausado: "#6b7280",
   };
   const ICONO = { esperando_aprobacion: "⏳", bloqueado: "⛔", listo: "✓" };
 

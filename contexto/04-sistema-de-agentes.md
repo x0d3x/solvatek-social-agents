@@ -54,6 +54,19 @@ Algunos textos «qué aplica» del panel no reflejan todavía el comportamiento
 nuevo (por ejemplo, Interacción dice «tandas confirmadas por ti», pero el
 código responde comentarios automáticamente). Problema conocido.
 
+## Pausa por agente y «Trabaja con» (en `main` desde 2026-12-04, sin desplegar al cerrar este documento)
+
+- Cada agente se puede pausar o reanudar desde su detalle en el panel (KV
+  `agentes_pausados`). Un agente pausado no avanza su trabajo; el resto
+  sigue. Pausar Publicidad detiene toda la cadena del anuncio (no encarga al
+  Diseñador ni envía trabajo al Redactor ni al Guardián). Pausar al
+  Publicador, Interacción, Métricas, Crecimiento o Prospector detiene
+  también su tarea del cron.
+- Pedido de Carlos (2026-12-04): pausar Publicidad porque aún no se harán
+  ads.
+- El detalle de cada agente muestra «Trabaja con»: los agentes con que
+  colabora y para qué (`TRABAJA_CON` en `worker/src/cola.js`).
+
 ## Flujo de una pieza (versión `7b2db732`)
 
 1. El lunes el Orquestador arma el plan: 3 temas de 15 (los que mejor

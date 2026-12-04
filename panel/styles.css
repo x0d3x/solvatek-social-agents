@@ -93,6 +93,10 @@ h3 { color: var(--negro); }
 .est-en_cola .punto { background: var(--azul); }
 .est-sin_tareas .punto { background: var(--gris-luz); }
 .est-bloqueado .punto { background: var(--rojo); }
+.est-pausado .punto { background: #6b7280; }
+.trabaja-con ul { margin: 4px 0 10px; padding-left: 18px; }
+.trabaja-con li { margin: 3px 0; }
+.enlace-agente { background: none; border: 0; padding: 0; color: #FF5C00; font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
 @keyframes pulso { 50% { box-shadow: 0 0 0 5px rgba(24, 20, 16, .08); } }
 
 /* ---------- Cajón de detalle del agente ---------- */

@@ -76,7 +76,28 @@ const APIS_AGENTE = {
   interaccion: { apis: [["instagram", "comentar y responder historias"]] },
   reputacion: { apis: [], sinConector: "Google Business Profile (reseñas): necesita autorización de Google y todavía no está en Conectores." },
 };
+// Con qué agentes trabaja cada uno y para qué (detalle del panel).
+const TRABAJA_CON = {
+  orquestador: [["metricas", "le entrega el informe semanal para ajustar el plan"], ["tendencias", "le propone los temas de la semana"], ["disenador", "recibe los temas del plan"], ["publicidad", "recibe el anuncio semanal del plan"], ["crecimiento", "recibe las tareas de captación"]],
+  disenador: [["orquestador", "le asigna los temas de la semana"], ["publicidad", "le encarga la pieza del anuncio"], ["redactor", "escribe el copy de cada pieza"], ["guardian", "revisa sus piezas"], ["publicador", "publica sus piezas y puede pedirle otra imagen"]],
+  redactor: [["disenador", "escribe el copy de su pieza"], ["seo", "ajusta el texto a la keyword"], ["publicidad", "escribe el texto del anuncio"], ["carruseles", "escribe el texto de las láminas"], ["guardian", "revisa sus textos"]],
+  seo: [["redactor", "revisa su copy contra la keyword"], ["guardian", "le pasa el borrador revisado"]],
+  publicador: [["guardian", "publica solo lo que pasó la revisión"], ["disenador", "le pide otra imagen si la pieza no pasa"], ["metricas", "le deja cada publicación para medirla"], ["interaccion", "le deja los posts publicados para responder comentarios"]],
+  crecimiento: [["prospector", "le entrega los negocios encontrados"], ["enriquecedor", "le pasa los Instagram para la lista de seguir"]],
+  prospector: [["crecimiento", "recibe los negocios encontrados"], ["enriquecedor", "completa la ficha de cada prospecto viable"]],
+  atencion: [["interaccion", "recibe las consultas que llegan por comentarios"], ["reputacion", "coordina las respuestas públicas"], ["guardian", "revisa sus borradores"]],
+  metricas: [["publicador", "mide cada publicación real"], ["orquestador", "le entrega el informe semanal"], ["analista-ads", "comparte los resultados de los anuncios"]],
+  "analista-ads": [["publicidad", "valida el costo–beneficio de sus campañas"], ["metricas", "usa los resultados medidos"]],
+  publicidad: [["disenador", "le encarga la pieza llamativa del anuncio"], ["redactor", "escribe el texto del anuncio"], ["guardian", "revisa calidad y contexto del anuncio"], ["analista-ads", "valida el costo–beneficio"]],
+  guardian: [["disenador", "revisa sus piezas"], ["redactor", "revisa sus textos"], ["seo", "revisa el borrador final"], ["publicidad", "revisa el anuncio"], ["carruseles", "revisa las láminas"], ["publicador", "vigila sus topes"]],
+  tendencias: [["orquestador", "le propone los temas de la semana"], ["redactor", "le pasa ideas para los textos"]],
+  carruseles: [["redactor", "escribe el texto de las láminas"], ["guardian", "revisa las láminas"]],
+  enriquecedor: [["prospector", "completa las fichas de los prospectos viables"], ["crecimiento", "recibe los Instagram encontrados"]],
+  interaccion: [["publicador", "responde comentarios de lo publicado"], ["atencion", "le deriva las consultas"], ["guardian", "usa textos revisados"]],
+  reputacion: [["atencion", "coordina las respuestas públicas"], ["guardian", "revisa sus respuestas"]],
+};
 for (const a of AGENTES) {
+  a.trabajaCon = (TRABAJA_CON[a.id] || []).map(([id, para]) => ({ id, para }));
   const m = APIS_AGENTE[a.id] || { apis: [] };
   a.apis = m.apis.map(([id, uso]) => ({ id, uso }));
   if (m.sinConector) a.sinConector = m.sinConector;
@@ -335,7 +356,18 @@ export function estadoInicial(fechaISO = inicioSemana()) {
 }
 
 // Deriva el estado visible de cada agente desde la cola.
+// --- Agentes en pausa (uno por uno) ---
+// Un agente pausado no avanza su trabajo. Publicidad además es quien abre
+// la cadena del anuncio: en pausa, nada de esa cadena le llega al
+// Diseñador, al Redactor ni al Guardián.
+export function trabajoDetenido(t, pausados = []) {
+  if (!pausados.length) return false;
+  if (pausados.includes(t.agente)) return true;
+  return pausados.includes("publicidad") && String(t.tema || "").startsWith(PREFIJO_ANUNCIO);
+}
+
 export function sincronizarAgentes(estado) {
+  const pausados = estado.agentesPausados || [];
   for (const agente of estado.agentes) {
     const mios = estado.trabajos.filter((t) => t.agente === agente.id);
     if (mios.some((t) => t.estado === "trabajando")) agente.estado = "trabajando";
@@ -345,6 +377,8 @@ export function sincronizarAgentes(estado) {
     else if (mios.length) agente.estado = "en_cola";
     else agente.estado = "sin_tareas";
     agente.tareaActual = (mios.find((t) => t.estado === "trabajando") || mios.find((t) => t.estado === "esperando_aprobacion") || null)?.detalle || null;
+    agente.pausado = pausados.includes(agente.id);
+    if (agente.pausado) agente.estado = "pausado";
   }
   return estado;
 }
@@ -374,6 +408,9 @@ export function calcularTurnos(estado, { ahora = new Date(), reintentos = {} } =
     let v;
     if (estado.inicioFresco) v = { hasta: null, texto: "Vuelve a trabajar cuando presiones Reanudar: ahí nace el plan de la semana." };
     else if (estado.pausado) v = { hasta: null, texto: "En pausa: vuelve a trabajar cuando reanudes el sistema." };
+    else if ((estado.agentesPausados || []).includes(a.id)) v = { hasta: null, texto: a.id === "publicidad"
+      ? "Pausado: no encarga anuncios ni envía trabajo al Diseñador, al Redactor ni al Guardián hasta que lo reanudes."
+      : "Pausado: no avanza su trabajo hasta que lo reanudes en su detalle." };
     else if (reintento) v = { hasta: reintento, texto: "Reintenta su trabajo (el intento anterior falló; está en Errores)." };
     else if (con("trabajando").length) v = { hasta: null, texto: "Trabajando ahora." };
     else if (con("esperando_aprobacion").length) v = { hasta: null, texto: "Espera tu aprobación: sigue apenas decidas en Aprobaciones." };
@@ -463,7 +500,7 @@ function hecho(t) {
 
 // `generadorImagen`: hay una API de Gemini lista para que el Diseñador
 // cree las piezas de anuncio (la generación misma la hace index.js).
-export function avanzarCola(trabajos, publicados = [], { generadorImagen = false, fuentes = {} } = {}) {
+export function avanzarCola(trabajos, publicados = [], { generadorImagen = false, fuentes = {}, pausados = [] } = {}) {
   const cambios = [];
   const cambiar = (t, estado, extra = {}) => cambios.push({ ...t, ...extra, estado, desde: t.estado });
   const pendiente = (t) => t.estado === "trabajando" || t.estado === "en_cola";
@@ -483,9 +520,11 @@ export function avanzarCola(trabajos, publicados = [], { generadorImagen = false
         cambiar(t, rechazado ? "rechazado" : "aprobado", rechazado ? { motivoRechazo: "El post de este tema fue rechazado" + (post.motivoRechazo ? ": " + post.motivoRechazo : "") } : {});
       continue;
     }
+    if (post && trabajoDetenido(post, pausados) && String(post.tema || "").startsWith(PREFIJO_ANUNCIO)) continue;
     const encargo = piezas.find((t) => t.tipo === "encargo_anuncio");
     const encargado = !!encargo && (encargo.estado === "aprobado" || hecho(encargo));
     for (const t of piezas) {
+      if (trabajoDetenido(t, pausados)) continue;
       // Pieza sin imagen (anuncio, o post de un tema sin imagen propia): el
       // Diseñador la genera; la del anuncio espera el encargo de Publicidad.
       // Sin generador queda bloqueada hasta que haya uno.
@@ -508,10 +547,10 @@ export function avanzarCola(trabajos, publicados = [], { generadorImagen = false
       } else if (hecho(t)) cambiar(t, "esperando_aprobacion", { motivoRechazo: undefined });
     }
     // El post (o la campaña) va a aprobación cuando aprobaste sus piezas.
-    if (post && pendiente(post) && piezas.length && piezas.every((t) => t.estado === "aprobado")) cambiar(post, "esperando_aprobacion");
+    if (post && pendiente(post) && !trabajoDetenido(post, pausados) && piezas.length && piezas.every((t) => t.estado === "aprobado")) cambiar(post, "esperando_aprobacion");
   }
   for (const t of trabajos) {
-    if (!SIN_FUENTE[t.tipo]) continue;
+    if (!SIN_FUENTE[t.tipo] || trabajoDetenido(t, pausados)) continue;
     const lista = POR_FUENTE[t.tipo] && fuentes[POR_FUENTE[t.tipo]];
     if (!lista && pendiente(t)) cambiar(t, "bloqueado", { motivoRechazo: SIN_FUENTE[t.tipo] });
     else if (lista && t.estado === "bloqueado" && t.motivoRechazo === SIN_FUENTE[t.tipo]) cambiar(t, "en_cola", { motivoRechazo: undefined });
