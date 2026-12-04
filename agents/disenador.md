@@ -1,6 +1,6 @@
 # Agente: Diseñador
 
-Genera las piezas de imagen con Gemini Image / Ideogram siguiendo `config/` de marca y el flujo de `docs/06-generacion-de-imagenes.md`. Solo imágenes; sin video ni narrador.
+Genera las piezas de imagen con las plantillas de marca siguiendo `config/` de marca y el flujo de `docs/06-generacion-de-imagenes.md`. Solo imágenes; sin video ni narrador.
 
 ## Entradas
 - Trabajos asignados por el Orquestador en la cola.

@@ -16,6 +16,7 @@
     <button data-vista="analiticas">Analíticas</button>
     <button data-vista="conectores">Conectores</button>
     <button data-vista="configuracion">Configuración</button>
+    <button data-vista="errores">Errores <span id="badge-errores" class="badge"></span></button>
   </nav>
   <div class="semana" id="semana"></div>
   <button id="btn-pausa" class="btn-pausa">⏸ Pausar</button>
@@ -115,6 +116,28 @@
     <div id="lista-conectores"></div>
   </section>
 
+  <section id="vista-errores" class="oculto">
+    <h2>Errores</h2>
+    <p class="ayuda">Todo lo que falla queda aquí: errores del servidor, del Orquestador del lunes, verificaciones de APIs que fallan y errores del panel en el navegador. Las claves y tokens se ocultan antes de guardarse. Se guardan los últimos 500.</p>
+    <div class="barra-cola">
+      <label class="ayuda">Origen
+        <select id="filtro-errores">
+          <option value="">Todos</option>
+          <option value="servidor">Servidor</option>
+          <option value="cron">Orquestador (lunes)</option>
+          <option value="verificacion">Verificación de APIs</option>
+          <option value="panel">Panel (navegador)</option>
+        </select>
+      </label>
+      <span id="info-errores" class="ayuda"></span>
+      <span class="acciones-errores">
+        <button id="btn-actualizar-errores" class="btn-conector">Actualizar</button>
+        <button id="btn-borrar-errores" class="btn-conector peligro">Borrar todo</button>
+      </span>
+    </div>
+    <div id="lista-errores"></div>
+  </section>
+
   <section id="vista-configuracion" class="oculto">
     <h2>Configuración de tiempos e intervalos</h2>
     <p class="pista">Ritmos que el Publicador y Crecimiento deben respetar para que la cuenta no sea bloqueada. Vienen con los valores recomendados; bajo ellos el riesgo es mínimo. El sistema no acepta valores fuera de los topes seguros.</p>
@@ -142,6 +165,13 @@
   <button id="visor-cerrar" class="visor-cerrar" aria-label="Cerrar vista previa">✕</button>
   <img id="visor-img" src="" alt="Vista previa ampliada de la imagen generada">
   <p id="visor-txt"></p>
+</div>
+
+<div id="vista-post" class="visor vista-post oculto" role="dialog" aria-modal="true" aria-label="Vista previa del post">
+  <div class="vp-caja">
+    <button class="visor-cerrar vp-cerrar" data-cerrar-vp aria-label="Cerrar vista previa del post">✕</button>
+    <div id="vp-contenido"></div>
+  </div>
 </div>
 
 <script src="oficina-iso.js"></script>

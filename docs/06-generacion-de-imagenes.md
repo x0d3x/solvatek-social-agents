@@ -17,13 +17,13 @@ errores; varias piezas se descartaron por textos incorrectos.
 | Uso | Recomendada | Por qué |
 |---|---|---|
 | Generar/editar por API, con referencias de marca | **Gemini — Nano Banana / Gemini Pro Image** | API oficial, edita por conversación, mantiene consistencia con imágenes de referencia, bueno en texto. Es la API que este proyecto ya usa para texto |
-| Texto dentro de la imagen | **Ideogram** (API) | El más fuerte en tipografía legible; pensado para pósteres y gráficas sociales |
 | Vectores, logos, kit de marca | **Recraft** (API) | SVG editable y estilos de marca consistentes |
 | Piezas terminadas a mano, plantillas | **Canva** | Rápido para ajustes humanos; no es el motor del agente |
 | Estética «hero» | Midjourney | La mejor estética, pero SIN API pública: no sirve como motor automático del agente |
 
 **Decisión fase 1:** motor principal **Gemini Image** + plantillas con
-texto compuesto; **Ideogram** como segundo motor para piezas tipográficas.
+texto compuesto. Ideogram se descartó (dic-2026): el texto se compone en
+plantilla.
 
 ## Sin marcas de IA en lo publicado
 

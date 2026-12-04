@@ -54,14 +54,42 @@ const escaparHtml = (t) => String(t || "").replace(/[&<>"]/g, (c) => ({ "&": "&a
 const txtTrabajo = (e) => TXT_TRABAJO[e] || e.replaceAll("_", " ");
 
 async function api(ruta, opciones) {
-  const r = await fetch(ruta, opciones);
+  let r;
+  try {
+    r = await fetch(ruta, opciones);
+  } catch (err) {
+    reportarError("Sin conexión con el servidor", String(err && err.message), ruta);
+    throw err;
+  }
   if (r.status === 401 && ruta !== "/api/login") {
     mostrarLogin();
     throw new Error("401");
   }
+  // Los 500 ya los registra el servidor; aquí solo se avisa en pantalla.
   if (!r.ok) throw new Error(ruta + " -> " + r.status);
   return r.json();
 }
+
+/* ---------- Registro de errores del navegador ---------- */
+// Se envían a /api/errores para verlos en la pestaña Errores. Con tope y
+// sin repetir el mismo mensaje seguido, para no inundar el registro.
+let erroresEnviados = 0;
+const ultimosErrores = new Map();
+function reportarError(mensaje, detalle, ruta) {
+  if (erroresEnviados >= 20 || !$("#login").classList.contains("oculto")) return;
+  const clave = mensaje + "|" + ruta;
+  if (Date.now() - (ultimosErrores.get(clave) || 0) < 10000) return;
+  ultimosErrores.set(clave, Date.now());
+  erroresEnviados++;
+  fetch("/api/errores", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ mensaje: String(mensaje).slice(0, 300), detalle: String(detalle || "").slice(0, 4000), ruta: ruta || location.pathname }) }).catch(() => {});
+}
+window.addEventListener("error", (e) => reportarError("Error en el panel: " + e.message, `${e.filename || ""}:${e.lineno || ""}:${e.colno || ""}\n${(e.error && e.error.stack) || ""}`, "panel"));
+window.addEventListener("unhandledrejection", (e) => {
+  const m = String((e.reason && e.reason.message) || e.reason);
+  if (m === "401") return;
+  reportarError("Promesa sin manejar en el panel: " + m, e.reason && e.reason.stack, "panel");
+});
 
 function mostrarLogin() {
   $("#login").classList.remove("oculto");
@@ -182,6 +210,7 @@ async function verificarConectores() {
       <div class="verif-item">
         <span class="marca-ok ${r.ok === true ? "verif-ok" : r.ok === false ? "verif-mal" : "verif-na"}">${r.ok === true ? "✓" : r.ok === false ? "✗" : "–"}</span>
         <div><strong>${r.nombre}</strong><p>${r.detalle}</p></div>
+        ${r.ok !== true && CONECTOR_DE_RESULTADO[r.id] ? `<button class="btn-conector btn-ir-conector" data-ir-conector="${CONECTOR_DE_RESULTADO[r.id]}">${r.id === "meta" ? "Pegar token" : "Pegar API"}</button>` : ""}
       </div>`).join("");
     await cargar(); // las tarjetas de conectores muestran la prueba recién hecha
   } catch {
@@ -193,6 +222,48 @@ async function verificarConectores() {
   }
 }
 $("#btn-verificar").addEventListener("click", verificarConectores);
+
+// Un resultado de la verificación no es un conector: su botón lleva a la
+// tarjeta donde se pega la API o el token (Meta → la de Instagram).
+const CONECTOR_DE_RESULTADO = { meta: "instagram", "google-maps": "google-maps", "mercado-publico": "mercado-publico" };
+$("#resultado-verificacion").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ir-conector]");
+  if (!b) return;
+  const tarjeta = document.getElementById("conector-" + b.dataset.irConector);
+  if (!tarjeta) return;
+  tarjeta.scrollIntoView({ behavior: "smooth", block: "center" });
+  tarjeta.classList.add("resaltado");
+  setTimeout(() => tarjeta.classList.remove("resaltado"), 1800);
+  const campo = tarjeta.querySelector("[data-api-input]");
+  if (campo) campo.focus({ preventScroll: true });
+});
+
+// APIs que usa el agente y en qué estado está cada una (según Conectores
+// y la última verificación real).
+function estadoApi(c) {
+  const v = c.verificacion;
+  if (c.desconectado) return ["rechazado", "desconectada", "La desconectaste desde Conectores."];
+  if (v && v.ok === false) return ["rechazado", "con error", v.detalle];
+  if (v && v.ok === true) return ["publicado", "funcionando", v.detalle];
+  if (c.claveGuardada) return ["esperando_aprobacion", "guardada, sin verificar", "Tiene una API guardada; este servicio aún no tiene verificación automática."];
+  return ["en_cola", "sin conectar", "Falta pegar la API o el token en Conectores."];
+}
+function apisAgente(a) {
+  const filas = (a.apis || []).map(({ id, uso }) => {
+    const c = estado.conectores.find((x) => x.id === id);
+    if (!c) return "";
+    const [color, txt, detalle] = estadoApi(c);
+    const cuando = c.verificacion && c.verificacion.fecha ? ` · verificada ${fechaCorta(c.verificacion.fecha)}` : "";
+    return `<li class="api-agente"><div><strong>${escaparHtml(c.nombre)}</strong> <span class="chip ${color}">${txt}</span></div>
+      <div class="via">Para: ${escaparHtml(uso)}${cuando}</div><div class="via">${escaparHtml(detalle)}</div></li>`;
+  }).join("");
+  return `<div class="apis-agente"><p><strong>APIs conectadas:</strong></p>
+    ${filas ? `<ul>${filas}</ul><button class="btn-conector" data-ir-conectores>Ir a Conectores</button>` : `<p class="ayuda">No usa APIs externas.${a.sinConector ? " " + escaparHtml(a.sinConector) : ""}</p>`}
+    ${filas && a.sinConector ? `<p class="ayuda">${escaparHtml(a.sinConector)}</p>` : ""}</div>`;
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-ir-conectores]")) { cerrarDetalle(); cambiarVista("conectores"); }
+});
 
 function verAgente(id) {
   const a = estado.agentes.find((x) => x.id === id);
@@ -210,6 +281,7 @@ function verAgente(id) {
     <p><strong>Qué hace:</strong> ${a.resumen || a.rol}</p>
     ${a.aplica ? `<p><strong>Qué aplica:</strong> ${a.aplica}</p>` : ""}
     ${a.tareaActual ? `<p><strong>Tarea actual:</strong> ${a.tareaActual}</p>` : ""}
+    ${apisAgente(a)}
     <p><strong>Trabajos esta semana (${mios.length}):</strong></p>
     ${mios.length ? `<ul>${mios.map((t) => `<li>${t.tema || t.tipo} — ${t.detalle}<span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></li>`).join("")}</ul>` : "<p>Sin trabajos asignados esta semana.</p>"}
     ${a.id === "disenador" && estado.piezas && estado.piezas.length ? `<p><strong>Imágenes generadas (vista previa):</strong></p><div class="miniaturas">${estado.piezas.map((p) => `<img class="img-previa" src="${p.imagen}" alt="${p.tema}" data-txt="${p.tema}">`).join("")}</div><p class="ayuda">Toca una imagen para verla en grande.</p>` : ""}
@@ -274,8 +346,49 @@ function tarjetaPost(tema, trabajos) {
             ${t.estado === "esperando_aprobacion" ? botonesDecision(t) : ""}</div>
         </li>`).join("")}
       </ol>
+      <button class="btn-conector btn-vista-post" data-vista-post="${escaparHtml(tema)}">👁 Vista previa del post</button>
     </div></article>`;
 }
+
+// Vista previa del post completo, como se verá en Instagram: la imagen del
+// Diseñador, el copy y hashtags del Redactor, y abajo lo que aportó cada
+// agente (keyword de SEO, revisión del Guardián, formato del Publicador).
+function abrirVistaPost(tema) {
+  const de = (tipo) => estado.trabajos.find((t) => t.tema === tema && t.tipo === tipo) || null;
+  const pieza = de("pieza_imagen"), copy = de("copy"), seo = de("keyword"), qa = de("revision"), pub = de("publicacion");
+  const nombre = (id) => (estado.agentes.find((a) => a.id === id) || {}).nombre || id;
+  const chip = (t) => (t ? `<span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span>` : '<span class="chip">sin trabajo</span>');
+  const aporte = (t, titulo, cuerpo) => `<li><div class="vp-aporte-cab"><strong>${t ? escaparHtml(nombre(t.agente)) : "—"}</strong> · ${titulo} ${chip(t)}</div>${cuerpo}${t && t.motivoRechazo ? `<p class="motivo">${escaparHtml(t.motivoRechazo)}</p>` : ""}</li>`;
+  const tags = ((copy && copy.hashtags) || []).map((h) => "#" + escaparHtml(h)).join(" ");
+  $("#vp-contenido").innerHTML = `
+    <div class="vp-ig">
+      <div class="vp-ig-cab"><span class="vp-logo">S</span><strong>solvatek.cl</strong><span class="ayuda">Instagram · Facebook</span></div>
+      ${pieza && pieza.imagen ? `<img src="/${escaparHtml(pieza.imagen.replace(/^\//, ""))}" alt="Imagen del post: ${escaparHtml(tema)}">`
+        : `<div class="sin-imagen vp-sin-imagen">${pieza && pieza.imagenBorrada ? "Imagen borrada tras publicar" : "Sin imagen todavía"}</div>`}
+      <div class="vp-ig-iconos">♡ 💬 ↗</div>
+      <p class="vp-ig-copy"><strong>solvatek.cl</strong> ${copy ? escaparHtml(copy.detalle) : '<span class="ayuda">El Redactor aún no entrega el copy.</span>'}</p>
+      ${tags ? `<p class="vp-ig-tags">${tags}</p>` : ""}
+    </div>
+    <div class="vp-equipo">
+      <h3>${escaparHtml(tema)}</h3>
+      <p class="ayuda">Así queda el post con lo que crearon los agentes. ${pub ? "Estado del post: " + txtTrabajo(pub.estado) + "." : ""}</p>
+      <ol class="vp-aportes">
+        ${aporte(pieza, "imagen", pieza ? `<p>Titular de la pieza: ${escaparHtml(pieza.detalle)}</p>` : "")}
+        ${aporte(copy, "texto y hashtags", copy ? `<p>${escaparHtml(copy.detalle)}</p>` : "")}
+        ${aporte(seo, "keyword SEO", seo ? `<p>Keyword objetivo: <strong>${escaparHtml(seo.detalle)}</strong></p>` : "")}
+        ${aporte(qa, "revisión de calidad", qa ? `<p>${escaparHtml(qa.detalle)}</p>` : "")}
+        ${aporte(pub, "publicación", pub ? `<p>${escaparHtml(pub.detalle)}</p>` : "")}
+      </ol>
+    </div>`;
+  $("#vista-post").classList.remove("oculto");
+}
+function cerrarVistaPost() { $("#vista-post").classList.add("oculto"); }
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-vista-post]");
+  if (b) { abrirVistaPost(b.dataset.vistaPost); return; }
+  if (e.target.closest("[data-cerrar-vp]") || e.target.id === "vista-post") cerrarVistaPost();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#vista-post").classList.contains("oculto")) cerrarVistaPost(); });
 
 function pintarAprobaciones() {
   const pendientes = estado.trabajos.filter((t) => t.estado === "esperando_aprobacion");
@@ -442,12 +555,12 @@ function pintarConectores() {
     const colorChip = ["conectado", "clave_guardada"].includes(c.estado) ? "publicado" : c.estado === "con_error" ? "rechazado" : "esperando_aprobacion";
     // Todos los controles juntos a la derecha y en tamaño pequeño.
     return `
-    <div class="conector"><div><strong>${c.nombre}</strong><div class="via">${c.via}</div>
+    <div class="conector" id="conector-${c.id}"><div><strong>${c.nombre}</strong><div class="via">${c.via}</div>
     ${c.claveGuardada ? `<div class="via">API guardada ✓ termina en ${c.finClave || "…"} (el resto no se muestra)</div>` : ""}
     </div>
     <div class="acciones-conector">
       ${sinApi ? `<div class="api-clave">
-        <input type="password" data-api-input="${c.id}" placeholder="Pega la API" aria-label="API de ${c.nombre}" autocomplete="off">
+        <input type="password" data-api-input="${c.id}" placeholder="Pegar API / token" aria-label="API de ${c.nombre}" autocomplete="off">
         <button class="btn-conector" data-guardar-api="${c.id}">Guardar API</button>
       </div>` : ""}
       <div class="fila-conector">
@@ -516,7 +629,8 @@ function cambiarVista(nombre) {
   if (entra && nombre === "conectores" && $("#login").classList.contains("oculto")) verificarConectores();
   if (entra && nombre === "analiticas" && $("#login").classList.contains("oculto")) cargarAnaliticas();
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("activo", b.dataset.vista === nombre));
-  for (const v of ["oficina", "aprobaciones", "cola", "analiticas", "conectores", "configuracion"]) {
+  if (entra && nombre === "errores" && $("#login").classList.contains("oculto")) cargarErrores();
+  for (const v of ["oficina", "aprobaciones", "cola", "analiticas", "conectores", "configuracion", "errores"]) {
     $("#vista-" + v).classList.toggle("oculto", v !== nombre);
   }
 }
@@ -691,3 +805,33 @@ setInterval(async () => {
 }, REFRESCO_OFICINA_MS);
 
 cargar();
+
+/* ---------- Pestaña Errores ---------- */
+let listaErrores = [];
+const NOMBRE_ORIGEN = { servidor: "Servidor", cron: "Orquestador (lunes)", verificacion: "Verificación de APIs", panel: "Panel", cola: "Cola" };
+async function cargarErrores() {
+  try { listaErrores = await api("/api/errores"); } catch { $("#lista-errores").innerHTML = "<p>No se pudo cargar el registro de errores.</p>"; return; }
+  pintarErrores();
+}
+function pintarErrores() {
+  const filtro = $("#filtro-errores").value;
+  const lista = listaErrores.filter((e) => !filtro || e.origen === filtro);
+  const dia = Date.now() - 24 * 3600 * 1000;
+  const recientes = listaErrores.filter((e) => new Date(/Z$/.test(e.fecha) ? e.fecha : e.fecha.replace(" ", "T") + "Z").getTime() > dia).length;
+  $("#badge-errores").textContent = recientes || "";
+  $("#info-errores").textContent = `${lista.length} de ${listaErrores.length} errores · ${recientes} en las últimas 24 h`;
+  $("#lista-errores").innerHTML = lista.length ? lista.map((e) => `
+    <details class="error-item">
+      <summary><span class="error-fecha">${fechaCorta(e.fecha)}</span><span class="chip rechazado">${NOMBRE_ORIGEN[e.origen] || e.origen}</span>
+        <span class="error-msg">${escaparHtml(e.mensaje)}</span></summary>
+      ${e.ruta ? `<p class="via">Dónde: ${escaparHtml(e.ruta)}</p>` : ""}
+      ${e.detalle ? `<pre>${escaparHtml(e.detalle)}</pre>` : '<p class="ayuda">Sin más detalle.</p>'}
+    </details>`).join("") : '<div class="vacio">Sin errores registrados. Todo funciona.</div>';
+}
+$("#filtro-errores").addEventListener("change", pintarErrores);
+$("#btn-actualizar-errores").addEventListener("click", cargarErrores);
+$("#btn-borrar-errores").addEventListener("click", async () => {
+  if (!listaErrores.length || !confirm(`¿Borrar los ${listaErrores.length} errores del registro? No se puede deshacer.`)) return;
+  try { await api("/api/errores/borrar", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }); } catch {}
+  await cargarErrores();
+});

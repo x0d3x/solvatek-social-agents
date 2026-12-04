@@ -49,3 +49,14 @@ CREATE TABLE IF NOT EXISTS metricas_ads (
   ticket_promedio INTEGER NOT NULL DEFAULT 0,
   cpl REAL, cpa REAL, roas REAL, semaforo TEXT
 );
+
+-- Registro de la pestaña Errores (el Worker también la crea solo si falta).
+-- Guarda los últimos 500; claves y tokens se tachan antes de escribir.
+CREATE TABLE IF NOT EXISTS errores (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  fecha TEXT DEFAULT (datetime('now')),
+  origen TEXT NOT NULL,          -- servidor | cron | verificacion | panel
+  mensaje TEXT NOT NULL,
+  detalle TEXT,
+  ruta TEXT
+);

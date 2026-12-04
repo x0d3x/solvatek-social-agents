@@ -7,6 +7,7 @@
 import { estadoInicial, sincronizarAgentes, crearPlanSemanal, avanzarCola, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, inicioSemana } from "./cola.js";
 import { crearAlmacen } from "./almacen.js";
 import { CONFIG_RECOMENDADA, LIMITES, validarConfig } from "./config.js";
+import { registrarError, listarErrores, borrarErrores } from "./errores.js";
 
 // Lo que ya está hecho pasa a aprobación (o queda bloqueado con su motivo):
 // ningún trabajo se queda estancado en "trabajando". No corre en pausa.
@@ -103,14 +104,44 @@ async function verificarApis(env) {
   // Places API) para confirmar que la API sirve para buscar negocios.
   const claveMaps = await claveKV("google-maps");
   if (claveMaps) resultados.push(await verificarGoogleMaps(claveMaps));
+  const ticketMP = await claveKV("mercado-publico");
+  if (ticketMP) resultados.push(await verificarMercadoPublico(ticketMP));
   for (const c of getEstado(env).conectores) {
-    if (c.claveGuardada && c.id !== "google-maps") {
+    if (c.claveGuardada && !["google-maps", "mercado-publico", "instagram", "facebook"].includes(c.id)) {
       resultados.push({ id: c.id, nombre: c.nombre, ok: null, detalle: "Tiene una clave guardada en el panel; este servicio no ofrece una verificación remota simple." });
     }
   }
+  await guardarVerificacion(env, resultados);
+  for (const r of resultados.filter((x) => x.ok === false))
+    await registrarError(env, { origen: "verificacion", mensaje: `${r.nombre}: la verificación falló`, detalle: r.detalle });
   return resultados;
 }
 
+// Última verificación por conector, para mostrar el estado de cada API en
+// el detalle de los agentes. El resultado "meta" vale para Instagram y Facebook.
+const verificacionLocal = {};
+async function guardarVerificacion(env, resultados) {
+  const fecha = new Date().toISOString();
+  const porConector = {};
+  for (const r of resultados) {
+    const ids = r.id === "meta" ? ["instagram", "facebook"] : [r.id];
+    for (const id of ids) porConector[id] = { ok: r.ok, detalle: r.detalle, fecha };
+  }
+  if (env && env.CONTROL) await env.CONTROL.put("verificacion", JSON.stringify(porConector));
+  else Object.assign(verificacionLocal, porConector);
+}
+
+export async function verificarMercadoPublico(ticket) {
+  const base = { id: "mercado-publico", nombre: "Mercado Público (licitaciones)" };
+  try {
+    const r = await fetch("https://api.mercadopublico.cl/servicios/v1/publico/licitaciones.json?estado=activas&ticket=" + encodeURIComponent(ticket), { signal: AbortSignal.timeout(20000) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && Array.isArray(d.Listado)) return { ...base, ok: true, detalle: `Ticket válido (${fin(ticket)}): Mercado Público responde (${d.Cantidad ?? d.Listado.length} licitaciones activas).` };
+    return { ...base, ok: false, detalle: `Mercado Público rechazó el ticket (${fin(ticket)}): ${d.Mensaje || "HTTP " + r.status}.` };
+  } catch {
+    return { ...base, ok: false, detalle: "Sin respuesta de Mercado Público (red o tiempo agotado)." };
+  }
+}
 
 export async function verificarGoogleMaps(clave) {
   const base = { id: "google-maps", nombre: "Google Maps (búsqueda de negocios)" };
@@ -159,6 +190,16 @@ async function cargarControl(env) {
     }
   }
   e.inicioFresco = fresco;
+  // Última verificación de cada API (para el detalle de los agentes).
+  let verif = verificacionLocal;
+  if (env && env.CONTROL) {
+    const txt = await env.CONTROL.get("verificacion");
+    verif = txt ? JSON.parse(txt) : {};
+  }
+  for (const c of e.conectores) {
+    if (verif[c.id] && c.claveGuardada) c.verificacion = verif[c.id];
+    else delete c.verificacion;
+  }
   // Instrucciones que le dejas a un agente (hoy: el Diseñador).
   for (const a of e.agentes) {
     if (!CON_INSTRUCCIONES.includes(a.id)) continue;
@@ -193,11 +234,27 @@ async function guardarDesconectados(env) {
   await env.CONTROL.put("desconectados", JSON.stringify(e.conectores.filter((c) => c.desconectado).map((c) => c.id)));
 }
 
+// Al publicar un post, sus imágenes generadas se borran para no llenar la
+// base: la publicación ya vive en Instagram/Facebook. Las plantillas fijas
+// del panel (assets/…) no se tocan porque las reutilizan otros posts.
+export const esImagenGenerada = (ruta) => !!ruta && !String(ruta).startsWith("assets/");
+async function limpiarImagenesPost(env, almacen, post) {
+  const e = getEstado(env);
+  const piezas = e.trabajos.filter((t) => t.semana === post.semana && t.tema === post.tema && t.tipo === "pieza_imagen" && esImagenGenerada(t.imagen));
+  if (!piezas.length) return;
+  const ids = piezas.map((t) => t.id);
+  await almacen.quitarImagenes(ids);
+  if (env && env.CONTROL) for (const id of ids) await env.CONTROL.delete("imagen:" + id);
+  for (const t of piezas) { delete t.imagen; t.imagenBorrada = true; }
+}
+
 // Guarda en el almacén la decisión que ya validó cola.js.
 async function decidirYGuardar(env, id, r, motivo = "") {
   if (!r.ok) return json(r, 400);
-  const g = await crearAlmacen(env).decidir(r.trabajo, motivo);
+  const almacen = crearAlmacen(env);
+  const g = await almacen.decidir(r.trabajo, motivo);
   if (!g.ok) return json(g, 409);
+  if (r.trabajo.tipo === "publicacion" && r.trabajo.estado === "publicado") await limpiarImagenesPost(env, almacen, r.trabajo);
   return json(r);
 }
 
@@ -224,8 +281,20 @@ function sesionValida(request, env, token) {
   return cookie.split(";").map((s) => s.trim()).includes("sesion=" + token);
 }
 
-export default {
+const worker = {
+  // Toda petición pasa por aquí: si algo revienta, queda en la pestaña
+  // Errores y el panel recibe un 500 claro en vez de una caída muda.
   async fetch(request, env) {
+    try {
+      return await worker.atender(request, env);
+    } catch (err) {
+      const ruta = new URL(request.url).pathname;
+      await registrarError(env, { origen: "servidor", mensaje: String((err && err.message) || err), detalle: err && err.stack, ruta: request.method + " " + ruta });
+      return json({ ok: false, error: "error interno: quedó registrado en la pestaña Errores" }, 500);
+    }
+  },
+
+  async atender(request, env) {
     const url = new URL(request.url);
     const ruta = url.pathname;
 
@@ -360,6 +429,20 @@ export default {
       e.trabajos = e.trabajos.filter((t) => !validos.includes(t.id));
       return json({ ok: true, borrados: validos.length });
     }
+    if (ruta === "/api/errores" && request.method === "GET") {
+      return json(await listarErrores(env, 200));
+    }
+    if (ruta === "/api/errores" && request.method === "POST") {
+      // Errores que ve el panel en el navegador (JS o llamadas fallidas).
+      const d = await request.json().catch(() => ({}));
+      if (!d || typeof d.mensaje !== "string") return json({ ok: false, error: "falta el mensaje" }, 400);
+      await registrarError(env, { origen: "panel", mensaje: d.mensaje, detalle: d.detalle, ruta: d.ruta });
+      return json({ ok: true });
+    }
+    if (ruta === "/api/errores/borrar" && request.method === "POST") {
+      await borrarErrores(env);
+      return json({ ok: true });
+    }
     if (ruta === "/api/analiticas") {
       // Detalle para Analíticas: trabajos por agente, publicaciones,
       // historial de aprobaciones y estado de la captación de clientes.
@@ -434,9 +517,12 @@ export default {
 
   // Tarea programada (wrangler.toml: lunes 12:00 UTC, ~09:00 Santiago).
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(orquestarSemana(env).then((r) => console.log("Orquestador semanal:", JSON.stringify(r))));
+    ctx.waitUntil(orquestarSemana(env)
+      .then((r) => console.log("Orquestador semanal:", JSON.stringify(r)))
+      .catch((err) => registrarError(env, { origen: "cron", mensaje: "El Orquestador del lunes falló: " + String((err && err.message) || err), detalle: err && err.stack })));
   },
 };
+export default worker;
 
 // El Orquestador del lunes: deja listo el plan de la semana en el almacén.
 // Respeta al dueño: con el sistema en pausa o en inicio fresco no crea nada.

@@ -55,6 +55,11 @@ function almacenD1(db) {
       ).bind(t.estado, t.detalle ?? null, t.motivoRechazo ?? null, t.id, t.desde)));
     },
 
+    async quitarImagenes(ids) {
+      if (!ids.length) return;
+      await db.prepare(`UPDATE trabajos SET imagen = NULL, actualizado_en = datetime('now') WHERE id IN (${ids.map(() => "?").join(", ")})`).bind(...ids).run();
+    },
+
     async borrarTrabajos(ids) {
       if (!ids.length) return;
       await db.prepare(`DELETE FROM trabajos WHERE id IN (${ids.map(() => "?").join(", ")})`).bind(...ids).run();
@@ -130,6 +135,9 @@ export const almacenMemoria = {
       if (t.detalle !== undefined) g.detalle = t.detalle;
       if (t.motivoRechazo) g.motivoRechazo = t.motivoRechazo; else delete g.motivoRechazo;
     }
+  },
+  async quitarImagenes(ids) {
+    for (const t of memoria.trabajos) if (ids.includes(t.id)) delete t.imagen;
   },
   async borrarTrabajos(ids) {
     memoria.trabajos = memoria.trabajos.filter((t) => !ids.includes(t.id));

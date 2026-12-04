@@ -58,6 +58,34 @@ export const AGENTES = [
     resumen: "Cuida la reputación pública de Solvatek: detecta reseñas nuevas en Google, redacta la respuesta en el tono de marca y prepara pedidos de reseña para clientes contentos.",
     aplica: "Deja cada respuesta como borrador en Aprobaciones y avisa de inmediato si aparece una reseña negativa. Prohibido inventar reseñas: solo clientes reales, y nada se responde sin tu aprobación." },
 ];
+// APIs que usa cada agente (ids de Conectores) y para qué. `sinConector`
+// nombra lo que necesitaría y todavía no se puede conectar desde el panel.
+const APIS_AGENTE = {
+  orquestador: { apis: [["gmail", "avisos y resumen de la semana"], ["calendar", "calendario de publicaciones"]] },
+  disenador: { apis: [], sinConector: "Hoy compone las piezas con las plantillas de marca; no hay una API de imágenes conectada." },
+  redactor: { apis: [] },
+  seo: { apis: [] },
+  publicador: { apis: [["instagram", "publicar los posts aprobados"], ["facebook", "publicar en la Página"], ["calendar", "agendar las publicaciones"]] },
+  crecimiento: { apis: [["google-maps", "buscar negocios por rubro y zona"], ["instagram", "revisar perfiles públicos"], ["facebook", "revisar Páginas públicas"]] },
+  prospector: { apis: [["google-maps", "datos del negocio y su sitio web"]] },
+  atencion: { apis: [["instagram", "leer y responder DMs y comentarios"], ["facebook", "mensajes de la Página"]] },
+  metricas: { apis: [["instagram", "insights: alcance, seguidores, mejores posts"], ["facebook", "insights de la Página"], ["gmail", "enviar el informe semanal"]] },
+  "analista-ads": { apis: [["meta-ads", "gasto, leads y resultados por campaña"]] },
+  publicidad: { apis: [["meta-ads", "crear campañas en pausa"]] },
+  guardian: { apis: [] },
+  tendencias: { apis: [], sinConector: "Búsqueda pública en Google, Instagram y TikTok: hoy no hay una API conectada para esto." },
+  carruseles: { apis: [], sinConector: "Compone las láminas con las plantillas de marca; no hay una API de imágenes conectada." },
+  enriquecedor: { apis: [["google-maps", "teléfono, sitio y dirección del negocio"], ["instagram", "perfil público del negocio"]] },
+  licitaciones: { apis: [["mercado-publico", "licitaciones activas de software"]] },
+  interaccion: { apis: [["instagram", "comentar y responder historias"]] },
+  reputacion: { apis: [], sinConector: "Google Business Profile (reseñas): necesita autorización de Google y todavía no está en Conectores." },
+};
+for (const a of AGENTES) {
+  const m = APIS_AGENTE[a.id] || { apis: [] };
+  a.apis = m.apis.map(([id, uso]) => ({ id, uso }));
+  if (m.sinConector) a.sinConector = m.sinConector;
+}
+
 
 // Estados posibles de un trabajo en la cola.
 export const ESTADOS = ["en_cola", "trabajando", "esperando_aprobacion", "aprobado", "publicado", "rechazado", "bloqueado"];
@@ -145,8 +173,8 @@ export function estadoInicial(fechaISO = inicioSemana()) {
       { id: "meta-ads", nombre: "Meta Ads", estado: "sin_verificar", via: "Meta Marketing API — sin verificar: aún no hay una prueba real contra la API de anuncios (el token de la Página normalmente no da acceso a Ads)" },
       { id: "gmail", nombre: "Gmail", estado: "por_conectar", via: "Gmail API — sin credenciales: los avisos e informes por correo todavía no funcionan" },
       { id: "calendar", nombre: "Google Calendar", estado: "por_conectar", via: "Calendar API" },
-      { id: "ideogram", nombre: "Ideogram (piezas con texto)", estado: "por_conectar", via: "Ideogram API" },
       { id: "google-maps", nombre: "Google Maps (búsqueda de negocios)", estado: "por_conectar", via: "Google Maps Places API: para que Crecimiento encuentre negocios sin web o con web desactualizada. Se crea en Google Cloud Console con la «Places API (New)» activada." },
+      { id: "mercado-publico", nombre: "Mercado Público (licitaciones)", estado: "por_conectar", via: "API de Mercado Público/ChileCompra: para que Licitaciones revise compras de software. El ticket es gratuito: se pide en api.mercadopublico.cl y se pega en el campo de la derecha." },
     ],
   };
 }
