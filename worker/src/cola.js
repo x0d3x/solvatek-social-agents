@@ -97,6 +97,7 @@ export function hashContenido(texto) {
 export const TEMAS_SEMANALES = [
   {
     tema: "Páginas web que venden",
+    eje: "Presencia digital y ventas online",
     keyword: "desarrollo web Chile",
     titular: "Tu negocio necesita una web que venda, no un folleto",
     copy: "Creamos páginas web a medida para pymes de todo Chile: rápidas, con WhatsApp a un toque y listas para que te encuentren en Google. Escríbenos y cotiza la tuya.",
@@ -111,6 +112,7 @@ export const TEMAS_SEMANALES = [
   },
   {
     tema: "Sistema de gestión para tu empresa",
+    eje: "Gestión y orden interno",
     keyword: "sistema de gestión empresas Chile",
     titular: "Ordena tu empresa: inventario, facturas y gastos en un solo sistema",
     copy: "Deja las planillas sueltas. Un sistema de gestión a medida ordena tu inventario, tus facturas y tus gastos en un solo lugar. Hecho para tu negocio, no al revés.",
@@ -125,6 +127,7 @@ export const TEMAS_SEMANALES = [
   },
   {
     tema: "Que te encuentren en Google",
+    eje: "Presencia digital y ventas online",
     keyword: "posicionamiento web Chile",
     titular: "Si no apareces en Google, tus clientes encuentran a otro",
     copy: "Posicionamiento para que cuando busquen tu rubro en Chile o desde el extranjero, aparezcas tú. Web rápida, ficha de Google ordenada y contenido que responde lo que tus clientes preguntan.",
@@ -136,6 +139,104 @@ export const TEMAS_SEMANALES = [
       escena: "una lupa gigante sobre un mapa de Chile con un pin naranjo que brilla más que todos los demás resultados de búsqueda",
       contexto: ["google", "posicion"],
     },
+  },
+  // Temas sumados en la versión que estaba en producción (2026-12-04).
+  // Sin imagen propia: el Diseñador genera la pieza con el titular.
+  {
+    tema: "Tu tienda online vendiendo 24/7",
+    eje: "Ventas online",
+    keyword: "tienda online Chile",
+    titular: "Tu tienda abierta a toda hora, aunque estés durmiendo",
+    copy: "Tu tienda puede vender mientras duermes. Una tienda online a medida ordena catálogo, pagos y despacho, sin depender de que te escriban por interno. Cotiza la tuya por WhatsApp.",
+    hashtags: ["Ecommerce", "TiendaOnline", "PymesChile", "Solvatek"],
+  },
+  {
+    tema: "Atención por WhatsApp sin perder mensajes",
+    eje: "Automatización",
+    keyword: "automatización WhatsApp empresas Chile",
+    titular: "Que ningún cliente quede sin respuesta en WhatsApp",
+    copy: "Respuestas rápidas, pedidos ordenados y seguimiento automático por WhatsApp, conectado con tu sistema. Menos mensajes perdidos, más ventas cerradas.",
+    hashtags: ["WhatsAppBusiness", "Automatizacion", "PymesChile", "Solvatek"],
+  },
+  {
+    tema: "Una app para tu negocio",
+    eje: "Programación e informática",
+    keyword: "desarrollo de apps Chile",
+    titular: "Tu negocio en el bolsillo de tus clientes",
+    copy: "Apps móviles a medida para que tus clientes pidan, reserven y compren desde el teléfono. Android y iPhone, pensadas para tu rubro.",
+    hashtags: ["Apps", "DesarrolloMovil", "Chile", "Solvatek"],
+  },
+  {
+    tema: "Tu web rápida y segura, sin caídas",
+    eje: "Empresas que no se actualizan",
+    keyword: "mantención sitios web Chile",
+    titular: "Una web lenta o caída es plata que se va",
+    copy: "Mantención, respaldos y seguridad para tu sitio: que cargue rápido, no se caiga y no te deje tirado justo cuando llega el cliente. Nosotros nos encargamos.",
+    hashtags: ["MantencionWeb", "SeguridadWeb", "PymesChile", "Solvatek"],
+  },
+  {
+    tema: "Deja de perder clientes por no responder",
+    eje: "Gestión y orden interno",
+    keyword: "CRM pymes Chile",
+    titular: "Cada consulta que no respondes es una venta del de al lado",
+    copy: "Un CRM a medida ordena tus contactos, cotizaciones y seguimientos: nada se pierde y cada interesado tiene su próxima acción. Orden comercial, sin planillas eternas.",
+    hashtags: ["CRM", "Ventas", "PymesChile", "Solvatek"],
+  },
+  {
+    tema: "Vende fuera de Chile con tu web",
+    eje: "Dinero hoy con tecnología",
+    keyword: "vender en el extranjero desde Chile web",
+    titular: "Tu próximo cliente puede estar en otro país",
+    copy: "Tus próximos clientes pueden estar fuera de Chile. Con una web bien hecha y posicionada, tus servicios llegan más allá: clientes del extranjero que te encuentran, cotizan y te escriben directo.",
+    hashtags: ["ExportacionDeServicios", "Chile", "Remoto", "Solvatek"],
+  },
+  {
+    tema: "La programación dejó de ser solo para programadores",
+    eje: "Programación e informática",
+    keyword: "qué es programar un software a medida",
+    titular: "Tu negocio ya vive de programas (la pregunta es si son los tuyos)",
+    copy: "Cada día tu negocio usa software hecho por otros: planillas, apps genéricas, sistemas que no calzan. Un programa a medida hace exactamente lo que tu empresa necesita, ni más ni menos. Eso es programar pensando en tu rubro.",
+    hashtags: ["Programacion", "Tecnologia", "PymesChile", "Solvatek"],
+  },
+  {
+    tema: "Dinero hoy con tecnología: vende sin vitrina",
+    eje: "Dinero hoy con tecnología",
+    keyword: "cómo vender por internet hoy Chile",
+    titular: "Hoy puedes vender sin local, sin vitrina y sin esperar al lunes",
+    copy: "Una tienda online con pagos y WhatsApp vende mientras atiendes otras cosas: el cliente mira, elige, paga y te llega el pedido. La tecnología para hacerlo ya está al alcance de cualquier pyme, también de la tuya.",
+    hashtags: ["VentasOnline", "Ecommerce", "PymesChile", "Solvatek"],
+  },
+  {
+    tema: "Lo que la tecnología le ahorra a una empresa",
+    eje: "Tecnología que mejora empresas",
+    keyword: "automatización empresas beneficios Chile",
+    titular: "Lo que antes tomaba tres personas, hoy lo hace un sistema",
+    copy: "Ingresar pedidos, cuadrar inventario, avisar vencimientos: tareas que comen horas se pueden automatizar. Un sistema a medida le devuelve ese tiempo a tu equipo para lo que sí hace crecer el negocio: vender y atender bien.",
+    hashtags: ["Automatizacion", "GestionEmpresarial", "PymesChile", "Solvatek"],
+  },
+  {
+    tema: "El costo de no actualizarse",
+    eje: "Empresas que no se actualizan",
+    keyword: "problemas de empresas sin tecnología Chile",
+    titular: "Tus clientes ya viven en el celular (tu negocio también debería)",
+    copy: "Quedarse atrás también cuesta. El negocio que sigue con papel, planillas sueltas y respuestas cuando se puede pierde clientes en silencio: el de al lado responde en minutos y aparece primero en Google. Actualizarse no es un lujo, es seguir compitiendo.",
+    hashtags: ["TransformacionDigital", "PymesChile", "Chile", "Solvatek"],
+  },
+  {
+    tema: "Automatiza lo repetitivo",
+    eje: "Automatización",
+    keyword: "automatizar tareas repetitivas empresa",
+    titular: "Deja que el sistema haga lo repetitivo (tú haz lo que vende)",
+    copy: "Lo repetitivo no debería quitarte el día. Confirmaciones, recordatorios, registros, reportes: todo lo que se repite igual cada semana lo puede hacer un sistema sin cansarse ni equivocarse. Automatizar no es reemplazar personas, es sacarles el trabajo aburrido de encima.",
+    hashtags: ["Automatizacion", "Productividad", "PymesChile", "Solvatek"],
+  },
+  {
+    tema: "Inventario sin sorpresas",
+    eje: "Gestión y orden interno",
+    keyword: "control de inventario pymes Chile sistema",
+    titular: "Si tu inventario vive en un cuaderno, hay plata que no estás viendo",
+    copy: "Quiebres de stock, productos vencidos, compras duplicadas: el desorden de inventario se paga en efectivo. Un sistema de gestión te dice qué tienes, qué falta y qué se mueve, en tiempo real y desde el celular.",
+    hashtags: ["Inventario", "ERP", "PymesChile", "Solvatek"],
   },
 ];
 
@@ -149,10 +250,28 @@ export function inicioSemana(fecha = new Date()) {
   return d.toISOString().slice(0, 10);
 }
 
-// Anuncio de la semana: rota entre los servicios, uno por semana.
+// Anuncio de la semana: rota entre los servicios que tienen anuncio, uno por semana.
+const CON_ANUNCIO = TEMAS_SEMANALES.filter((t) => t.anuncio);
+const nSemana = (fechaISO) => Math.floor(Date.parse(fechaISO + "T00:00:00Z") / (7 * 864e5));
+const rotar = (lista, i) => lista[((i % lista.length) + lista.length) % lista.length];
 export function temaAnuncio(fechaISO) {
-  const semanas = Math.floor(Date.parse(fechaISO + "T00:00:00Z") / (7 * 864e5));
-  return TEMAS_SEMANALES[((semanas % TEMAS_SEMANALES.length) + TEMAS_SEMANALES.length) % TEMAS_SEMANALES.length];
+  return rotar(CON_ANUNCIO, nSemana(fechaISO));
+}
+
+// Los 3 temas de la semana: primero los que mejor rindieron según Métricas
+// (temasGanadores), después la rotación semanal de la lista completa.
+export function temasDeLaSemana(fechaISO, temasGanadores = []) {
+  const temas = [];
+  for (const nombre of temasGanadores) {
+    const t = TEMAS_SEMANALES.find((x) => x.tema === nombre);
+    if (t && !temas.includes(t)) temas.push(t);
+    if (temas.length === 3) return temas;
+  }
+  for (let i = 0; temas.length < 3 && i < TEMAS_SEMANALES.length; i++) {
+    const t = rotar(TEMAS_SEMANALES, nSemana(fechaISO) * 3 + i);
+    if (!temas.includes(t)) temas.push(t);
+  }
+  return temas;
 }
 export const PREFIJO_ANUNCIO = "Anuncio · ";
 
@@ -165,15 +284,15 @@ export function encargoAnuncio(tema) {
 // Diseñador -> Redactor -> SEO -> Guardián -> (aprobación) -> Publicador.
 // Los ids llevan la semana para que los planes de semanas distintas no
 // choquen en la base.
-export function crearPlanSemanal(fechaISO = inicioSemana()) {
+export function crearPlanSemanal(fechaISO = inicioSemana(), { temasGanadores = [] } = {}) {
   const trabajos = [];
   let n = 0;
-  for (const tema of TEMAS_SEMANALES) {
+  for (const tema of temasDeLaSemana(fechaISO, temasGanadores)) {
     const base = { semana: fechaISO, tema: tema.tema, hash: hashContenido(tema.tema + "|" + tema.copy) };
-    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "disenador", tipo: "pieza_imagen", estado: "trabajando", detalle: tema.titular, imagen: tema.imagen, ...base });
+    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "disenador", tipo: "pieza_imagen", estado: tema.imagen ? "trabajando" : "en_cola", detalle: tema.titular, ...(tema.imagen ? { imagen: tema.imagen } : {}), ...base });
     trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "redactor", tipo: "copy", estado: "en_cola", detalle: tema.copy, hashtags: tema.hashtags, ...base });
     trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "seo", tipo: "keyword", estado: "en_cola", detalle: tema.keyword, ...base });
-    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "guardian", tipo: "revision", estado: "en_cola", detalle: "QA de marca, datos y regla sin marcas de IA", ...base });
+    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "guardian", tipo: "revision", estado: "en_cola", detalle: "QA de marca, datos y regla sin marcas de contenido generado", ...base });
     // El post pasa a tu aprobación recién cuando aprobaste sus cuatro piezas (avanzarCola).
     trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "publicador", tipo: "publicacion", estado: "en_cola", detalle: "Post de imagen 1080x1350 — Instagram y Facebook", ...base });
   }
@@ -278,15 +397,18 @@ export const CADENA_ANUNCIO = ["encargo_anuncio", "pieza_anuncio", "copy_anuncio
 const PIEZAS = [...CADENA, ...CADENA_ANUNCIO];
 const CIERRES = ["publicacion", "campana"];
 const REVISIONES = ["revision", "revision_anuncio"];
-const SIN_GEMINI = "Bloqueado: el Diseñador necesita la API de Gemini para crear la pieza del anuncio. Pégala en Conectores.";
+export const SIN_GENERADOR = "Bloqueado: el Diseñador necesita un generador de imágenes para crear esta pieza (la API de Gemini en Conectores o el generador FLUX de Cloudflare).";
 const FINALES = ["aprobado", "publicado", "rechazado"];
 // "IA" en mayúsculas como palabra suelta; el resto sin importar mayúsculas.
 const MARCAS_GENERADO = { test: (s) => /\bIA\b/.test(s) || /\b(inteligencia artificial|generad[oa]s? (por|con)|chatgpt|gemini|midjourney|dall-?e)\b/i.test(s) };
 
 // Trabajos que no pueden terminar sin una fuente de datos real conectada.
+// Con la API de Google Maps pegada, la prospección deja de estar bloqueada
+// y espera la búsqueda (lunes o «Buscar clientes ahora» en Analíticas).
+const POR_FUENTE = { recoleccion_prospectos: "mapas", analisis_prospectos: "mapas" };
 const SIN_FUENTE = {
   recoleccion_prospectos: "Bloqueado: la búsqueda en Google Maps aún no está activa. Primero pega la API de Google Maps en Conectores.",
-  analisis_prospectos: "Bloqueado: espera la lista que recolecta Crecimiento.",
+  analisis_prospectos: "Bloqueado: espera la lista que recolecta Crecimiento (necesita la API de Google Maps en Conectores).",
   lista_prospectos: "Bloqueado: espera la lista que recolecta Crecimiento.", // trabajos de planes anteriores
   informe_semanal: "Bloqueado: falta conectar la lectura de insights de Instagram (API de Meta). Sin datos reales no hay informe que aprobar.",
   informe_ads: "Bloqueado: falta conectar Meta Ads. Sin datos de campañas no hay informe que aprobar.",
@@ -341,7 +463,7 @@ function hecho(t) {
 
 // `generadorImagen`: hay una API de Gemini lista para que el Diseñador
 // cree las piezas de anuncio (la generación misma la hace index.js).
-export function avanzarCola(trabajos, publicados = [], { generadorImagen = false } = {}) {
+export function avanzarCola(trabajos, publicados = [], { generadorImagen = false, fuentes = {} } = {}) {
   const cambios = [];
   const cambiar = (t, estado, extra = {}) => cambios.push({ ...t, ...extra, estado, desde: t.estado });
   const pendiente = (t) => t.estado === "trabajando" || t.estado === "en_cola";
@@ -364,12 +486,13 @@ export function avanzarCola(trabajos, publicados = [], { generadorImagen = false
     const encargo = piezas.find((t) => t.tipo === "encargo_anuncio");
     const encargado = !!encargo && (encargo.estado === "aprobado" || hecho(encargo));
     for (const t of piezas) {
-      // Pieza de anuncio: el Diseñador la toma cuando llega el encargo, y
-      // sin Gemini queda bloqueada hasta que pegues la API.
-      if (t.tipo === "pieza_anuncio" && !hecho(t)) {
-        if (!encargado) continue;
-        if (!generadorImagen && t.estado !== "bloqueado" && pendiente(t)) cambiar(t, "bloqueado", { motivoRechazo: SIN_GEMINI });
-        else if (generadorImagen && (t.estado === "en_cola" || (t.estado === "bloqueado" && t.motivoRechazo === SIN_GEMINI))) cambiar(t, "trabajando", { motivoRechazo: undefined });
+      // Pieza sin imagen (anuncio, o post de un tema sin imagen propia): el
+      // Diseñador la genera; la del anuncio espera el encargo de Publicidad.
+      // Sin generador queda bloqueada hasta que haya uno.
+      if ((t.tipo === "pieza_anuncio" || t.tipo === "pieza_imagen") && !hecho(t)) {
+        if (t.tipo === "pieza_anuncio" && !encargado) continue;
+        if (!generadorImagen && t.estado !== "bloqueado" && pendiente(t)) cambiar(t, "bloqueado", { motivoRechazo: SIN_GENERADOR });
+        else if (generadorImagen && (t.estado === "en_cola" || (t.estado === "bloqueado" && t.motivoRechazo === SIN_GENERADOR))) cambiar(t, "trabajando", { motivoRechazo: undefined });
         continue;
       }
       if (!pendiente(t)) continue;
@@ -387,7 +510,12 @@ export function avanzarCola(trabajos, publicados = [], { generadorImagen = false
     // El post (o la campaña) va a aprobación cuando aprobaste sus piezas.
     if (post && pendiente(post) && piezas.length && piezas.every((t) => t.estado === "aprobado")) cambiar(post, "esperando_aprobacion");
   }
-  for (const t of trabajos) if (SIN_FUENTE[t.tipo] && pendiente(t)) cambiar(t, "bloqueado", { motivoRechazo: SIN_FUENTE[t.tipo] });
+  for (const t of trabajos) {
+    if (!SIN_FUENTE[t.tipo]) continue;
+    const lista = POR_FUENTE[t.tipo] && fuentes[POR_FUENTE[t.tipo]];
+    if (!lista && pendiente(t)) cambiar(t, "bloqueado", { motivoRechazo: SIN_FUENTE[t.tipo] });
+    else if (lista && t.estado === "bloqueado" && t.motivoRechazo === SIN_FUENTE[t.tipo]) cambiar(t, "en_cola", { motivoRechazo: undefined });
+  }
   return cambios;
 }
 
@@ -397,13 +525,10 @@ export function aprobar(estado, trabajoId) {
   const t = estado.trabajos.find((x) => x.id === trabajoId);
   if (!t) return { ok: false, error: "trabajo no encontrado" };
   if (t.estado !== "esperando_aprobacion") return { ok: false, error: `no se puede aprobar en estado ${t.estado}` };
-  if (t.tipo === "publicacion") {
-    if (estado.publicados.includes(t.hash)) return { ok: false, error: "duplicado: ese contenido ya fue publicado" };
-    t.estado = "publicado";
-    estado.publicados.push(t.hash);
-  } else {
-    t.estado = "aprobado";
-  }
+  // Un post aprobado queda «aprobado»: el Publicador lo sube a Instagram y
+  // Facebook en su ventana horaria y recién ahí pasa a «publicado».
+  if (t.tipo === "publicacion" && estado.publicados.includes(t.hash)) return { ok: false, error: "duplicado: ese contenido ya fue publicado" };
+  t.estado = "aprobado";
   return { ok: true, trabajo: t };
 }
 

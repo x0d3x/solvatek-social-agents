@@ -8,12 +8,19 @@ export function crearAlmacen(env) {
   return env && env.DB ? almacenD1(env.DB) : almacenMemoria;
 }
 
-const COLUMNAS = ["id", "semana", "agente", "tipo", "tema", "detalle", "estado", "hash", "imagen", "hashtags", "motivo_rechazo", "orden"];
+const COLUMNAS = ["id", "semana", "agente", "tipo", "tema", "detalle", "estado", "hash", "imagen", "hashtags", "motivo_rechazo", "orden", "extra"];
+// Datos de la publicación real que no tienen columna propia (JSON en `extra`).
+export const CAMPOS_EXTRA = ["imagenUrl", "generaciones", "esperaIntervalo", "publicacionId", "link", "publicacionFacebookId", "linkFacebook", "publicadoEn", "motivoBloqueo"];
+function extraDe(t) {
+  const e = {};
+  for (const k of CAMPOS_EXTRA) if (t[k] !== undefined && t[k] !== null) e[k] = t[k];
+  return Object.keys(e).length ? JSON.stringify(e) : null;
+}
 
 function aFila(t, orden) {
   return [
     t.id, t.semana, t.agente, t.tipo, t.tema ?? null, t.detalle ?? null, t.estado, t.hash,
-    t.imagen ?? null, t.hashtags ? JSON.stringify(t.hashtags) : null, t.motivoRechazo ?? null, t.orden ?? orden,
+    t.imagen ?? null, t.hashtags ? JSON.stringify(t.hashtags) : null, t.motivoRechazo ?? null, t.orden ?? orden, extraDe(t),
   ];
 }
 
@@ -22,6 +29,7 @@ function deFila(f) {
   if (f.imagen) t.imagen = f.imagen;
   if (f.hashtags) t.hashtags = JSON.parse(f.hashtags);
   if (f.motivo_rechazo) t.motivoRechazo = f.motivo_rechazo;
+  if (f.extra) Object.assign(t, JSON.parse(f.extra));
   return t;
 }
 
@@ -53,6 +61,15 @@ function almacenD1(db) {
       await db.batch(cambios.map((t) => db.prepare(
         "UPDATE trabajos SET estado = ?, detalle = ?, motivo_rechazo = ?, actualizado_en = datetime('now') WHERE id = ? AND estado = ?"
       ).bind(t.estado, t.detalle ?? null, t.motivoRechazo ?? null, t.id, t.desde)));
+    },
+
+    // Resultado del Publicador: estado y datos de la publicación real. Al
+    // quedar «publicado» entra al registro anti-duplicados en el mismo batch.
+    async guardarPublicacion(t, desde) {
+      const pasos = [db.prepare("UPDATE trabajos SET estado = ?, imagen = ?, motivo_rechazo = ?, extra = ?, actualizado_en = datetime('now') WHERE id = ? AND estado = ?")
+        .bind(t.estado, t.imagen ?? null, t.motivoRechazo ?? null, extraDe(t), t.id, desde)];
+      if (t.estado === "publicado") pasos.push(db.prepare("INSERT OR IGNORE INTO publicaciones (trabajo_id, hash, plataforma, url_publicada) VALUES (?, ?, 'instagram', ?)").bind(t.id, t.hash, t.link ?? null));
+      await db.batch(pasos);
     },
 
     async ponerImagen(id, imagen) {
@@ -139,6 +156,13 @@ export const almacenMemoria = {
       if (t.detalle !== undefined) g.detalle = t.detalle;
       if (t.motivoRechazo) g.motivoRechazo = t.motivoRechazo; else delete g.motivoRechazo;
     }
+  },
+  async guardarPublicacion(t, desde) {
+    const i = memoria.trabajos.findIndex((x) => x.id === t.id);
+    if (i === -1 || memoria.trabajos[i].estado !== desde) return;
+    memoria.trabajos[i] = structuredClone(t);
+    if (t.estado === "publicado" && !memoria.publicaciones.some((p) => p.hash === t.hash))
+      memoria.publicaciones.push({ trabajo_id: t.id, hash: t.hash, plataforma: "instagram", url_publicada: t.link ?? null, publicada_en: new Date().toISOString() });
   },
   async ponerImagen(id, imagen) {
     const g = memoria.trabajos.find((x) => x.id === id);

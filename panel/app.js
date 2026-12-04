@@ -175,6 +175,8 @@ function pintar() {
   pintarAprobaciones();
   pintarCola();
   pintarMetricas();
+  pintarCrecimiento();
+  pintarContactos();
   if (vistaActual === "analiticas") cargarAnaliticas();
   pintarConectores();
   pintarConfig();
@@ -531,7 +533,7 @@ function pintarCola() {
     filas.map((t) => `<tr>
       <td class="col-sel"><input type="checkbox" data-sel-trabajo="${t.id}" aria-label="Seleccionar trabajo"></td>
       <td>${(estado.agentes.find((a) => a.id === t.agente) || {}).nombre || t.agente}</td>
-      <td>${TIPO_TRABAJO[t.tipo] || t.tipo}</td><td>${t.tema || ""}</td><td>${t.detalle}${t.motivoRechazo ? `<div class="motivo">${t.motivoRechazo}</div>` : ""}</td>
+      <td>${TIPO_TRABAJO[t.tipo] || t.tipo}</td><td>${t.tema || ""}</td><td>${t.detalle}${t.motivoRechazo ? `<div class="motivo">${t.motivoRechazo}</div>` : ""}${estadoPublicacion(t)}</td>
       <td><span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></td>
       <td><button class="btn-borrar-fila" data-borrar-trabajo="${t.id}" aria-label="Borrar trabajo" title="Borrar">🗑</button></td></tr>`).join("") + "</tbody>";
   $("#paginacion-cola").innerHTML = paginas > 1 ? `
@@ -539,6 +541,15 @@ function pintarCola() {
     ${Array.from({ length: paginas }, (_, i) => `<button class="btn-conector ${i + 1 === paginaCola ? "pag-activa" : ""}" data-pagina="${i + 1}">${i + 1}</button>`).join("")}
     <button class="btn-conector" data-pagina="${paginaCola + 1}" ${paginaCola === paginas ? "disabled" : ""}>Siguiente ›</button>` : "";
   actualizarSeleccionCola();
+}
+
+// Post aprobado: por qué espera, o los enlaces una vez publicado.
+function estadoPublicacion(t) {
+  if (t.tipo !== "publicacion") return "";
+  const link = (url, txt) => /^https:\/\//.test(String(url || "")) ? `<a href="${escaparHtml(url)}" target="_blank" rel="noopener">${txt}</a>` : "";
+  if (t.estado === "publicado" && (t.link || t.linkFacebook)) return `<div class="estado-publicacion">Publicado ${fechaCorta(t.publicadoEn)} · ${[link(t.link, "Instagram"), link(t.linkFacebook, "Facebook")].filter(Boolean).join(" · ")}</div>`;
+  if (t.estado === "aprobado") return `<div class="estado-publicacion ayuda">En la cola del Publicador${t.esperaIntervalo ? ": " + escaparHtml(t.esperaIntervalo) : " (sale en la próxima ronda, cada 30 min)"}</div>`;
+  return "";
 }
 
 function seleccionCola() {
@@ -584,7 +595,7 @@ function pintarMetricas() {
   ];
   $("#tarjetas-metricas").innerHTML = tarjetas.map(([nombre, cifra]) =>
     `<div class="tarjeta"><div class="cifra">${cifra}</div><div>${nombre}</div></div>`).join("") +
-    `<p class="nota">Los insights reales de Instagram (alcance, seguidores, mejores posts) llegan con la API de Meta en la fase 3; esta vista ya muestra la producción real de la oficina y el análisis de Ads funcional.</p>`;
+    `<p class="nota">Métricas mide cada publicación real (alcance e interacciones) cada 30 minutos con el token de Meta de Conectores; el informe y el radar se arman los lunes.</p>`;
 }
 
 // Detalle de Analíticas: se pide al entrar a la vista y en cada recarga
@@ -611,7 +622,7 @@ async function cargarAnaliticas() {
     <div class="tabla-scroll"><table><thead><tr><th>Agente</th><th>Trabajo</th><th>Estado</th></tr></thead><tbody>
     ${c.trabajos.map((t) => `<tr><td>${escaparHtml(nombreAgente(t.agente))}</td><td>${escaparHtml(t.detalle || "")}${t.motivoRechazo ? `<div class="motivo">${escaparHtml(t.motivoRechazo)}</div>` : ""}</td><td><span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></td></tr>`).join("") || '<tr><td colspan="3" class="ayuda">No hay trabajos de captación esta semana.</td></tr>'}
     </tbody></table></div>
-    <p class="ayuda">Prospectos encontrados: ${c.prospectos.length} · viables: ${c.prospectos.filter((p) => p.viable).length}</p>`;
+    `;
 
   const pubs = d.publicaciones;
   $("#detalle-publicaciones").innerHTML = pubs.length
@@ -627,6 +638,104 @@ async function cargarAnaliticas() {
     : '<tbody><tr><td class="ayuda">Aún no hay decisiones registradas.</td></tr></tbody>';
   $("#tarjetas-metricas .tarjeta-decisiones")?.remove();
   $("#tarjetas-metricas").insertAdjacentHTML("afterbegin", `<div class="tarjeta tarjeta-decisiones"><div class="cifra">${aprobadas} / ${d.aprobaciones.length - aprobadas}</div><div>Aprobadas / rechazadas</div></div>`);
+}
+
+// --- Crecimiento: informe, rendimiento, radar, captación y cuentas ---
+// Todo lo que viene de fuera (Google Maps, Meta, el formulario del sitio)
+// se escapa antes de pintarlo; los enlaces solo si son https.
+const ESTADOS_CRM = ["nuevo", "contactado", "respondio", "reunion", "descartado"];
+const ETIQUETA_ORIGEN_WEB = {
+  instagram: "Instagram orgánico", facebook: "Facebook orgánico", google: "Google orgánico",
+  instagram_ads: "Anuncio de Instagram", facebook_ads: "Anuncio de Facebook",
+  meta_ads: "Anuncio de Meta", referido: "Referido (otro sitio)", directo: "Directo / sin origen",
+};
+const h = escaparHtml;
+const enlace = (url, texto) => /^https:\/\//.test(String(url || "")) ? `<a href="${h(url)}" target="_blank" rel="noopener">${h(texto)}</a>` : "";
+const vacio = (texto) => `<p class="ayuda">${texto}</p>`;
+
+function pintarCrecimiento() {
+  const inf = estado.informeSemanal;
+  $("#informe-semanal").innerHTML = !inf ? vacio("El primer informe se arma el lunes con el plan semanal.") : `
+    <div class="caja-dato"><strong>Semana del ${h(inf.semana)}</strong>
+      <div class="via">Publicaciones reales: ${inf.publicaciones.length}${inf.publicaciones.map((p) => `<br>· ${h(p.tema)} ${enlace(p.link, "Instagram")} ${enlace(p.linkFacebook, "Facebook")}`).join("")}</div>
+      <div class="via">Alcance medido: ${inf.alcanceTotalMedido === null ? "aún sin mediciones" : h(inf.alcanceTotalMedido) + " (" + h(inf.publicacionesMedidas) + " publicaciones)"} · Seguidores nuevos: ${inf.seguidoresNuevos === null ? "sin medición comparable aún" : h(inf.seguidoresNuevos)}</div>
+      <div class="via">Prospectos nuevos: ${h(inf.prospectosNuevos)} · Piezas bloqueadas: ${inf.bloqueadas.length}${inf.bloqueadas.map((b) => `<br>· ${h(b.tema)}: ${h(b.motivo)}`).join("")}</div>
+    </div>`;
+  const rend = estado.rendimiento || [];
+  $("#rendimiento").innerHTML = rend.length ? rend.map((r) => `
+    <div class="caja-dato"><strong>${h(r.tema)}</strong>
+    <div class="via">${h(r.publicaciones)} publicación(es) medida(s) · alcance promedio ${h(r.alcancePromedio)} · interacciones promedio ${h(r.interaccionesPromedio)}</div></div>`).join("") +
+    vacio("El plan de cada lunes pone primero los temas de arriba.")
+    : vacio("Todavía no hay publicaciones medidas: el ranking nace con la primera publicación real.");
+  const radar = estado.radarCompetencia || [];
+  $("#radar").innerHTML = radar.length ? radar.map((r) => `
+    <div class="caja-dato"><strong>@${h(r.cuenta)}</strong>
+    <div class="via">${r.accesible ? `${h(r.seguidores ?? "—")} seguidores · Lo que mejor le funcionó: ${r.mejor ? `«${h(r.mejor.texto)}» (${h(r.mejor.likes)} likes, ${h(r.mejor.comentarios)} comentarios)` : "sin publicaciones recientes legibles"}` : "No se pudo leer: " + h(r.motivo)}</div></div>`).join("")
+    : vacio("El radar corre los lunes con el token de Meta de Conectores.");
+
+  const lista = estado.prospectos || [];
+  const pendientes = new Map((estado.seguimientosPendientes || []).map((p) => [p.placeId, p.diasSinRespuesta]));
+  $("#lista-prospectos").innerHTML = lista.length ? lista.map((p) => `
+    <div class="caja-dato">
+      <strong>${h(p.nombre)}</strong> <span class="via">${h(p.rubro)} · ${h(p.direccion)}</span>
+      <div class="via">Se le ofrece: <strong>${h(p.ofertaTexto)}</strong> — ${h(p.beneficio)}</div>
+      <div class="via">Web: ${p.sitioWeb ? enlace(p.sitioWeb, p.sitioWeb) + ` (${h(String(p.estadoWeb || "").replaceAll("_", " "))})` : "sin sitio web"} · Tel: ${h(p.telefonoContacto || "—")} · Correo: ${h(p.correo || "—")}${p.rating ? ` · Google: ${h(p.rating)} (${h(p.resenas || 0)} reseñas)` : ""}</div>
+      ${pendientes.has(p.placeId) ? `<div class="motivo">Seguimiento pendiente: ${h(pendientes.get(p.placeId))} días en «contactado» sin respuesta.</div>` : ""}
+      <label class="via">Estado: <select data-crm="${h(p.placeId)}">${ESTADOS_CRM.map((e) => `<option value="${e}" ${e === (p.estadoCRM || "nuevo") ? "selected" : ""}>${e}</option>`).join("")}</select></label>
+    </div>`).join("") : vacio("Todavía no hay prospectos: pulsa «Buscar clientes ahora» (usa la API de Google Maps de Conectores).");
+  document.querySelectorAll("[data-crm]").forEach((s) => s.addEventListener("change", async () => {
+    try {
+      await api("/api/prospecto/estado", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ placeId: s.dataset.crm, estadoCRM: s.value }) });
+    } catch { alert("No se pudo guardar el estado del prospecto."); }
+    await cargar();
+  }));
+  const seguir = estado.listaSeguir || [];
+  $("#lista-seguir").innerHTML = seguir.length ? seguir.map((c) => `
+    <div class="caja-dato"><strong>@${h(c.cuenta)}</strong> <span class="via">${h(c.rubro)}</span>
+    <div class="via">${h(c.motivo)} ${enlace(c.enlace, "Abrir y seguir")}</div></div>`).join("")
+    : vacio("La lista se llena con los Instagram que aparecen en las webs de los prospectos.");
+}
+
+$("#btn-prospectar").addEventListener("click", async () => {
+  const btn = $("#btn-prospectar");
+  btn.disabled = true;
+  btn.textContent = "Buscando clientes…";
+  try {
+    const d = await api("/api/prospectar", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    $("#resultado-prospeccion").textContent = d.ok ? `Listo: ${d.cantidad} negocios en la lista.` : "No se pudo buscar: " + d.error;
+    await cargar();
+  } catch {
+    $("#resultado-prospeccion").textContent = "No se pudo buscar (revisa la pestaña Errores).";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Buscar clientes ahora (Google Maps)";
+  }
+});
+
+function pintarContactos() {
+  const contactos = estado.contactosWeb || [];
+  $("#badge-contactos").textContent = contactos.length || "";
+  $("#web-contactos").innerHTML = contactos.length ? contactos.map((c) => `
+    <div class="caja-dato">
+      <strong>${h(c.nombre)}</strong>${c.empresa ? ` <span class="via">(${h(c.empresa)})</span>` : ""}
+      <div class="via">${fechaCorta(c.fecha)} · ${c.correo ? `<a href="mailto:${h(c.correo)}">${h(c.correo)}</a>` : ""} · ${h(c.telefono || "sin teléfono")}</div>
+      <p class="mensaje-contacto">${h(c.mensaje)}</p>
+    </div>`).join("") : vacio("Sin mensajes todavía: llegan solos cuando alguien escribe en el formulario de solvatek.cl.");
+  const v = estado.webVisitas;
+  if (!v || !v.porDia) {
+    $("#web-stats").innerHTML = vacio("Sin visitas registradas aún: el conteo parte cuando el sitio envíe sus visitas a este panel.");
+    return;
+  }
+  const dias = Object.keys(v.porDia).sort().reverse();
+  const hoy = new Date().toISOString().slice(0, 10);
+  const desde = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
+  const total7 = dias.filter((d) => d >= desde).reduce((s, d) => s + v.porDia[d].total, 0);
+  $("#web-stats").innerHTML = `
+    <div class="tarjetas">
+      <div class="tarjeta"><div class="cifra">${(v.porDia[hoy] || {}).total || 0}</div><div>Visitas hoy</div></div>
+      <div class="tarjeta"><div class="cifra">${total7}</div><div>Últimos 7 días</div></div>
+    </div>` + dias.slice(0, 14).map((d) => `<div class="caja-dato"><strong>${h(d)}</strong>
+    <div class="via">${h(v.porDia[d].total)} visita(s) · ${Object.entries(v.porDia[d].origenes || {}).map(([o, n]) => `${h(ETIQUETA_ORIGEN_WEB[o] || o)}: ${h(n)}`).join(" · ")}</div></div>`).join("");
 }
 
 function pintarConectores() {
@@ -711,7 +820,7 @@ function cambiarVista(nombre) {
   if (entra && nombre === "analiticas" && $("#login").classList.contains("oculto")) cargarAnaliticas();
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("activo", b.dataset.vista === nombre));
   if (entra && nombre === "errores" && $("#login").classList.contains("oculto")) cargarErrores();
-  for (const v of ["oficina", "aprobaciones", "cola", "analiticas", "conectores", "configuracion", "errores"]) {
+  for (const v of ["oficina", "aprobaciones", "cola", "analiticas", "contactos", "conectores", "configuracion", "errores"]) {
     $("#vista-" + v).classList.toggle("oculto", v !== nombre);
   }
 }

@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS trabajos (
   hashtags TEXT,                 -- JSON: ["DesarrolloWeb", ...]
   motivo_rechazo TEXT,
   orden INTEGER NOT NULL DEFAULT 0,
+  extra TEXT,                    -- JSON: datos de la publicación real (link, espera, generaciones)
   creado_en TEXT DEFAULT (datetime('now')),
   actualizado_en TEXT DEFAULT (datetime('now'))
 );
@@ -60,3 +61,5 @@ CREATE TABLE IF NOT EXISTS errores (
   detalle TEXT,
   ruta TEXT
 );
+
+-- Migración 2026-12-04 (bases creadas antes): ALTER TABLE trabajos ADD COLUMN extra TEXT;

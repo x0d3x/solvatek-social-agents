@@ -14,6 +14,7 @@
     <button data-vista="aprobaciones">Aprobaciones <span id="badge-aprob" class="badge"></span></button>
     <button data-vista="cola">Cola y calendario</button>
     <button data-vista="analiticas">Analíticas</button>
+    <button data-vista="contactos">Contactos <span id="badge-contactos" class="badge"></span></button>
     <button data-vista="conectores">Conectores</button>
     <button data-vista="configuracion">Configuración</button>
     <button data-vista="errores">Errores <span id="badge-errores" class="badge"></span></button>
@@ -82,10 +83,22 @@
   <section id="vista-analiticas" class="oculto">
     <h2>Analíticas</h2>
     <div class="tarjetas" id="tarjetas-metricas"></div>
+    <h3>Informe semanal</h3>
+    <div id="informe-semanal"></div>
+    <h3>Qué rinde mejor (memoria de Métricas)</h3>
+    <div id="rendimiento"></div>
+    <h3>Radar de competencia</h3>
+    <div id="radar"></div>
     <h3>Trabajos por agente</h3>
     <div class="tabla-scroll"><table id="tabla-por-agente"></table></div>
     <h3>Captación de clientes</h3>
+    <button id="btn-prospectar" class="btn-verificar">Buscar clientes ahora (Google Maps)</button>
+    <div id="resultado-prospeccion" class="ayuda"></div>
     <div id="detalle-captacion"></div>
+    <div id="lista-prospectos"></div>
+    <h3>Cuentas para seguir — lista manual de Crecimiento</h3>
+    <p class="ayuda">Meta no permite seguir cuentas por API: esta lista es el entregable. Sigue a mano, en tandas de 10 (máximo 50 al día).</p>
+    <div id="lista-seguir"></div>
     <h3>Publicaciones</h3>
     <div id="detalle-publicaciones"></div>
     <h3>Historial de aprobaciones</h3>
@@ -107,6 +120,14 @@
       <button type="submit">Simular</button>
     </form>
     <div id="resultado-sim" class="resultado-ads"></div>
+  </section>
+
+  <section id="vista-contactos" class="oculto">
+    <h2>Clientes que quieren contactarte</h2>
+    <h3>Mensajes del formulario de solvatek.cl</h3>
+    <div id="web-contactos"></div>
+    <h3>Visitas al sitio (solo Chile)</h3>
+    <div id="web-stats"></div>
   </section>
 
   <section id="vista-conectores" class="oculto">
