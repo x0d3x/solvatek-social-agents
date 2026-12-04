@@ -100,14 +100,36 @@ async function verificarApis(env) {
   } else {
     resultados.push({ id: "meta", nombre: "Meta (Instagram / Facebook)", ok: null, detalle: "Sin token asignado: la publicación real aún no está conectada." });
   }
+  // Google Maps: búsqueda mínima real (solo ids, el nivel sin costo de
+  // Places API) para confirmar que la API sirve para buscar negocios.
+  const claveMaps = await claveKV("google-maps");
+  if (claveMaps) resultados.push(await verificarGoogleMaps(claveMaps));
   for (const c of getEstado(env).conectores) {
-    if (c.claveGuardada) {
+    if (c.claveGuardada && c.id !== "google-maps") {
       resultados.push({ id: c.id, nombre: c.nombre, ok: null, detalle: "Tiene una clave guardada en el panel; este servicio no ofrece una verificación remota simple." });
     }
   }
   return resultados;
 }
 
+
+export async function verificarGoogleMaps(clave) {
+  const base = { id: "google-maps", nombre: "Google Maps (búsqueda de negocios)" };
+  try {
+    const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-Goog-Api-Key": clave, "X-Goog-FieldMask": "places.id" },
+      body: JSON.stringify({ textQuery: "panadería en Santiago de Chile", pageSize: 1 }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) return { ...base, ok: true, detalle: `API válida (${fin(clave)}): la búsqueda de negocios en Google Maps responde.` };
+    const motivo = (d.error && (d.error.status || d.error.message)) || "HTTP " + r.status;
+    return { ...base, ok: false, detalle: `Google rechazó la API (${fin(clave)}): ${motivo}. Revisa que la «Places API (New)» esté activada y que la API no tenga restricciones que la bloqueen.` };
+  } catch {
+    return { ...base, ok: false, detalle: "Sin respuesta de Google Maps (red o tiempo agotado)." };
+  }
+}
 
 // Desde el 2026-12-03, por orden expresa de Carlos, ni pausar/reanudar
 // ni desconectar/reconectar conectores piden clave en el panel.

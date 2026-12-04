@@ -26,11 +26,15 @@ test("todo lo que ya está hecho pasa a aprobación; nada queda en trabajando", 
 test("lo que no tiene fuente de datos queda bloqueado con su motivo, no trabajando", () => {
   const trabajos = crearPlanSemanal("2026-12-07");
   aplicar(trabajos, avanzarCola(trabajos));
-  for (const tipo of ["lista_prospectos", "informe_semanal", "informe_ads"]) {
+  for (const tipo of ["recoleccion_prospectos", "analisis_prospectos", "informe_semanal", "informe_ads"]) {
     const t = porTipo(trabajos, tipo)[0];
-    assert.equal(t.estado, "bloqueado");
-    assert.match(t.motivoRechazo, /falta conectar/);
+    assert.equal(t.estado, "bloqueado", tipo);
+    assert.match(t.motivoRechazo, /^Bloqueado: /);
   }
+  assert.match(porTipo(trabajos, "recoleccion_prospectos")[0].motivoRechazo, /Google Maps/);
+  // Crecimiento recolecta y el Prospector analiza lo recolectado.
+  assert.equal(porTipo(trabajos, "recoleccion_prospectos")[0].agente, "crecimiento");
+  assert.equal(porTipo(trabajos, "analisis_prospectos")[0].agente, "prospector");
 });
 
 test("al aprobar las 4 piezas de un tema, el post pasa a aprobación", () => {

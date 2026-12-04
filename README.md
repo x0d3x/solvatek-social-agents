@@ -17,12 +17,11 @@ trabajos + «Cerebro» programado), adaptado a contenido de marca.
 | Redactor | Copys, títulos y hashtags de cada publicación |
 | SEO | Palabras clave, descubribilidad y optimización de perfil |
 | Publicador | Cola y calendario; publica vía API oficial de Meta |
-| Crecimiento | Detecta cuentas objetivo y prepara tandas de interacción |
+| Crecimiento | Recolecta posibles clientes en Google Maps, la web, Instagram y Facebook |
 | Métricas | Lee insights, rankea resultados y alimenta el plan siguiente |
 | Publicidad | Propone campañas de Meta Ads y las deja creadas en pausa |
-| Prospector | Busca pymes sin web, las puntúa y prepara el pitch de contacto |
+| Prospector | Analiza lo recolectado: viable si no tiene web o la tiene caída, desactualizada o con errores |
 | Atención | Clasifica consultas y DMs, redacta respuestas y deriva a WhatsApp |
-| Casos de éxito | Convierte trabajos entregados en contenido de confianza |
 | Guardián | QA final: ortografía, datos, marca y que no se note contenido de IA |
 | Analista de Ads | Costo–beneficio de Meta Ads: CPL, CPA, ROAS y semáforo por campaña |
 

@@ -5,7 +5,7 @@
 export const AGENTES = [
   { id: "orquestador", nombre: "Orquestador", zona: "Central", rol: "Planifica la semana, reparte tareas y pide aprobación",
     resumen: "El cerebro del sistema: arma el plan semanal de contenido, crea los trabajos en la cola, los reparte entre los agentes y junta los borradores para pedir tu aprobación. No produce contenido ni publica.",
-    aplica: "Aplica el plan de 3 posts por semana (uno por servicio) y la cadena Diseñador → Redactor → SEO → Guardián por cada tema, más las tareas semanales de Prospector, Métricas y Analista de Ads." },
+    aplica: "Aplica el plan de 3 posts por semana (uno por servicio) y la cadena Diseñador → Redactor → SEO → Guardián por cada tema, más las tareas semanales de Crecimiento, Prospector, Métricas y Analista de Ads." },
   { id: "disenador", nombre: "Diseñador", zona: "Diseño", rol: "Genera las piezas de imagen con la identidad de marca",
     resumen: "Crea las piezas de imagen de cada post siguiendo la identidad de Solvatek: paleta negro/naranjo/blanco, formatos 1080×1350 y 1080×1080, sin video ni narrador.",
     aplica: "Genera una ilustración por tema y la compone en la plantilla de marca con titular, logo y pie con WhatsApp y sitio web. La pieza final no dice ni muestra que es contenido generado." },
@@ -18,18 +18,15 @@ export const AGENTES = [
   { id: "publicador", nombre: "Publicador", zona: "Publicación", rol: "Cola y publicación vía API oficial de Meta",
     resumen: "Publica en Instagram @solvatek.cl solo los trabajos que tú aprobaste, vía la API oficial de Meta, en su horario y con registro de cada publicación.",
     aplica: "Respeta los topes anti-baneo: máximo 2 posts al día, mínimo 4 horas entre posts, solo entre 09:00 y 21:00, y control anti-duplicados por hash de contenido." },
-  { id: "crecimiento", nombre: "Crecimiento", zona: "Ventas", rol: "Cuentas objetivo y tandas de interacción",
-    resumen: "Detecta cuentas del rubro (pymes y negocios que son prospectos o aliados) y arma tandas cortas de interacción sugerida. Es semiautomático: la API oficial no permite seguir, tú confirmas cada tanda.",
-    aplica: "Techo de 50 seguidos al día, ritmo máximo 10 por hora, en tandas de 10 confirmadas por ti. Prohibido dejar de seguir sistemáticamente: la lista de seguidos es cartera de prospectos." },
-  { id: "prospector", nombre: "Prospector", zona: "Ventas", rol: "Pymes sin web, puntuadas, con pitch listo",
-    resumen: "Busca pymes de todo Chile y del extranjero sin sitio web o con el sitio caído/desactualizado, usando datos públicos, y las puntúa por potencial comercial.",
-    aplica: "Entrega por prospecto: nombre, rubro, la evidencia (sin web o web mala), contacto público y un pitch personalizado por rubro listo para WhatsApp. Nadie es contactado sin tu aprobación." },
+  { id: "crecimiento", nombre: "Crecimiento", zona: "Ventas", rol: "Recolecta posibles clientes en Google Maps, la web, Instagram y Facebook",
+    resumen: "Busca negocios y pymes que podrían ser clientes de Solvatek: en Google Maps (con su API oficial), en buscadores web y en perfiles públicos de Instagram y Facebook. Junta nombre, rubro, ubicación, contacto público y su sitio web si lo tiene.",
+    aplica: "Entrega cada semana la lista recolectada al Prospector, sin juzgarla. En Instagram y Facebook solo mira perfiles públicos (sus APIs oficiales no permiten búsquedas abiertas) y respeta los límites de interacción de Configuración. No contacta a nadie." },
+  { id: "prospector", nombre: "Prospector", zona: "Ventas", rol: "Analiza lo recolectado y decide si es viable",
+    resumen: "Revisa cada negocio que trae Crecimiento y decide si es un prospecto viable: sin sitio web, o con un sitio caído, desactualizado, con errores o que no se ve bien en celular.",
+    aplica: "Por prospecto entrega: viable o no viable, la evidencia (sin web, web caída, años sin actualizar, errores), un puntaje por potencial y un pitch por rubro listo para WhatsApp. Nadie es contactado sin tu aprobación." },
   { id: "atencion", nombre: "Atención", zona: "Ventas", rol: "Clasifica consultas y DMs, deriva a WhatsApp",
     resumen: "Revisa comentarios, DMs y consultas de Instagram, Facebook y Gmail: los clasifica (precio, técnica, saludo, spam, reclamo) y redacta la respuesta en el tono de marca.",
     aplica: "Deja cada respuesta como borrador en Aprobaciones. Lo caliente — pide cotización, deja teléfono, es urgente — lo deriva de inmediato a tu WhatsApp." },
-  { id: "casos-de-exito", nombre: "Casos de éxito", zona: "Ventas", rol: "Trabajos entregados convertidos en prueba social",
-    resumen: "Convierte cada trabajo entregado por Solvatek en contenido de confianza: detecta entregas (sitios publicados, sistemas, apps) y arma el caso con problema, solución y resultado.",
-    aplica: "Prepara el post del caso con captura o imagen del trabajo (ejemplos semilla: Krause Lodge y la app de pedidos de pan de T&T Fábrica) y lo deja listo para la cadena de aprobación." },
   { id: "metricas", nombre: "Métricas", zona: "Datos", rol: "Insights, ranking e informe semanal",
     resumen: "Lee los insights de Instagram vía API y rankea el contenido por cuentas alcanzadas y multiplicador sobre la mediana, no por vistas crudas.",
     aplica: "Arma el informe semanal de la oficina y se lo pasa al Orquestador para ajustar el plan siguiente: qué temas rindieron y cuáles se descartan." },
@@ -109,7 +106,8 @@ export function crearPlanSemanal(fechaISO = inicioSemana()) {
     trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "publicador", tipo: "publicacion", estado: "en_cola", detalle: "Post de imagen 1080x1350 — Instagram y Facebook", ...base });
   }
   // Trabajos fijos de la semana
-  trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "prospector", tipo: "lista_prospectos", estado: "trabajando", detalle: "Nueva tanda de pymes sin web en Chile y el extranjero (datos públicos)", semana: fechaISO, tema: "Prospección", hash: hashContenido("prospeccion|" + fechaISO) });
+  trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "crecimiento", tipo: "recoleccion_prospectos", estado: "trabajando", detalle: "Recolectar negocios de Chile y el extranjero en Google Maps, la web, Instagram y Facebook", semana: fechaISO, tema: "Prospección", hash: hashContenido("recoleccion|" + fechaISO) });
+  trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "prospector", tipo: "analisis_prospectos", estado: "en_cola", detalle: "Analizar lo recolectado: sin web o con web caída, desactualizada o con errores = viable", semana: fechaISO, tema: "Prospección", hash: hashContenido("prospeccion|" + fechaISO) });
   trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "metricas", tipo: "informe_semanal", estado: "en_cola", detalle: "Informe semanal: alcance, seguidores y mejores posts", semana: fechaISO, tema: "Informe", hash: hashContenido("informe|" + fechaISO) });
   trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "analista-ads", tipo: "informe_ads", estado: "en_cola", detalle: "Costo–beneficio de Ads: CPL, CPA, ROAS y semáforo", semana: fechaISO, tema: "Ads", hash: hashContenido("ads|" + fechaISO) });
   return trabajos;
@@ -130,6 +128,7 @@ export function estadoInicial(fechaISO = inicioSemana()) {
       { id: "gmail", nombre: "Gmail", estado: "por_conectar", via: "Gmail API — sin credenciales: los avisos e informes por correo todavía no funcionan" },
       { id: "calendar", nombre: "Google Calendar", estado: "por_conectar", via: "Calendar API" },
       { id: "ideogram", nombre: "Ideogram (piezas con texto)", estado: "por_conectar", via: "Ideogram API" },
+      { id: "google-maps", nombre: "Google Maps (búsqueda de negocios)", estado: "por_conectar", via: "Google Maps Places API: para que Crecimiento encuentre negocios sin web o con web desactualizada. Se crea en Google Cloud Console con la «Places API (New)» activada." },
     ],
   };
 }
@@ -160,7 +159,9 @@ const MARCAS_GENERADO = { test: (s) => /\bIA\b/.test(s) || /\b(inteligencia arti
 
 // Trabajos que no pueden terminar sin una fuente de datos real conectada.
 const SIN_FUENTE = {
-  lista_prospectos: "Bloqueado: falta conectar una fuente de datos de pymes (buscador o directorio público). Sin ella no hay una lista real que aprobar.",
+  recoleccion_prospectos: "Bloqueado: la búsqueda en Google Maps aún no está activa. Primero pega la API de Google Maps en Conectores.",
+  analisis_prospectos: "Bloqueado: espera la lista que recolecta Crecimiento.",
+  lista_prospectos: "Bloqueado: espera la lista que recolecta Crecimiento.", // trabajos de planes anteriores
   informe_semanal: "Bloqueado: falta conectar la lectura de insights de Instagram (API de Meta). Sin datos reales no hay informe que aprobar.",
   informe_ads: "Bloqueado: falta conectar Meta Ads. Sin datos de campañas no hay informe que aprobar.",
 };

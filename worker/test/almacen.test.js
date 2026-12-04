@@ -69,7 +69,7 @@ test("API: una aprobación queda guardada y se ve en la siguiente petición", as
   assert.equal(despues.some((t) => t.id === id), false);
   // Aprobar dos veces el mismo trabajo se rechaza.
   assert.equal((await api("/api/aprobar", { id })).status, 400);
-  assert.ok(estado.agentes.length === 13);
+  assert.ok(estado.agentes.length === 12);
 });
 
 test("API: reiniciar deja la cola vacía y reanudar siembra el plan de nuevo", async () => {
