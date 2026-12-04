@@ -481,8 +481,18 @@
     let s = Math.min(ancho * dpr / LW, maxAlto * dpr / LH);
     if (s >= 2) s = Math.floor(s);
     escala = s;
-    lienzo.width = Math.round(LW * s); lienzo.height = Math.round(LH * s);
-    lienzo.style.width = lienzo.width / dpr + "px"; lienzo.style.height = lienzo.height / dpr + "px";
+    const w = Math.round(LW * s), h = Math.round(LH * s);
+    if (lienzo.width === w && lienzo.height === h) return; // sin cambios: no tocar el layout
+    lienzo.width = w; lienzo.height = h;
+    lienzo.style.width = w / dpr + "px"; lienzo.style.height = h / dpr + "px";
+  }
+  // Medir en el siguiente cuadro y no dentro del aviso del ResizeObserver:
+  // cambiar el tamaño ahí mismo dispara el aviso «ResizeObserver loop».
+  let medidaPendiente = false;
+  function medirLuego() {
+    if (medidaPendiente) return;
+    medidaPendiente = true;
+    requestAnimationFrame(() => { medidaPendiente = false; medir(); });
   }
 
   function cuadro(ahora) {
@@ -598,8 +608,8 @@
     fondo = pintarFondo();
     prerenderMuebles();
     medir();
-    window.addEventListener("resize", medir);
-    new ResizeObserver(medir).observe(canvas.parentElement);
+    window.addEventListener("resize", medirLuego);
+    new ResizeObserver(medirLuego).observe(canvas.parentElement);
     canvas.addEventListener("mousemove", (e) => {
       sobre = avatarEn(e);
       canvas.style.cursor = sobre ? "pointer" : "default";

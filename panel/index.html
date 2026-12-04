@@ -127,6 +127,7 @@
           <option value="cron">Orquestador (lunes)</option>
           <option value="verificacion">Verificación de APIs</option>
           <option value="panel">Panel (navegador)</option>
+          <option value="gemini">Gemini (pruebas de imagen)</option>
         </select>
       </label>
       <span id="info-errores" class="ayuda"></span>
@@ -171,6 +172,22 @@
   <div class="vp-caja">
     <button class="visor-cerrar vp-cerrar" data-cerrar-vp aria-label="Cerrar vista previa del post">✕</button>
     <div id="vp-contenido"></div>
+  </div>
+</div>
+
+<div id="prueba-imagen" class="visor vista-post oculto" role="dialog" aria-modal="true" aria-label="Probar imagen con Gemini">
+  <div class="vp-caja pi-caja">
+    <button class="visor-cerrar vp-cerrar" data-cerrar-pi aria-label="Cerrar prueba de imagen">✕</button>
+    <h2>Probar imagen con Gemini</h2>
+    <p class="ayuda">Genera una imagen de prueba (formato 4:5, como un post) con la API de Gemini pegada en Conectores. No se guarda ni se publica. Cada imagen tiene costo en tu cuenta de Google: máximo una prueba por minuto.</p>
+    <label for="pi-prompt"><strong>Qué imagen quieres</strong></label>
+    <textarea id="pi-prompt" rows="5" maxlength="1500"></textarea>
+    <div class="fila-instrucciones">
+      <button id="pi-generar" class="btn-aprobar">Generar imagen</button>
+      <button id="pi-restaurar" class="btn-conector">Usar descripción de marca</button>
+      <span id="pi-estado" role="status" class="ayuda"></span>
+    </div>
+    <div id="pi-resultado"></div>
   </div>
 </div>
 

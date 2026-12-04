@@ -65,6 +65,7 @@ function getEstado(env) {
   // Todas las APIs se pegan desde Conectores (KV): ningún conector usa
   // secretos del Worker. Sin token pegado, Instagram y Facebook quedan
   // por conectar.
+  estado.promptPruebaImagen = PROMPT_PRUEBA_IMAGEN;
   // Piezas de imagen ya generadas (vista previa en el panel).
   estado.piezas = TEMAS_SEMANALES.filter((t) => t.imagen).map((t) => ({ tema: t.tema, titular: t.titular, imagen: "/" + t.imagen }));
   return sincronizarAgentes(estado);
@@ -150,6 +151,56 @@ export async function verificarGemini(clave) {
     return { ...base, ok: false, detalle: "Sin respuesta de Gemini (red o tiempo agotado)." };
   }
 }
+
+// Prueba real de generación de imagen con Gemini. Elige un modelo de
+// imagen de los que lista la cuenta (primero los «flash-image», más
+// baratos). La imagen vuelve al panel y no se guarda en ninguna parte.
+export const PROMPT_PRUEBA_IMAGEN = "Pieza vertical para Instagram de Solvatek, empresa chilena de desarrollo web y sistemas de gestión para pymes. Ilustración plana y moderna de un notebook y un celular mostrando una tienda en línea. Fondo negro, acentos naranjo #FF5C00 y blanco. Sin texto, sin letras y sin logos en la imagen.";
+const MODELO_IMAGEN_RESPALDO = "gemini-2.5-flash-image";
+
+export async function elegirModeloImagen(clave) {
+  try {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": clave }, signal: AbortSignal.timeout(15000) });
+    const d = await r.json().catch(() => ({}));
+    const candidatos = (d.models || [])
+      .filter((m) => /gemini.*image/i.test(m.name || "") && (!m.supportedGenerationMethods || m.supportedGenerationMethods.includes("generateContent")))
+      .map((m) => m.name.replace(/^models\//, ""));
+    const orden = (n) => (/flash-image/.test(n) ? 0 : /nano-banana/.test(n) ? 1 : 2) + (/preview|exp/.test(n) ? 0.5 : 0);
+    candidatos.sort((a, b) => orden(a) - orden(b));
+    return candidatos[0] || MODELO_IMAGEN_RESPALDO;
+  } catch {
+    return MODELO_IMAGEN_RESPALDO;
+  }
+}
+
+export async function generarImagenPrueba(clave, prompt) {
+  const modelo = await elegirModeloImagen(clave);
+  const inicio = Date.now();
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": clave },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "4:5" } },
+    }),
+    signal: AbortSignal.timeout(90000),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const motivo = (d.error && (d.error.message || d.error.status)) || "HTTP " + r.status;
+    return { ok: false, modelo, error: `Gemini rechazó la generación con ${modelo}: ${motivo}` };
+  }
+  const partes = (d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts) || [];
+  const img = partes.find((p) => p.inlineData || p.inline_data);
+  if (!img) {
+    const razon = (d.candidates && d.candidates[0] && d.candidates[0].finishReason) || (d.promptFeedback && d.promptFeedback.blockReason) || "sin imagen en la respuesta";
+    return { ok: false, modelo, error: `Gemini respondió sin imagen (${razon}). Prueba con otra descripción.` };
+  }
+  const datos = img.inlineData || img.inline_data;
+  return { ok: true, modelo, segundos: Math.round((Date.now() - inicio) / 100) / 10, mime: datos.mimeType || datos.mime_type || "image/png", imagen: datos.data };
+}
+
+let ultimaPruebaLocal = 0;
 
 export async function verificarMercadoPublico(ticket) {
   const base = { id: "mercado-publico", nombre: "Mercado Público (licitaciones)" };
@@ -482,6 +533,57 @@ const worker = {
         prospectos: [], // se llena cuando la búsqueda en Google Maps esté activa
       };
       return json({ semana: e.semana, porAgente, publicaciones, aprobaciones, captacion });
+    }
+    if (ruta === "/api/gemini/probar-imagen" && request.method === "POST") {
+      // Genera una imagen de prueba con la API pegada en Conectores. Tiene
+      // costo por imagen: una prueba por minuto como máximo.
+      const clave = env.CONTROL ? await env.CONTROL.get("clave:gemini") : null;
+      if (!clave) return json({ ok: false, error: "Primero pega la API de Gemini en Conectores" }, 400);
+      const g = getEstado(env).conectores.find((c) => c.id === "gemini");
+      if (g && g.desconectado) return json({ ok: false, error: "Gemini está desconectado: conéctalo en Conectores" }, 423);
+      const ocupado = env.CONTROL ? (await env.CONTROL.get("prueba-imagen")) === "1" : Date.now() - ultimaPruebaLocal < 60000;
+      if (ocupado) return json({ ok: false, error: "Espera un minuto entre pruebas de imagen (cada imagen tiene costo)" }, 429);
+      if (env.CONTROL) await env.CONTROL.put("prueba-imagen", "1", { expirationTtl: 60 });
+      else ultimaPruebaLocal = Date.now();
+      const d = await request.json().catch(() => ({}));
+      const prompt = String((d && d.prompt) || "").trim().slice(0, 1500) || PROMPT_PRUEBA_IMAGEN;
+      let r;
+      try {
+        r = await generarImagenPrueba(clave, prompt);
+      } catch (err) {
+        r = { ok: false, error: "Sin respuesta de Gemini (red o tiempo agotado): " + String((err && err.message) || err) };
+      }
+      if (!r.ok) {
+        await registrarError(env, { origen: "gemini", mensaje: "Prueba de imagen fallida", detalle: r.error, ruta: "POST /api/gemini/probar-imagen" });
+        return json(r, 502);
+      }
+      return json(r);
+    }
+    if (ruta === "/api/agente/reiniciar" && request.method === "POST") {
+      // Limpia el trabajo de un agente en la semana y lo pone a empezar de
+      // nuevo desde el plan. Lo ya publicado (y sus piezas) no se toca;
+      // el historial de aprobaciones se conserva.
+      const { id } = await request.json();
+      const e = getEstado(env);
+      if (!e.agentes.some((a) => a.id === id)) return json({ ok: false, error: "agente no encontrado" }, 404);
+      const plan = crearPlanSemanal(e.semana).map((t, i) => ({ ...t, orden: i }));
+      const suyos = plan.filter((t) => t.agente === id);
+      if (!suyos.length) return json({ ok: false, error: "este agente no tiene trabajo en el plan de la semana" }, 400);
+      const almacen = crearAlmacen(env);
+      const actuales = await almacen.listarTrabajos(e.semana);
+      // Lo publicado no se rehace: ni el post ni las piezas que lo formaron.
+      const temasPublicados = new Set(actuales.filter((t) => t.tipo === "publicacion" && t.estado === "publicado").map((t) => t.tema));
+      const publicado = new Set(actuales.filter((t) => t.estado === "publicado" || (t.tipo !== "publicacion" && temasPublicados.has(t.tema))).map((t) => t.id));
+      const nuevos = suyos.filter((t) => !publicado.has(t.id));
+      // Si se rehace una pieza, su post vuelve a esperar que la apruebes.
+      const temas = new Set(nuevos.filter((t) => t.tipo !== "publicacion").map((t) => t.tema));
+      const posts = actuales.filter((t) => t.tipo === "publicacion" && temas.has(t.tema) && ["esperando_aprobacion", "aprobado", "bloqueado", "rechazado"].includes(t.estado))
+        .map((t) => plan.find((p) => p.id === t.id)).filter(Boolean);
+      await almacen.guardarTrabajos([...nuevos, ...posts], { reemplazar: true });
+      if (env.CONTROL) for (const t of nuevos) await env.CONTROL.delete("imagen:" + t.id);
+      if (!e.pausado) await avanzarYGuardar(almacen, e.semana);
+      e.trabajos = await almacen.listarTrabajos(e.semana);
+      return json({ ok: true, reiniciados: nuevos.length, postsVueltos: posts.length, conservados: suyos.length - nuevos.length, pausado: e.pausado });
     }
     if (ruta === "/api/agente/instrucciones" && request.method === "POST") {
       const { id, texto } = await request.json();
