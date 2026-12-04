@@ -6,6 +6,7 @@
 
 import { estadoInicial, sincronizarAgentes, crearPlanSemanal, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, inicioSemana } from "./cola.js";
 import { crearAlmacen } from "./almacen.js";
+import { CONFIG_RECOMENDADA, LIMITES, validarConfig } from "./config.js";
 
 // Siembra el plan de la semana si aún no existe (idempotente).
 async function asegurarPlanSemanal(almacen, semana) {
@@ -124,6 +125,13 @@ async function cargarControl(env) {
     }
   }
   e.inicioFresco = fresco;
+  // Ritmos de publicación e interacción: KV "config"; sin KV, en memoria.
+  let guardada = e.configLocal || null;
+  if (env && env.CONTROL) {
+    const txt = await env.CONTROL.get("config");
+    guardada = txt ? JSON.parse(txt) : null;
+  }
+  e.config = validarConfig(guardada || {}).config;
   // La cola sale siempre del almacén (D1 en línea): todos los nodos ven lo
   // mismo y las aprobaciones no se pierden cuando el Worker se reinicia.
   const almacen = crearAlmacen(env);
@@ -295,6 +303,25 @@ export default {
       if (getEstado(env).pausado) return json({ ok: false, error: "Sistema en pausa: reanúdalo para rechazar" }, 423);
       const { id, motivo } = await request.json();
       return decidirYGuardar(env, id, rechazar(getEstado(env), id, motivo || ""), motivo);
+    }
+    if (ruta === "/api/config" && request.method === "GET") {
+      return json({ ok: true, config: getEstado(env).config, recomendada: CONFIG_RECOMENDADA, limites: LIMITES });
+    }
+    if (ruta === "/api/config" && request.method === "POST") {
+      const cuerpo = await request.json();
+      const e = getEstado(env);
+      if (cuerpo.accion === "restaurar") {
+        if (env.CONTROL) await env.CONTROL.delete("config");
+        delete e.configLocal;
+        e.config = validarConfig({}).config;
+        return json({ ok: true, config: e.config, errores: [], avisos: [] });
+      }
+      const r = validarConfig(cuerpo.config);
+      if (!r.ok) return json(r, 400);
+      if (env.CONTROL) await env.CONTROL.put("config", JSON.stringify(r.config));
+      else e.configLocal = r.config;
+      e.config = r.config;
+      return json(r);
     }
     if (ruta === "/api/ads/analizar" && request.method === "POST") {
       return json(analizarAds(await request.json()));

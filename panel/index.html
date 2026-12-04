@@ -15,6 +15,7 @@
     <button data-vista="cola">Cola y calendario</button>
     <button data-vista="analiticas">Analíticas</button>
     <button data-vista="conectores">Conectores</button>
+    <button data-vista="configuracion">Configuración</button>
   </nav>
   <div class="semana" id="semana"></div>
   <button id="btn-pausa" class="btn-pausa">⏸ Pausar</button>
@@ -35,8 +36,24 @@
 <main>
   <div id="banner-pausa" class="banner-pausa oculto">⏸ <strong>Sistema en pausa.</strong> Nadie aprueba ni publica hasta que se reanude desde el botón Pausar/Reanudar.</div>
   <section id="vista-oficina">
-    <p class="pista">Toca un agente para ver su detalle: rol, estado, tarea actual y sus trabajos de la semana.</p>
-    <div id="oficina" class="oficina"></div>
+    <div class="oficina-barra">
+      <p class="pista">Toca un agente para ver su detalle: rol, estado, tarea actual y sus trabajos de la semana.</p>
+      <div class="selector-modo" role="group" aria-label="Modo de vista">
+        <button data-modo="iso" class="activo">Oficina</button>
+        <button data-modo="lista">Lista</button>
+      </div>
+    </div>
+    <div id="oficina-iso" class="oficina-iso">
+      <canvas id="lienzo-oficina" role="img" aria-label="Oficina isométrica con los agentes trabajando, en reunión o descansando según su estado. La vista Lista muestra la misma información en texto."></canvas>
+      <ul class="leyenda">
+        <li><span class="punto-l" style="background:#16a34a"></span>Trabajando: tecleando en su escritorio</li>
+        <li><span class="punto-l" style="background:#2563eb"></span>En cola: sentado en su puesto esperando turno</li>
+        <li><span class="punto-l" style="background:#dc2626"></span>Bloqueado: quieto en su puesto</li>
+        <li><span class="punto-l" style="background:#f59e0b"></span>Esperando tu aprobación: en la sala de reuniones</li>
+        <li><span class="punto-l" style="background:#9ca3af"></span>Listo o sin tareas: zona de descanso</li>
+      </ul>
+    </div>
+    <div id="oficina" class="oficina oculto"></div>
     <div id="fondo-detalle" class="fondo-detalle oculto"></div>
     <aside id="detalle" class="detalle" aria-label="Detalle del agente">
       <button class="btn-cerrar" data-cerrar aria-label="Cerrar detalle">✕</button>
@@ -84,6 +101,28 @@
     <div id="resultado-verificacion" class="verificacion"></div>
     <div id="lista-conectores"></div>
   </section>
+
+  <section id="vista-configuracion" class="oculto">
+    <h2>Configuración de tiempos e intervalos</h2>
+    <p class="pista">Ritmos que el Publicador y Crecimiento deben respetar para que la cuenta no sea bloqueada. Vienen con los valores recomendados; bajo ellos el riesgo es mínimo. El sistema no acepta valores fuera de los topes seguros.</p>
+    <p class="nota-config">La publicación real en Meta aún no está conectada: estos límites quedan guardados y el Publicador los aplicará en cuanto se conecte.</p>
+    <form id="form-config" class="form-config">
+      <fieldset>
+        <legend>Publicación (Instagram y Facebook)</legend>
+        <div class="campos-config" id="campos-publicacion"></div>
+        <div class="dias-config"><span>Días de publicación</span><div id="dias-config"></div></div>
+      </fieldset>
+      <fieldset>
+        <legend>Interacción (Crecimiento)</legend>
+        <div class="campos-config" id="campos-interaccion"></div>
+      </fieldset>
+      <div class="acciones-config">
+        <button type="submit" class="btn-guardar-config">Guardar configuración</button>
+        <button type="button" id="btn-restaurar-config" class="btn-conector">Restaurar recomendados</button>
+      </div>
+      <div id="resultado-config" class="resultado-config" role="status"></div>
+    </form>
+  </section>
 </main>
 
 <div id="visor" class="visor oculto">
@@ -92,6 +131,7 @@
   <p id="visor-txt"></p>
 </div>
 
+<script src="oficina-iso.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
