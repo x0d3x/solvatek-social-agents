@@ -160,15 +160,21 @@ $("#visor-cerrar").addEventListener("click", cerrarVisor);
 $("#visor").addEventListener("click", (e) => { if (e.target.id === "visor") cerrarVisor(); });
 
 /* ---------- Verificación de APIs conectadas ---------- */
-$("#btn-verificar").addEventListener("click", async () => {
+// Corre sola al abrir Conectores y después de guardar una API; el botón
+// queda para repetirla a mano. Nunca corren dos verificaciones a la vez.
+let verificando = false;
+async function verificarConectores() {
+  if (verificando) return;
+  verificando = true;
   const btn = $("#btn-verificar");
   const caja = $("#resultado-verificacion");
   btn.disabled = true;
   btn.textContent = "Verificando…";
-  caja.innerHTML = "";
+  caja.innerHTML = `<p class="ayuda">Verificando las APIs conectadas…</p>`;
   try {
     const d = await api("/api/verificar", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-    caja.innerHTML = d.resultados.map((r) => `
+    const hora = new Date().toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" });
+    caja.innerHTML = `<p class="ayuda">Última verificación: ${hora}</p>` + d.resultados.map((r) => `
       <div class="verif-item">
         <span class="marca-ok ${r.ok === true ? "verif-ok" : r.ok === false ? "verif-mal" : "verif-na"}">${r.ok === true ? "✓" : r.ok === false ? "✗" : "–"}</span>
         <div><strong>${r.nombre}</strong><p>${r.detalle}</p></div>
@@ -176,10 +182,13 @@ $("#btn-verificar").addEventListener("click", async () => {
     await cargar(); // las tarjetas de conectores muestran la prueba recién hecha
   } catch {
     caja.innerHTML = "<p>No se pudo verificar (¿sesión vencida?).</p>";
+  } finally {
+    verificando = false;
+    btn.disabled = false;
+    btn.textContent = "Verificar de nuevo";
   }
-  btn.disabled = false;
-  btn.textContent = "Verificar APIs conectadas";
-});
+}
+$("#btn-verificar").addEventListener("click", verificarConectores);
 
 function verAgente(id) {
   const a = estado.agentes.find((x) => x.id === id);
@@ -373,6 +382,7 @@ async function guardarApiPanel(id) {
   } catch (e) { alert("No se pudo guardar: error de red"); }
   await cargar();
   cambiarVista("conectores");
+  verificarConectores(); // prueba al tiro la API recién guardada
 }
 
 async function quitarApiPanel(id) {
@@ -401,7 +411,12 @@ $("#btn-pausa").addEventListener("click", async () => {
   await cargar();
 });
 
+let vistaActual = "oficina";
 function cambiarVista(nombre) {
+  const entra = nombre !== vistaActual;
+  vistaActual = nombre;
+  // Al entrar a Conectores, las APIs se verifican solas.
+  if (entra && nombre === "conectores" && $("#login").classList.contains("oculto")) verificarConectores();
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("activo", b.dataset.vista === nombre));
   for (const v of ["oficina", "aprobaciones", "cola", "analiticas", "conectores", "configuracion"]) {
     $("#vista-" + v).classList.toggle("oculto", v !== nombre);
