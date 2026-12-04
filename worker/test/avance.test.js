@@ -86,7 +86,9 @@ test("la API avanza la cola al pedir el estado, pero no en pausa", async () => {
   kv.set("pausado", "0");
   e = await (await worker.fetch(new Request("http://local/api/estado"), env)).json();
   assert.equal(e.trabajos.some((t) => t.estado === "trabajando"), false);
-  assert.equal(e.trabajos.filter((t) => t.estado === "esperando_aprobacion").length, 13);
+  // Sin generador de imágenes, solo los temas con imagen propia llegan a aprobación.
+  assert.ok(e.trabajos.some((t) => t.estado === "esperando_aprobacion"));
+  assert.ok(e.trabajos.some((t) => t.tipo === "pieza_imagen" && !t.imagen && t.estado === "bloqueado"), "sin generador la pieza sin imagen queda bloqueada con el motivo");
   // El almacén solo cambia si el estado no fue tocado por otro.
   const t = (await almacenMemoria.listarTrabajos(e.semana))[0];
   await almacenMemoria.actualizarEstados([{ ...t, estado: "bloqueado", desde: "trabajando" }]);

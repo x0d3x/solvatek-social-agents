@@ -405,6 +405,12 @@ tr:last-child td { border-bottom: 0; }
 .vp-caja .motivo { color: var(--rojo); }
 
 /* Timer de cada agente: cuándo vuelve a trabajar */
+.caja-dato { background: #fff; border: 1px solid #e7e1da; border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
+.caja-dato .via { color: #6b625a; font-size: .88rem; margin-top: 3px; }
+.caja-dato a { color: #FF5C00; }
+.caja-dato select { margin-left: 6px; }
+.mensaje-contacto { margin: 6px 0 0; white-space: pre-wrap; }
+.estado-publicacion { font-size: .85rem; margin-top: 6px; }
 .timer-agente { display: flex; gap: 10px; align-items: flex-start; background: var(--fondo); border: 1px solid var(--borde); border-radius: 12px; padding: 10px 12px; margin: 12px 0; }
 .timer-icono { font-size: 20px; line-height: 1; }
 .timer-cuenta { font-weight: 800; color: var(--naranjo); font-variant-numeric: tabular-nums; }

@@ -1,7 +1,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import worker, { elegirModeloImagen } from "../src/index.js";
-import { _vaciarMemoria } from "../src/almacen.js";
+import { _vaciarMemoria, almacenMemoria } from "../src/almacen.js";
 import { listarErrores, _vaciarErrores } from "../src/errores.js";
 
 beforeEach(() => { _vaciarMemoria(); _vaciarErrores(); });
@@ -75,12 +75,19 @@ test("si Gemini falla, el panel recibe el motivo y queda en Errores sin la clave
 test("limpiar a un agente rehace su trabajo, devuelve el post a aprobación y no toca lo publicado", async () => {
   await api("/api/reiniciar", {});
   await api("/api/pausa", { pausar: false });
+  // Las piezas sin imagen propia se dan por generadas (no hay generador en la prueba).
+  const sinImagen = (await api("/api/trabajos")).datos.filter((t) => t.tipo === "pieza_imagen" && !t.imagen);
+  await almacenMemoria.guardarTrabajos(sinImagen.map((t) => ({ ...t, estado: "trabajando", imagen: "media/" + t.id, motivoRechazo: undefined })), { reemplazar: true });
   const pend = (await api("/api/aprobaciones")).datos;
-  const temaA = pend[0].tema;
+  const temaA = pend.find((x) => x.tipo === "pieza_imagen").tema;
   // Tema A: apruebo sus 4 piezas y publico el post.
   for (const t of pend.filter((x) => x.tema === temaA)) await api("/api/aprobar", { id: t.id });
   const postA = (await api("/api/aprobaciones")).datos.find((x) => x.tema === temaA && x.tipo === "publicacion");
   await api("/api/aprobar", { id: postA.id });
+  // Sin token de Meta queda aprobado; se simula que el Publicador ya lo publicó.
+  const aprobadoA = (await api("/api/trabajos")).datos.find((t) => t.id === postA.id);
+  assert.equal(aprobadoA.estado, "aprobado");
+  await almacenMemoria.guardarPublicacion({ ...aprobadoA, estado: "publicado", publicacionId: "m1" }, "aprobado");
   // Tema B: rechazo el copy del Redactor.
   const copyB = pend.find((x) => x.tema !== temaA && x.tipo === "copy");
   await api("/api/rechazar", { id: copyB.id, motivo: "muy largo" });

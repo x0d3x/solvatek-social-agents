@@ -24,14 +24,14 @@ const listaParaDecidir = (estado) => {
   return pub;
 };
 
-test("aprobar una publicación la marca publicada y bloquea el duplicado", () => {
+test("aprobar una publicación la deja en la cola del Publicador y bloquea el duplicado", () => {
   const estado = estadoInicial("2026-12-07");
   const pub = listaParaDecidir(estado);
   const r1 = aprobar(estado, pub.id);
   assert.equal(r1.ok, true);
-  assert.equal(pub.estado, "publicado");
-  assert.ok(estado.publicados.includes(pub.hash));
-  // Una segunda publicación con el mismo hash no puede salir dos veces.
+  assert.equal(pub.estado, "aprobado");
+  // Una publicación con el hash de otra ya publicada no puede salir dos veces.
+  estado.publicados.push(pub.hash);
   const clon = { ...pub, id: "tX", estado: "esperando_aprobacion" };
   estado.trabajos.push(clon);
   const r2 = aprobar(estado, "tX");

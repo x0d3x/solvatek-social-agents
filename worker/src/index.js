@@ -8,31 +8,82 @@ import { estadoInicial, sincronizarAgentes, crearPlanSemanal, avanzarCola, aprob
 import { crearAlmacen } from "./almacen.js";
 import { CONFIG_RECOMENDADA, LIMITES, validarConfig } from "./config.js";
 import { registrarError, listarErrores, borrarErrores } from "./errores.js";
+import { META, PALETA_MARCA, registroVacio, procesarColaPublicacion, promptPiezaMarca, partesFechaSantiago } from "./publicacion.js";
+import { buscarProspectos, fijarEstadoProspecto, seguimientosPendientes, construirListaSeguir, fusionarProspectos } from "./prospector.js";
+import { registrarEnHistorial, actualizarHistorial, resumenRendimiento, temasGanadores, leerMetricasDePublicaciones, leerSeguidores, leerMediaPropios, leerCompetencia, armarInformeSemanal } from "./metricas.js";
+import { procesarComentarios } from "./interaccion.js";
+import { clasificarOrigen, registroVisitasVacio, registrarVisita, validarContacto } from "./web.js";
+
+// URL pública del panel: Meta descarga desde aquí las imágenes que publica.
+const URL_POR_DEFECTO = "https://solvatek-social-agents.cferrerbickell.workers.dev";
+const urlPublica = (env) => String((env && env.URL_PUBLICA) || URL_POR_DEFECTO).replace(/\/$/, "");
+// Cuentas que mira el radar de competencia (Tendencias) los lunes.
+const CUENTAS_COMPETENCIA = ["defontana", "buk", "chipax", "kibernum", "sonda.latam"];
 
 // Lo que ya está hecho pasa a aprobación (o queda bloqueado con su motivo):
 // ningún trabajo se queda estancado en "trabajando". No corre en pausa.
 async function avanzarYGuardar(almacen, semana, env) {
   const trabajos = await almacen.listarTrabajos(semana);
-  const cambios = avanzarCola(trabajos, await almacen.hashesPublicados(), { generadorImagen: await geminiListo(env) });
+  const cambios = avanzarCola(trabajos, await almacen.hashesPublicados(), {
+    generadorImagen: await generadorListo(env),
+    fuentes: { mapas: !!(await claveConector(env, "google-maps")), meta: !!(await tokenMeta(env)) },
+  });
   if (cambios.length) await almacen.actualizarEstados(cambios);
   return cambios.length;
 }
 
-// Gemini listo para el Diseñador: API pegada en Conectores y sin desconectar.
+// API de un conector pegada en Conectores (KV) y sin desconectar. Todas
+// las APIs se pegan desde el panel: ningún conector usa secretos del Worker.
+async function claveConector(env, id) {
+  if (!(env && env.CONTROL)) return id === "gemini" ? (env && env.GEMINI_LOCAL) || null : null;
+  const clave = await env.CONTROL.get("clave:" + id);
+  if (!clave) return null;
+  const d = await env.CONTROL.get("desconectados");
+  return (d ? JSON.parse(d) : []).includes(id) ? null : clave;
+}
 async function geminiListo(env) {
-  if (env && env.CONTROL) {
-    if (!(await env.CONTROL.get("clave:gemini"))) return false;
-    const d = await env.CONTROL.get("desconectados");
-    return !(d ? JSON.parse(d) : []).includes("gemini");
-  }
-  return !!(env && env.GEMINI_LOCAL);
+  return !!(await claveConector(env, "gemini"));
+}
+// Token de la Página de Meta (sirve para Instagram y Facebook).
+async function tokenMeta(env) {
+  return (await claveConector(env, "instagram")) || (await claveConector(env, "facebook"));
+}
+// Hay con qué generar imágenes: FLUX de Cloudflare (sin clave) o Gemini.
+async function generadorListo(env) {
+  return !!(env && env.AI) || (await geminiListo(env));
 }
 
-// --- Piezas de anuncio: el Diseñador atiende el encargo de Publicidad ---
-// La imagen se genera con Gemini y se guarda en KV ("imagen:<id>", 30
-// días); el trabajo queda apuntando a /api/imagen/<id>. Un intento por
-// pieza a la vez y, si falla, se reintenta recién en una hora (cada
-// imagen tiene costo).
+// Motores de imagen: primero FLUX.1 schnell de Cloudflare (no usa clave) y,
+// si no responde, Gemini con la API de Conectores.
+export async function generarConMotores(env, prompt) {
+  const fallas = [];
+  if (env && env.AI) {
+    try {
+      const res = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt: prompt.slice(0, 2000), steps: 8 });
+      if (res && res.image) return { ok: true, motor: "Cloudflare · FLUX.1 schnell", mime: "image/jpeg", imagen: res.image };
+      fallas.push("FLUX de Cloudflare no devolvió imagen");
+    } catch (err) {
+      fallas.push("FLUX de Cloudflare falló: " + String((err && err.message) || err).slice(0, 160));
+    }
+  }
+  const clave = await claveConector(env, "gemini");
+  if (clave) {
+    try {
+      const r = await generarImagenPrueba(clave, prompt);
+      if (r.ok) return { ...r, motor: "Gemini · " + r.modelo };
+      fallas.push(r.error);
+    } catch (err) {
+      fallas.push("Sin respuesta de Gemini: " + String((err && err.message) || err));
+    }
+  } else fallas.push("Gemini no tiene API en Conectores");
+  return { ok: false, error: fallas.join(" · ") };
+}
+
+// --- Piezas que genera el Diseñador ---
+// Piezas de anuncio (encargo de Publicidad) y de posts cuyo tema no tiene
+// imagen propia. Se guardan en KV ("imagen:<id>", 30 días) y se sirven
+// públicas en /media/<id>, porque Meta las descarga para publicarlas. Un
+// intento por pieza a la vez y, si falla, se reintenta en una hora.
 const DIAS_IMAGEN = 30;
 const imagenesLocal = new Map();
 const bloqueosLocal = new Map();
@@ -84,32 +135,40 @@ export function promptAnuncio(trabajo, instrucciones = "") {
   ].filter(Boolean).join(" ");
 }
 
-export async function crearPiezasAnuncio(env, semana) {
+// Pieza de un post: lleva el titular dentro de la imagen (estilo de los
+// posts publicados de la marca) y las instrucciones que dejaste.
+export function promptPost(trabajo, instrucciones = "") {
+  const tema = TEMAS_SEMANALES.find((t) => t.tema === trabajo.tema) || {};
+  return promptPiezaMarca({ titular: trabajo.detalle, tema: trabajo.tema, eje: tema.eje }) + (instrucciones ? " Brand notes: " + instrucciones : "");
+}
+
+async function guardarImagen(env, id, r) {
+  const guardada = JSON.stringify({ mime: r.mime, data: r.imagen });
+  if (env && env.CONTROL) await env.CONTROL.put("imagen:" + id, guardada, { expirationTtl: DIAS_IMAGEN * 86400 });
+  else imagenesLocal.set(id, guardada);
+}
+
+// `max`: cuántas piezas generar en esta llamada (desde el panel, una; el
+// cron de cada 30 minutos, todas las pendientes).
+export async function crearPiezasPendientes(env, semana, { max = Infinity } = {}) {
   const almacen = crearAlmacen(env);
-  const pendientes = (await almacen.listarTrabajos(semana)).filter((t) => t.tipo === "pieza_anuncio" && t.estado === "trabajando" && !t.imagen);
-  if (!pendientes.length || !(await geminiListo(env))) return 0;
-  const clave = await claveGemini(env);
-  if (!clave) return 0;
-  let hechas = 0;
+  const pendientes = (await almacen.listarTrabajos(semana)).filter((t) => (t.tipo === "pieza_anuncio" || t.tipo === "pieza_imagen") && t.estado === "trabajando" && !t.imagen);
+  if (!pendientes.length || !(await generadorListo(env))) return 0;
+  const instrucciones = env && env.CONTROL ? (await env.CONTROL.get("instrucciones:disenador")) || "" : "";
+  let hechas = 0, intentos = 0;
   for (const t of pendientes) {
+    if (intentos >= max) break;
     if (!(await bloqueo(env, "generando:" + t.id, 3600))) continue;
-    const instrucciones = env && env.CONTROL ? (await env.CONTROL.get("instrucciones:disenador")) || "" : "";
-    let r;
-    try {
-      r = await generarImagenPrueba(clave, promptAnuncio(t, instrucciones));
-    } catch (err) {
-      r = { ok: false, error: "Sin respuesta de Gemini (red o tiempo agotado): " + String((err && err.message) || err) };
-    }
+    intentos++;
+    const r = await generarConMotores(env, t.tipo === "pieza_anuncio" ? promptAnuncio(t, instrucciones) : promptPost(t, instrucciones));
     if (!r.ok) {
       // El bloqueo queda una hora: así no se reintenta en cada visita.
-      await registrarError(env, { origen: "gemini", mensaje: "El Diseñador no pudo crear la pieza del anuncio", detalle: r.error + " · se reintenta en una hora", ruta: t.id });
+      await registrarError(env, { origen: "disenador", mensaje: `El Diseñador no pudo crear la pieza «${t.tema}»`, detalle: r.error + " · se reintenta en una hora", ruta: t.id });
       await marcarReintento(env, t.id, 3600);
       continue;
     }
-    const guardada = JSON.stringify({ mime: r.mime, data: r.imagen });
-    if (env && env.CONTROL) await env.CONTROL.put("imagen:" + t.id, guardada, { expirationTtl: DIAS_IMAGEN * 86400 });
-    else imagenesLocal.set(t.id, guardada);
-    await almacen.ponerImagen(t.id, "api/imagen/" + encodeURIComponent(t.id));
+    await guardarImagen(env, t.id, r);
+    await almacen.ponerImagen(t.id, "media/" + encodeURIComponent(t.id));
     await soltar(env, "generando:" + t.id);
     await marcarReintento(env, t.id, 0);
     hechas++;
@@ -117,9 +176,17 @@ export async function crearPiezasAnuncio(env, semana) {
   if (hechas) await avanzarYGuardar(almacen, semana, env);
   return hechas;
 }
+// Imagen guardada: formato actual ("imagen:<id>") o el de la versión
+// anterior en producción ("img:<id>" + "img:<id>:mime").
 async function leerImagen(env, id) {
-  const txt = env && env.CONTROL ? await env.CONTROL.get("imagen:" + id) : imagenesLocal.get(id);
-  return txt ? JSON.parse(txt) : null;
+  if (!(env && env.CONTROL)) {
+    const txt = imagenesLocal.get(id);
+    return txt ? JSON.parse(txt) : null;
+  }
+  const txt = await env.CONTROL.get("imagen:" + id);
+  if (txt) return JSON.parse(txt);
+  const b64 = await env.CONTROL.get("img:" + id);
+  return b64 ? { data: b64, mime: (await env.CONTROL.get("img:" + id + ":mime")) || "image/png" } : null;
 }
 
 // Agentes a los que se les puede escribir instrucciones desde su ficha.
@@ -147,8 +214,19 @@ async function asegurarPlanSemanal(almacen, semana, env) {
     return;
   }
   if (await yaSembrada(env, semana)) return;
-  await almacen.guardarTrabajos(crearPlanSemanal(semana));
+  await almacen.guardarTrabajos(crearPlanSemanal(semana, { temasGanadores: await ganadores(env) }));
   await marcarSembrada(env, semana);
+}
+
+// Temas que mejor rindieron (memoria de Métricas): el plan los prioriza.
+async function ganadores(env) {
+  return temasGanadores(await leerKV(env, "metricas:historial", []));
+}
+async function leerKV(env, clave, porDefecto) {
+  if (!(env && env.CONTROL)) return porDefecto;
+  const txt = await env.CONTROL.get(clave);
+  if (!txt) return porDefecto;
+  try { return JSON.parse(txt); } catch { return porDefecto; }
 }
 
 // Últimos 4 caracteres de una clave, como los muestra AI Studio: sirven
@@ -210,6 +288,16 @@ async function verificarApis(env) {
   // Places API) para confirmar que la API sirve para buscar negocios.
   const claveMaps = await claveKV("google-maps");
   if (claveMaps) resultados.push(await verificarGoogleMaps(claveMaps));
+  if (tokenMeta) {
+    try {
+      const r = await fetch(`https://graph.facebook.com/${META.version}/${META.igId}?fields=username,followers_count,media_count&access_token=` + encodeURIComponent(tokenMeta), { signal: AbortSignal.timeout(15000) });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) resultados.push({ id: "instagram-datos", nombre: "Instagram @solvatek.cl (datos reales)", ok: true, detalle: `@${d.username}: ${d.followers_count} seguidores, ${d.media_count} publicaciones. Métricas y el Publicador pueden usar la cuenta.` });
+      else resultados.push({ id: "instagram-datos", nombre: "Instagram @solvatek.cl (datos reales)", ok: false, detalle: "El token no pudo leer la cuenta de Instagram: revisa los permisos de la app de Meta." });
+    } catch {
+      resultados.push({ id: "instagram-datos", nombre: "Instagram @solvatek.cl (datos reales)", ok: false, detalle: "Sin respuesta de Meta al leer Instagram." });
+    }
+  }
   const claveGemini = await claveKV("gemini");
   if (claveGemini) resultados.push(await verificarGemini(claveGemini));
   for (const c of getEstado(env).conectores) {
@@ -382,6 +470,24 @@ async function cargarControl(env) {
   e.trabajos = await almacen.listarTrabajos(e.semana);
   e.publicados = await almacen.hashesPublicados();
   e.reintentos = await leerReintentos(env, e.trabajos);
+  await cargarCrecimiento(env, e);
+}
+
+// Datos que no son trabajos de la cola: prospectos, métricas reales,
+// informe del lunes, radar, visitas y contactos del sitio (KV).
+async function cargarCrecimiento(env, e) {
+  e.prospectos = await leerKV(env, "prospectos", []);
+  e.listaSeguir = construirListaSeguir(e.prospectos);
+  e.seguimientosPendientes = seguimientosPendientes(e.prospectos);
+  e.historialMetricas = await leerKV(env, "metricas:historial", []);
+  e.rendimiento = resumenRendimiento(e.historialMetricas);
+  e.informeSemanal = await leerKV(env, "informe", null);
+  e.radarCompetencia = await leerKV(env, "radar", []);
+  e.webVisitas = await leerKV(env, "web:visitas", null);
+  const contactos = await leerKV(env, "contactos_web", []);
+  e.contactosWeb = contactos.filter((c) => !c.pais || c.pais === "CL");
+  e.contactosWebTotal = contactos.length;
+  e.registroPublicacion = { ...registroVacio(), ...(await leerKV(env, "pub:registro", {})) };
 }
 // Escrituras separadas por clave: pausar nunca reescribe la lista de
 // desconectados ni al revés. Así, una lectura KV aún no propagada en un
@@ -411,13 +517,148 @@ async function limpiarImagenesPost(env, almacen, post) {
   for (const t of piezas) { delete t.imagen; t.imagenBorrada = true; }
 }
 
+// --- Publicador real ---
+// Publica en Instagram y Facebook los posts que aprobaste («aprobado»),
+// con el veredicto de calidad, la ventana 09:00–21:00 y los topes de
+// Meta. Sin token de Meta en Conectores, el post espera con el motivo.
+const FALTA_TOKEN = "falta el token de la Página de Meta en Conectores (Instagram o Facebook)";
+export async function ejecutarPublicacion(env, { soloId = null, ahora = new Date(), fetchFn = fetch, baseUrl = urlPublica(env) } = {}) {
+  const e = getEstado(env);
+  if (e.pausado || e.inicioFresco) return { ok: true, omitido: e.pausado ? "sistema en pausa" : "inicio fresco" };
+  const almacen = crearAlmacen(env);
+  const trabajos = await almacen.listarTrabajos(e.semana);
+  const posts = trabajos.filter((t) => t.tipo === "publicacion" && t.estado === "aprobado" && (!soloId || t.id === soloId));
+  if (!posts.length) return { ok: true, sinPendientes: true };
+  const de = (post, tipo) => trabajos.find((x) => x.tema === post.tema && x.tipo === tipo) || {};
+  const fichas = posts.map((t) => {
+    const pieza = de(t, "pieza_imagen"), copy = de(t, "copy");
+    return { ...t, titular: pieza.detalle, copy: copy.detalle, hashtags: copy.hashtags || [], imagen: t.imagen || pieza.imagen, textoEnImagen: pieza.detalle, paleta: [...PALETA_MARCA] };
+  });
+  const ig = e.conectores.find((c) => c.id === "instagram");
+  const token = ig && ig.desconectado ? null : await tokenMeta(env);
+  if (!token) {
+    for (const t of posts) if (t.esperaIntervalo !== FALTA_TOKEN) {
+      await almacen.guardarPublicacion({ ...t, esperaIntervalo: FALTA_TOKEN }, "aprobado");
+      await registrarError(env, { origen: "publicador", mensaje: `«${t.tema}» está aprobado pero no puede salir: ${FALTA_TOKEN}` });
+    }
+    return { ok: false, error: FALTA_TOKEN };
+  }
+  const fallas = [];
+  const ctx = {
+    estado: { trabajos: fichas, publicados: await almacen.hashesPublicados() },
+    token, ahora, fetchFn, baseUrl,
+    registro: { ...registroVacio(), ...(await leerKV(env, "pub:registro", {})) },
+    registrarError: (_origen, mensaje) => fallas.push(mensaje),
+    // El veredicto pidió otra imagen: el Diseñador la genera de nuevo.
+    generarImagen: async (t) => {
+      const r = await generarConMotores(env, promptPiezaMarca({ titular: t.titular, tema: t.tema, eje: (TEMAS_SEMANALES.find((x) => x.tema === t.tema) || {}).eje }));
+      if (!r.ok) return null;
+      await guardarImagen(env, t.id, r);
+      return { imagenUrl: baseUrl + "/media/" + encodeURIComponent(t.id), textoEnImagen: t.titular, paleta: [...PALETA_MARCA] };
+    },
+  };
+  const resumen = await procesarColaPublicacion(ctx);
+  if (env && env.CONTROL) await env.CONTROL.put("pub:registro", JSON.stringify(ctx.registro));
+  let historial = await leerKV(env, "metricas:historial", []);
+  let historialCambio = false;
+  for (const f of fichas) {
+    const original = posts.find((p) => p.id === f.id);
+    const guardado = { ...original };
+    for (const k of ["estado", "imagenUrl", "generaciones", "esperaIntervalo", "publicacionId", "link", "publicacionFacebookId", "linkFacebook", "publicadoEn", "motivoBloqueo"]) {
+      if (f[k] === undefined) delete guardado[k];
+      else guardado[k] = f[k];
+    }
+    if (f.estado === "bloqueado") guardado.motivoRechazo = "Bloqueado por el Publicador: " + f.motivoBloqueo;
+    if (JSON.stringify(guardado) === JSON.stringify(original)) continue;
+    await almacen.guardarPublicacion(guardado, "aprobado");
+    if (guardado.estado === "publicado") {
+      await limpiarImagenesPost(env, almacen, guardado);
+      if (guardado.publicacionId && !historial.some((x) => x.mediaId === guardado.publicacionId)) {
+        historial = registrarEnHistorial(historial, { trabajoId: guardado.id, fechaISO: guardado.publicadoEn, tema: guardado.tema, eje: (TEMAS_SEMANALES.find((x) => x.tema === guardado.tema) || {}).eje || "", formato: "post", mediaId: guardado.publicacionId, link: guardado.link || null, linkFacebook: guardado.linkFacebook || null, metricas: null });
+        historialCambio = true;
+      }
+    }
+  }
+  if (historialCambio && env && env.CONTROL) await env.CONTROL.put("metricas:historial", JSON.stringify(historial));
+  for (const m of fallas) await registrarError(env, { origen: "publicador", mensaje: m });
+  e.trabajos = await almacen.listarTrabajos(e.semana);
+  return { ok: true, resumen };
+}
+
+// --- Prospector: búsqueda real en Google Maps ---
+export async function ejecutarProspeccion(env, { fetchFn = fetch } = {}) {
+  const clave = await claveConector(env, "google-maps");
+  if (!clave) return { ok: false, error: "falta la API de Google Maps (Places) en Conectores" };
+  const e = getEstado(env);
+  let fichas;
+  try {
+    fichas = await buscarProspectos({ clave, fetchFn, fechaISO: e.semana });
+  } catch (err) {
+    await registrarError(env, { origen: "prospector", mensaje: "La búsqueda de clientes falló: " + String((err && err.message) || err) });
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+  fichas = fusionarProspectos(await leerKV(env, "prospectos", []), fichas);
+  if (env && env.CONTROL) await env.CONTROL.put("prospectos", JSON.stringify(fichas));
+  e.prospectos = fichas;
+  e.listaSeguir = construirListaSeguir(fichas);
+  e.seguimientosPendientes = seguimientosPendientes(fichas);
+  // Los trabajos de la semana de Crecimiento y Prospector quedan listos para revisar.
+  const almacen = crearAlmacen(env);
+  const resumen = `${fichas.length} negocios encontrados en Google Maps, con la oferta para cada uno: revísalos en Analíticas → Captación.`;
+  const cambios = (await almacen.listarTrabajos(e.semana))
+    .filter((t) => ["recoleccion_prospectos", "analisis_prospectos"].includes(t.tipo) && ["en_cola", "trabajando", "bloqueado"].includes(t.estado))
+    .map((t) => ({ ...t, estado: "esperando_aprobacion", desde: t.estado, detalle: resumen, motivoRechazo: undefined }));
+  if (cambios.length) await almacen.actualizarEstados(cambios);
+  return { ok: true, cantidad: fichas.length };
+}
+
+// --- Interacción: responde comentarios con textos fijos revisados ---
+export async function ejecutarComentarios(env, { fetchFn = fetch } = {}) {
+  const e = getEstado(env);
+  if (e.pausado || e.inicioFresco) return { ok: true, omitido: "en pausa o inicio fresco" };
+  const token = await tokenMeta(env);
+  if (!token) return { ok: false, error: "sin token de Meta" };
+  try {
+    const propios = await leerMediaPropios({ token, fetchFn, limite: 10 });
+    const historial = await leerKV(env, "metricas:historial", []);
+    const mediaIds = [...new Set([...propios.map((m) => m.id), ...historial.map((x) => x.mediaId).filter(Boolean)])];
+    if (!mediaIds.length) return { ok: true, sinMedios: true };
+    const { resumen, registro, respondidos } = await procesarComentarios({
+      token, fetchFn, mediaIds,
+      respondidos: await leerKV(env, "comentarios:respondidos", []),
+      registro: await leerKV(env, "comentarios:registro", null),
+      fechaHoy: partesFechaSantiago(new Date()).fechaISO,
+    });
+    if (env && env.CONTROL) {
+      await env.CONTROL.put("comentarios:registro", JSON.stringify(registro));
+      await env.CONTROL.put("comentarios:respondidos", JSON.stringify(respondidos));
+    }
+    for (const m of resumen.errores) await registrarError(env, { origen: "interaccion", mensaje: m });
+    return { ok: true, resumen };
+  } catch (err) {
+    await registrarError(env, { origen: "interaccion", mensaje: "La respuesta de comentarios falló: " + String((err && err.message) || err) });
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+}
+
+// --- Métricas: mide las publicaciones reales del historial ---
+export async function ejecutarMetricas(env, { fetchFn = fetch } = {}) {
+  const historial = await leerKV(env, "metricas:historial", []);
+  if (!historial.length) return { ok: true, sinHistorial: true };
+  const token = await tokenMeta(env);
+  if (!token) return { ok: false, error: "sin token de Meta" };
+  const mediciones = await leerMetricasDePublicaciones(historial, { token, fetchFn });
+  const nuevo = actualizarHistorial(historial, mediciones);
+  if (env && env.CONTROL) await env.CONTROL.put("metricas:historial", JSON.stringify(nuevo));
+  return { ok: true, medidas: Object.keys(mediciones).length };
+}
+
 // Guarda en el almacén la decisión que ya validó cola.js.
 async function decidirYGuardar(env, id, r, motivo = "") {
   if (!r.ok) return json(r, 400);
   const almacen = crearAlmacen(env);
   const g = await almacen.decidir(r.trabajo, motivo);
   if (!g.ok) return json(g, 409);
-  if (r.trabajo.tipo === "publicacion" && r.trabajo.estado === "publicado") await limpiarImagenesPost(env, almacen, r.trabajo);
   return json(r);
 }
 
@@ -492,6 +733,44 @@ const worker = {
         },
       });
     }
+    // Imágenes de las piezas: públicas, porque Meta las descarga al publicar.
+    const media = ruta.match(/^\/media\/([^/]+)$/);
+    if (media && request.method === "GET") {
+      const id = decodeURIComponent(media[1]);
+      const d = id.includes("..") ? null : await leerImagen(env, id);
+      if (!d) return new Response("imagen no encontrada (se borra tras publicar o a los 30 días)", { status: 404 });
+      const bytes = Uint8Array.from(atob(d.data), (c) => c.charCodeAt(0));
+      return new Response(bytes, { headers: { "content-type": d.mime || "image/png", "cache-control": "public, max-age=86400" } });
+    }
+    // Sitio solvatek.cl: visitas (solo Chile) y mensajes del formulario.
+    if (ruta === "/api/web/visita" && request.method === "POST") {
+      if (env.CONTROL) {
+        try {
+          const d = JSON.parse(await request.text());
+          const pais = (request.cf && request.cf.country) || d.pais || null;
+          const registro = registrarVisita(await leerKV(env, "web:visitas", null) || registroVisitasVacio(), {
+            fecha: new Date(), origen: clasificarOrigen({ url: d.url || "", referrer: d.referrer || "" }), url: d.url || "", pais,
+          });
+          await env.CONTROL.put("web:visitas", JSON.stringify(registro));
+        } catch {}
+      }
+      return new Response(null, { status: 204 });
+    }
+    if (ruta === "/api/web/contacto" && request.method === "POST") {
+      // El formulario del sitio firma con WEBHOOK_WEB_SECRET (no es una API:
+      // es la contraseña compartida entre solvatek.cl y este Worker).
+      if (env.WEBHOOK_WEB_SECRET && request.headers.get("x-webhook-secret") !== env.WEBHOOK_WEB_SECRET) return json({ ok: false, error: "secreto inválido" }, 401);
+      const d = await request.json().catch(() => null);
+      const v = validarContacto(d || {});
+      if (!v.ok) return json({ ok: false, error: v.error }, 400);
+      if (!env.CONTROL) return json({ ok: false, error: "sin KV de control" }, 500);
+      const previos = await leerKV(env, "contactos_web", []);
+      previos.unshift({ ...v.contacto, fecha: new Date().toISOString(), pais: (d && d.pais) || (request.cf && request.cf.country) || null });
+      if (previos.length > 200) previos.length = 200;
+      await env.CONTROL.put("contactos_web", JSON.stringify(previos));
+      return json({ ok: true });
+    }
+
     if (ruta.startsWith("/api/") && !sesionValida(request, env, token)) {
       return json({ ok: false, error: "Inicia sesión para usar el panel" }, 401);
     }
@@ -504,18 +783,23 @@ const worker = {
       // El Diseñador atiende el encargo de Publicidad en segundo plano: la
       // generación tarda y no debe frenar el panel.
       const e = getEstado(env);
-      if (!e.pausado && !e.inicioFresco && e.trabajos.some((t) => t.tipo === "pieza_anuncio" && t.estado === "trabajando" && !t.imagen)) {
-        await tareaDeFondo(ctx, env, crearPiezasAnuncio(env, e.semana));
+      if (!e.pausado && !e.inicioFresco && e.trabajos.some((t) => (t.tipo === "pieza_anuncio" || t.tipo === "pieza_imagen") && t.estado === "trabajando" && !t.imagen)) {
+        await tareaDeFondo(ctx, env, crearPiezasPendientes(env, e.semana, { max: 1 }));
         if (!ctx) e.trabajos = await crearAlmacen(env).listarTrabajos(e.semana);
       }
       return json(getEstado(env));
     }
-    const imagen = ruta.match(/^\/api\/imagen\/([^/]+)$/);
-    if (imagen && request.method === "GET") {
-      const d = await leerImagen(env, decodeURIComponent(imagen[1]));
-      if (!d) return json({ ok: false, error: "imagen no encontrada (se borra tras publicar o a los 30 días)" }, 404);
-      const bytes = Uint8Array.from(atob(d.data), (c) => c.charCodeAt(0));
-      return new Response(bytes, { headers: { "content-type": d.mime || "image/png", "cache-control": "private, max-age=3600" } });
+    if (ruta === "/api/prospectar" && request.method === "POST") {
+      // Siempre 200: el panel muestra el motivo si falta la API.
+      return json(await ejecutarProspeccion(env));
+    }
+    if (ruta === "/api/prospecto/estado" && request.method === "POST") {
+      const { placeId, estadoCRM } = await request.json();
+      const prospectos = await leerKV(env, "prospectos", []);
+      const r = fijarEstadoProspecto(prospectos, placeId, estadoCRM);
+      if (!r.ok) return json(r, 400);
+      if (env.CONTROL) await env.CONTROL.put("prospectos", JSON.stringify(prospectos));
+      return json({ ok: true, prospecto: r.prospecto });
     }
     if (ruta === "/api/trabajos") return json(getEstado(env).trabajos);
     if (ruta === "/api/aprobaciones") {
@@ -528,7 +812,7 @@ const worker = {
       // se genera el plan semanal completo en ese momento.
       if (!pausar && e.inicioFresco) {
         const almacen = crearAlmacen(env);
-        await almacen.guardarTrabajos(crearPlanSemanal(e.semana));
+        await almacen.guardarTrabajos(crearPlanSemanal(e.semana, { temasGanadores: await ganadores(env) }));
         e.trabajos = await almacen.listarTrabajos(e.semana);
         e.inicioFresco = false;
         if (env.CONTROL) await env.CONTROL.delete("inicio_fresco");
@@ -594,7 +878,11 @@ const worker = {
       const igOff = getEstado(env).conectores.find((c) => c.id === "instagram");
       const esPost = (getEstado(env).trabajos.find((t) => t.id === id) || {}).tipo === "publicacion";
       if (esPost && igOff && igOff.desconectado) return json({ ok: false, error: "Instagram está desconectado: reconéctalo para publicar" }, 423);
-      return decidirYGuardar(env, id, aprobar(getEstado(env), id));
+      const r = aprobar(getEstado(env), id);
+      const resp = await decidirYGuardar(env, id, r);
+      if (!(r.ok && esPost && resp.status === 200)) return resp;
+      const pub = await ejecutarPublicacion(env, { soloId: id, baseUrl: urlPublica(env) });
+      return json({ ...r, publicacion: pub });
     }
     if (ruta === "/api/rechazar" && request.method === "POST") {
       if (getEstado(env).pausado) return json({ ok: false, error: "Sistema en pausa: reanúdalo para rechazar" }, 423);
@@ -682,11 +970,13 @@ const worker = {
       const { id } = await request.json();
       const e = getEstado(env);
       if (!e.agentes.some((a) => a.id === id)) return json({ ok: false, error: "agente no encontrado" }, 404);
-      const plan = crearPlanSemanal(e.semana).map((t, i) => ({ ...t, orden: i }));
-      const suyos = plan.filter((t) => t.agente === id);
-      if (!suyos.length) return json({ ok: false, error: "este agente no tiene trabajo en el plan de la semana" }, 400);
       const almacen = crearAlmacen(env);
       const actuales = await almacen.listarTrabajos(e.semana);
+      // Los mismos temas que ya tiene la semana, para que los ids calcen.
+      const temasSemana = [...new Set(actuales.filter((t) => t.tipo === "publicacion").map((t) => t.tema))];
+      const plan = crearPlanSemanal(e.semana, { temasGanadores: temasSemana }).map((t, i) => ({ ...t, orden: i }));
+      const suyos = plan.filter((t) => t.agente === id);
+      if (!suyos.length) return json({ ok: false, error: "este agente no tiene trabajo en el plan de la semana" }, 400);
       // Lo publicado no se rehace: ni el post ni las piezas que lo formaron.
       const cierre = (t) => t.tipo === "publicacion" || t.tipo === "campana";
       const temasPublicados = new Set(actuales.filter((t) => t.tipo === "publicacion" && t.estado === "publicado").map((t) => t.tema));
@@ -705,7 +995,7 @@ const worker = {
       }
       if (!e.pausado) {
         await avanzarYGuardar(almacen, e.semana, env);
-        await tareaDeFondo(ctx, env, crearPiezasAnuncio(env, e.semana));
+        await tareaDeFondo(ctx, env, crearPiezasPendientes(env, e.semana, { max: 1 }));
       }
       e.trabajos = await almacen.listarTrabajos(e.semana);
       return json({ ok: true, reiniciados: nuevos.length, postsVueltos: posts.length, conservados: suyos.length - nuevos.length, pausado: e.pausado });
@@ -762,11 +1052,27 @@ const worker = {
     return json({ error: "panel no disponible en este entorno" }, 404);
   },
 
-  // Tarea programada (wrangler.toml: lunes 12:00 UTC, ~09:00 Santiago).
+  // Tareas programadas (wrangler.toml):
+  // - lunes 12:00 UTC (~09:00 Santiago): plan de la semana, búsqueda de
+  //   clientes, radar de competencia e informe semanal;
+  // - cada 30 minutos: piezas pendientes, publicación de lo aprobado,
+  //   respuestas a comentarios y medición de lo publicado.
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(orquestarSemana(env)
-      .then((r) => console.log("Orquestador semanal:", JSON.stringify(r)))
-      .catch((err) => registrarError(env, { origen: "cron", mensaje: "El Orquestador del lunes falló: " + String((err && err.message) || err), detalle: err && err.stack })));
+    const lunes = controller && controller.cron === "0 12 * * 1";
+    const paso = (nombre, fn) => fn().catch((err) => registrarError(env, { origen: "cron", mensaje: `${nombre} falló: ` + String((err && err.message) || err), detalle: err && err.stack }));
+    const trabajo = (async () => {
+      if (lunes) await paso("El Orquestador del lunes", async () => console.log("Orquestador semanal:", JSON.stringify(await orquestarSemana(env))));
+      await paso("La carga del estado", () => cargarControl(env));
+      const e = getEstado(env);
+      if (e.pausado || e.inicioFresco) return;
+      if (lunes) await paso("El informe del lunes", () => informeDelLunes(env));
+      await paso("El Diseñador", () => crearPiezasPendientes(env, e.semana));
+      await paso("El Publicador", () => ejecutarPublicacion(env));
+      await paso("Las respuestas a comentarios", () => ejecutarComentarios(env));
+      await paso("Métricas", () => ejecutarMetricas(env));
+    })();
+    if (ctx && ctx.waitUntil) ctx.waitUntil(trabajo);
+    await trabajo;
   },
 };
 export default worker;
@@ -783,7 +1089,48 @@ export async function orquestarSemana(env) {
   const antes = (await almacen.listarTrabajos(semana)).length;
   await asegurarPlanSemanal(almacen, semana, env);
   const avanzados = await avanzarYGuardar(almacen, semana, env);
-  await crearPiezasAnuncio(env, semana);
   const despues = (await almacen.listarTrabajos(semana)).length;
   return { semana, sembrado: despues > antes, trabajos: despues, avanzados };
+}
+
+// Lunes: búsqueda de clientes, seguidores nuevos, radar de competencia e
+// informe semanal. El informe deja listo el trabajo de Métricas.
+export async function informeDelLunes(env, { fetchFn = fetch } = {}) {
+  const e = getEstado(env);
+  const almacen = crearAlmacen(env);
+  const semanaPasada = new Date(Date.parse(e.semana + "T00:00:00Z") - 7 * 864e5).toISOString().slice(0, 10);
+  const trabajosPrevios = await almacen.listarTrabajos(semanaPasada);
+  if (await claveConector(env, "google-maps")) await ejecutarProspeccion(env, { fetchFn });
+  const token = await tokenMeta(env);
+  let seguidoresNuevos = null;
+  let radar = await leerKV(env, "radar", []);
+  if (token) {
+    try {
+      const actuales = await leerSeguidores({ token, fetchFn });
+      const base = await leerKV(env, "metricas:seguidores", null);
+      if (actuales !== null) {
+        if (base && typeof base.cantidad === "number") seguidoresNuevos = actuales - base.cantidad;
+        if (env && env.CONTROL) await env.CONTROL.put("metricas:seguidores", JSON.stringify({ cantidad: actuales, fecha: new Date().toISOString() }));
+      }
+    } catch {}
+    try {
+      radar = await leerCompetencia({ token, fetchFn, cuentas: CUENTAS_COMPETENCIA });
+      if (env && env.CONTROL) await env.CONTROL.put("radar", JSON.stringify(radar));
+    } catch (err) {
+      await registrarError(env, { origen: "metricas", mensaje: "El radar de competencia falló: " + String((err && err.message) || err) });
+    }
+  }
+  const informe = armarInformeSemanal({
+    semana: semanaPasada, trabajos: trabajosPrevios,
+    historial: await leerKV(env, "metricas:historial", []),
+    prospectos: await leerKV(env, "prospectos", []),
+    seguidoresNuevos, radar,
+  });
+  if (env && env.CONTROL) await env.CONTROL.put("informe", JSON.stringify(informe));
+  const resumen = `Informe de la semana del ${semanaPasada}: ${informe.publicaciones.length} publicaciones reales, ${informe.prospectosNuevos} prospectos nuevos${seguidoresNuevos === null ? "" : `, ${seguidoresNuevos} seguidores nuevos`}. Detalle en Analíticas.`;
+  const cambios = (await almacen.listarTrabajos(e.semana))
+    .filter((t) => t.tipo === "informe_semanal" && ["en_cola", "trabajando", "bloqueado"].includes(t.estado))
+    .map((t) => ({ ...t, estado: "esperando_aprobacion", desde: t.estado, detalle: resumen, motivoRechazo: undefined }));
+  if (cambios.length) await almacen.actualizarEstados(cambios);
+  return informe;
 }

@@ -1,0 +1,153 @@
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import worker, { ejecutarPublicacion, ejecutarProspeccion, generarConMotores } from "../src/index.js";
+import { almacenMemoria, _vaciarMemoria } from "../src/almacen.js";
+import { listarErrores, _vaciarErrores } from "../src/errores.js";
+import { TEMAS_SEMANALES } from "../src/cola.js";
+import { veredictoPublicador, PALETA_MARCA } from "../src/publicacion.js";
+
+beforeEach(() => { _vaciarMemoria(); _vaciarErrores(); });
+
+function kvDe(inicial = {}) {
+  const kv = new Map(Object.entries(inicial));
+  return { kv, CONTROL: { get: async (k) => kv.get(k) ?? null, put: async (k, v) => void kv.set(k, v), delete: async (k) => void kv.delete(k) } };
+}
+async function api(env, ruta, cuerpo) {
+  const init = cuerpo === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) };
+  const r = await worker.fetch(new Request("http://local" + ruta, init), env);
+  return { status: r.status, datos: await r.json().catch(() => null) };
+}
+// Graph API de mentira: registra cada llamada y responde como Meta.
+function metaFalsa() {
+  const llamadas = [];
+  const fetchFn = async (url, init = {}) => {
+    const u = String(url);
+    llamadas.push({ url: u, body: init.body ? String(init.body) : "" });
+    if (u.includes("/media_publish")) return new Response(JSON.stringify({ id: "ig-media-1" }));
+    if (u.includes("/media")) return new Response(JSON.stringify({ id: "contenedor-1" }));
+    if (u.includes("permalink")) return new Response(JSON.stringify({ permalink: "https://www.instagram.com/p/abc/" }));
+    if (u.includes("/photos")) return new Response(JSON.stringify({ id: "foto-1", post_id: "pagina_post-1" }));
+    return new Response(JSON.stringify({}));
+  };
+  return { llamadas, fetchFn };
+}
+// Deja un post aprobado: genera las piezas sin plantilla y aprueba todo el tema.
+async function postAprobado(env) {
+  await api(env, "/api/pausa", { pausar: false });
+  const sinImagen = (await api(env, "/api/trabajos")).datos.filter((t) => t.tipo === "pieza_imagen" && !t.imagen);
+  await almacenMemoria.guardarTrabajos(sinImagen.map((t) => ({ ...t, estado: "trabajando", imagen: "media/" + t.id, motivoRechazo: undefined })), { reemplazar: true });
+  for (const t of sinImagen) await env.CONTROL.put("imagen:" + t.id, JSON.stringify({ mime: "image/jpeg", data: "AAAA" }));
+  const pend = (await api(env, "/api/aprobaciones")).datos;
+  const tema = pend.find((x) => x.tipo === "pieza_imagen").tema;
+  for (const t of pend.filter((x) => x.tema === tema)) await api(env, "/api/aprobar", { id: t.id });
+  const post = (await api(env, "/api/aprobaciones")).datos.find((x) => x.tema === tema && x.tipo === "publicacion");
+  assert.ok(post, "el post queda listo para decidir");
+  return post;
+}
+const MEDIODIA_SANTIAGO = new Date("2026-12-07T15:00:00Z"); // lunes 12:00 en Santiago
+const NOCHE_SANTIAGO = new Date("2026-12-08T03:00:00Z"); // 00:00 en Santiago
+
+test("aprobar un post sin token de Meta lo deja aprobado con el motivo y en Errores", async () => {
+  const env = kvDe();
+  const post = await postAprobado(env);
+  const r = await api(env, "/api/aprobar", { id: post.id });
+  assert.equal(r.status, 200);
+  assert.equal(r.datos.publicacion.ok, false);
+  const t = (await api(env, "/api/trabajos")).datos.find((x) => x.id === post.id);
+  assert.equal(t.estado, "aprobado");
+  assert.match(t.esperaIntervalo, /token de la Página de Meta/);
+  assert.ok((await listarErrores({})).some((e) => e.origen === "publicador"));
+});
+
+test("con token, el Publicador publica en Instagram y Facebook, guarda el link y borra la imagen generada", async () => {
+  // Se aprueba antes de pegar el token (así la prueba no llama a Meta de verdad).
+  const env = kvDe();
+  const post = await postAprobado(env);
+  await api(env, "/api/aprobar", { id: post.id });
+  await env.CONTROL.put("clave:instagram", "EAA-token-de-prueba-123456");
+  // De noche espera la ventana; al mediodía el cron lo publica.
+  const { llamadas, fetchFn } = metaFalsa();
+  const espera = await ejecutarPublicacion(env, { ahora: NOCHE_SANTIAGO, fetchFn, baseUrl: "https://panel.test" });
+  assert.equal(espera.resumen.enEspera, 1, JSON.stringify(espera) + JSON.stringify(await listarErrores({})));
+  assert.equal(llamadas.length, 0);
+  assert.match((await api(env, "/api/trabajos")).datos.find((x) => x.id === post.id).esperaIntervalo, /ventana/);
+
+  const r = await ejecutarPublicacion(env, { ahora: MEDIODIA_SANTIAGO, fetchFn, baseUrl: "https://panel.test" });
+  assert.equal(r.resumen.publicados, 1, JSON.stringify(await listarErrores({})));
+  const trabajos = (await api(env, "/api/trabajos")).datos;
+  const pub = trabajos.find((x) => x.id === post.id);
+  assert.equal(pub.estado, "publicado");
+  assert.equal(pub.link, "https://www.instagram.com/p/abc/");
+  assert.equal(pub.publicacionId, "ig-media-1");
+  assert.equal(pub.esperaIntervalo, undefined);
+  // Meta recibió la imagen pública del panel y el copy con hashtags.
+  const contenedor = llamadas.find((l) => l.url.endsWith("/media"));
+  assert.match(contenedor.body, /image_url=https%3A%2F%2Fpanel\.test%2F/);
+  assert.match(decodeURIComponent(contenedor.body), /#Solvatek/);
+  // La pieza generada se borra tras publicar; queda en el historial de Métricas.
+  const pieza = trabajos.find((x) => x.tema === post.tema && x.tipo === "pieza_imagen");
+  assert.ok(!String(pieza.imagen || "").startsWith("media/"), "la pieza generada ya no apunta a su imagen");
+  assert.equal(env.kv.has("imagen:" + pieza.id), false);
+  assert.equal(JSON.parse(env.kv.get("metricas:historial")).length, 1);
+  // No se publica dos veces.
+  const otra = await ejecutarPublicacion(env, { ahora: new Date(MEDIODIA_SANTIAGO.getTime() + 5 * 3600e3), fetchFn, baseUrl: "https://panel.test" });
+  assert.equal(otra.sinPendientes, true);
+});
+
+test("en pausa el Publicador no publica nada", async () => {
+  const env = kvDe();
+  const post = await postAprobado(env);
+  await api(env, "/api/aprobar", { id: post.id });
+  await env.CONTROL.put("clave:instagram", "EAA-token-de-prueba-123456");
+  await api(env, "/api/pausa", { pausar: true });
+  const { llamadas, fetchFn } = metaFalsa();
+  const r = await ejecutarPublicacion(env, { ahora: MEDIODIA_SANTIAGO, fetchFn });
+  assert.equal(r.omitido, "sistema en pausa");
+  assert.equal(llamadas.length, 0);
+});
+
+test("las imágenes de las piezas se sirven públicas en /media (Meta las descarga)", async () => {
+  const env = kvDe({ "imagen:p1": JSON.stringify({ mime: "image/jpeg", data: "AAAA" }), "img:viejo": "AAAA", "img:viejo:mime": "image/png" });
+  const r = await worker.fetch(new Request("http://local/media/p1"), env);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("content-type"), "image/jpeg");
+  const viejo = await worker.fetch(new Request("http://local/media/viejo"), env);
+  assert.equal(viejo.headers.get("content-type"), "image/png");
+  assert.equal((await worker.fetch(new Request("http://local/media/no-existe"), env)).status, 404);
+});
+
+test("formulario del sitio: valida, exige el secreto y el panel solo muestra contactos de Chile", async () => {
+  const env = { ...kvDe(), WEBHOOK_WEB_SECRET: "s3creto" };
+  const enviar = (cuerpo, secreto = "s3creto") => worker.fetch(new Request("http://local/api/web/contacto", { method: "POST", headers: { "content-type": "application/json", "x-webhook-secret": secreto }, body: JSON.stringify(cuerpo) }), env);
+  assert.equal((await enviar({ nombre: "Ana", email: "ana@pyme.cl", mensaje: "Quiero una web" }, "otro")).status, 401);
+  assert.equal((await enviar({ nombre: "", email: "x", mensaje: "" })).status, 400);
+  assert.equal((await enviar({ nombre: "Ana", email: "ana@pyme.cl", mensaje: "Quiero una web para mi tienda", pais: "CL" })).status, 200);
+  assert.equal((await enviar({ nombre: "Bob", email: "bob@x.com", mensaje: "Hello there friend", pais: "US" })).status, 200);
+  const e = (await api(env, "/api/estado")).datos;
+  assert.equal(e.contactosWeb.length, 1);
+  assert.equal(e.contactosWeb[0].nombre, "Ana");
+});
+
+test("sin la API de Google Maps la búsqueda de clientes avisa qué falta", async () => {
+  const r = await ejecutarProspeccion(kvDe());
+  assert.equal(r.ok, false);
+  assert.match(r.error, /Google Maps/);
+});
+
+test("el Diseñador usa FLUX de Cloudflare primero y Gemini si falla", async () => {
+  const conAI = await generarConMotores({ AI: { run: async () => ({ image: "QUJD" }) } }, "prompt");
+  assert.equal(conAI.ok, true);
+  assert.match(conAI.motor, /FLUX/);
+  const sinNada = await generarConMotores({ ...kvDe(), AI: { run: async () => { throw new Error("capacidad"); } } }, "prompt");
+  assert.equal(sinNada.ok, false);
+  assert.match(sinNada.error, /FLUX de Cloudflare falló: capacidad/);
+  assert.match(sinNada.error, /Gemini no tiene API/);
+});
+
+test("los 15 temas del plan pasan el veredicto del Publicador", () => {
+  assert.equal(TEMAS_SEMANALES.length, 15);
+  for (const t of TEMAS_SEMANALES) {
+    const v = veredictoPublicador({ titular: t.titular, copy: t.copy, hashtags: t.hashtags, imagenUrl: "https://x/y", textoEnImagen: t.titular, paleta: PALETA_MARCA });
+    assert.equal(v.aprobado, true, t.tema + ": " + v.motivos.map((m) => m.texto).join("; "));
+  }
+});

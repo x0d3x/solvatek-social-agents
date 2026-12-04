@@ -43,24 +43,9 @@ test("una excepción en una ruta queda registrada y responde 500", async () => {
   assert.ok(datos.some((e) => e.origen === "servidor" && /\/api\/(aprobar|rechazar)/.test(e.ruta)));
 });
 
-test("al publicar un post se borran sus imágenes generadas, no las plantillas", async () => {
+test("las plantillas no cuentan como imágenes generadas", () => {
   assert.equal(esImagenGenerada("assets/post-web.png"), false);
-  assert.equal(esImagenGenerada("generadas/abc.png"), true);
-  await api("/api/reiniciar", {});
-  await api("/api/pausa", { pausar: false });
-  const trabajos = (await api("/api/trabajos")).datos;
-  const tema = trabajos.find((t) => t.tipo === "publicacion").tema;
-  // La pieza de este tema simula una imagen generada.
-  const pieza = trabajos.find((t) => t.tema === tema && t.tipo === "pieza_imagen");
-  await almacenMemoria.guardarTrabajos([{ ...pieza, imagen: "generadas/" + pieza.id + ".png" }], { reemplazar: true });
-  const otra = trabajos.find((t) => t.tema !== tema && t.tipo === "pieza_imagen");
-  for (const t of (await api("/api/aprobaciones")).datos.filter((x) => x.tema === tema)) await api("/api/aprobar", { id: t.id });
-  const post = (await api("/api/aprobaciones")).datos.find((x) => x.tema === tema && x.tipo === "publicacion");
-  assert.ok(post, "el post queda listo para decidir");
-  assert.equal((await api("/api/aprobar", { id: post.id })).status, 200);
-  const despues = (await api("/api/trabajos")).datos;
-  assert.equal(despues.find((t) => t.id === pieza.id).imagen, undefined);
-  assert.equal(despues.find((t) => t.id === otra.id).imagen, otra.imagen);
+  assert.equal(esImagenGenerada("media/abc"), true);
 });
 
 test("cada agente declara sus APIs y todas existen en Conectores; Ideogram ya no está", () => {
