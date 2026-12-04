@@ -296,3 +296,35 @@ tr:last-child td { border-bottom: 0; }
 .instrucciones textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; font: inherit; font-size: 13px; resize: vertical; }
 .fila-instrucciones { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; }
 .instrucciones .ayuda { margin: 0; font-size: 12px; color: var(--suave); }
+
+/* ---------- Aprobaciones por post (equipo del post) ---------- */
+.post-equipo { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(220px, 320px) 1fr; }
+.post-visual { border-right: 1px solid var(--borde); }
+.sin-imagen { aspect-ratio: 4 / 5; display: grid; place-items: center; color: var(--suave); background: var(--fondo); font-size: 13px; }
+.post-cadena { padding: 16px; min-width: 0; }
+.post-cadena h3 { margin: 0 0 8px; font-size: 18px; }
+.progreso-post { height: 6px; border-radius: 999px; background: var(--fondo); overflow: hidden; }
+.progreso-post span { display: block; height: 100%; background: var(--naranjo); }
+.post-cadena .ayuda { margin: 6px 0 10px; font-size: 12px; color: var(--suave); }
+.btn-todo { margin-bottom: 10px; flex: none; min-height: 36px; padding: 6px 16px; }
+.pasos { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; position: relative; }
+.paso-post { position: relative; padding: 10px 0 10px 18px; border-left: 2px solid var(--borde); margin-left: 14px; }
+.paso-post::before { content: ""; position: absolute; left: -7px; top: 18px; width: 12px; height: 12px; border-radius: 50%; background: var(--gris-luz); border: 2px solid #fff; }
+.paso-post.est-esperando_aprobacion::before { background: var(--ambar); }
+.paso-post.est-aprobado::before, .paso-post.est-publicado::before { background: var(--verde); }
+.paso-post.est-rechazado::before, .paso-post.est-bloqueado::before { background: var(--rojo); }
+.paso-post.est-esperando_aprobacion { background: #FFFBF4; border-radius: 0 10px 10px 0; }
+.paso-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.paso-cab .chip { margin-left: auto; }
+.paso-tipo { color: var(--suave); font-size: 12px; }
+.avatar.mini { width: 26px; height: 26px; font-size: 10px; }
+.paso-cuerpo { margin: 6px 0 0 34px; }
+.paso-cuerpo p { margin: 0 0 6px; font-size: 13px; line-height: 1.45; }
+.acciones-paso { display: flex; gap: 6px; margin-top: 6px; }
+.acciones-paso .btn-aprobar, .acciones-paso .btn-rechazar { flex: 0 0 auto; min-height: 32px; padding: 4px 14px; font-size: 13px; }
+@media (max-width: 720px) {
+  .post-equipo { grid-template-columns: 1fr; }
+  .post-visual { border-right: 0; background: var(--fondo); }
+  .post-visual img { max-width: 260px; margin: 0 auto 12px; border-radius: 10px; }
+  .paso-cuerpo { margin-left: 0; }
+}
