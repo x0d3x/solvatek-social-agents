@@ -60,14 +60,15 @@ test("guardar una API con espacios internos se rechaza", async () => {
   assert.equal(kv.m.has("clave:meta-ads"), false);
 });
 
-test("al Diseñador se le pueden dejar instrucciones; a otros agentes no", async () => {
+test("a cualquier agente se le pueden dejar instrucciones; a uno que no existe, no", async () => {
   const kv = kvFalso();
   const post = (cuerpo) => worker.fetch(new Request("http://local/api/agente/instrucciones", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) }), { CONTROL: kv });
   assert.equal((await post({ id: "disenador", texto: "  Fondos más oscuros y menos texto  " })).status, 200);
   assert.equal(kv.m.get("instrucciones:disenador"), "Fondos más oscuros y menos texto");
   const d = await (await worker.fetch(new Request("http://local/api/estado"), { CONTROL: kv })).json();
   assert.equal(d.agentes.find((a) => a.id === "disenador").instrucciones, "Fondos más oscuros y menos texto");
-  assert.equal((await post({ id: "redactor", texto: "hola" })).status, 400);
+  assert.equal((await post({ id: "redactor", texto: "hola" })).status, 200);
+  assert.equal((await post({ id: "no-existe", texto: "hola" })).status, 400);
   assert.equal((await post({ id: "disenador", texto: "x".repeat(1501) })).status, 400);
   await post({ id: "disenador", texto: "" });
   assert.equal(kv.m.has("instrucciones:disenador"), false);

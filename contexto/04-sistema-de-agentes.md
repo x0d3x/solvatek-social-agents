@@ -64,6 +64,14 @@ código responde comentarios automáticamente). Problema conocido.
   también su tarea del cron.
 - Pedido de Carlos (2026-12-04): pausar Publicidad porque aún no se harán
   ads.
+- Con Publicidad en pausa, el Diseñador, el Redactor y el Guardián siguen
+  con los posts de redes sociales; solo esperan los trabajos del anuncio, y
+  su detalle lo avisa.
+- Pestaña **Agentes**: por agente, cómo trabaja, su prompt de instrucción,
+  el prompt real que envía al generador (Diseñador y Publicidad), tus
+  instrucciones (KV `instrucciones:<id>`, editables para los 17) y el botón de
+  pausa. Hoy las instrucciones se aplican al Diseñador y a Publicidad; las de
+  los demás quedan guardadas porque trabajan con reglas fijas del código.
 - El detalle de cada agente muestra «Trabaja con»: los agentes con que
   colabora y para qué (`TRABAJA_CON` en `worker/src/cola.js`).
 

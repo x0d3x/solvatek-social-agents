@@ -4,7 +4,7 @@
 // (almacen.js); la pausa, los conectores y las claves, en KV (CONTROL).
 // La memoria del Worker solo arma la vista de cada petición.
 
-import { trabajoDetenido } from "./cola.js";
+import { trabajoDetenido, AGENTES, promptBaseAgente } from "./cola.js";
 import { estadoInicial, sincronizarAgentes, crearPlanSemanal, avanzarCola, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, inicioSemana, temaAnuncio, PREFIJO_ANUNCIO, calcularTurnos } from "./cola.js";
 import { crearAlmacen } from "./almacen.js";
 import { CONFIG_RECOMENDADA, LIMITES, validarConfig } from "./config.js";
@@ -167,13 +167,14 @@ export async function crearPiezasPendientes(env, semana, { max = Infinity } = {}
   const pausados = await agentesPausados(env);
   const pendientes = (await almacen.listarTrabajos(semana)).filter((t) => (t.tipo === "pieza_anuncio" || t.tipo === "pieza_imagen") && t.estado === "trabajando" && !t.imagen && !trabajoDetenido(t, pausados));
   if (!pendientes.length || !(await generadorListo(env))) return 0;
-  const instrucciones = env && env.CONTROL ? (await env.CONTROL.get("instrucciones:disenador")) || "" : "";
+  const instrucciones = await leerInstrucciones(env, "disenador");
+  const delAnuncio = [instrucciones, await leerInstrucciones(env, "publicidad")].filter(Boolean).join(" ");
   let hechas = 0, intentos = 0;
   for (const t of pendientes) {
     if (intentos >= max) break;
     if (!(await bloqueo(env, "generando:" + t.id, 3600))) continue;
     intentos++;
-    const r = await generarConMotores(env, t.tipo === "pieza_anuncio" ? promptAnuncio(t, instrucciones) : promptPost(t, instrucciones));
+    const r = await generarConMotores(env, t.tipo === "pieza_anuncio" ? promptAnuncio(t, delAnuncio) : promptPost(t, instrucciones));
     if (!r.ok) {
       // El bloqueo queda una hora: así no se reintenta en cada visita.
       await registrarError(env, { origen: "disenador", mensaje: `El Diseñador no pudo crear la pieza «${t.tema}»`, detalle: r.error + " · se reintenta en una hora", ruta: t.id });
@@ -203,7 +204,17 @@ async function leerImagen(env, id) {
 }
 
 // Agentes a los que se les puede escribir instrucciones desde su ficha.
-const CON_INSTRUCCIONES = ["disenador"];
+const CON_INSTRUCCIONES = AGENTES.map((a) => a.id);
+// A quién se le aplican hoy las instrucciones y cómo.
+const APLICA_HOY = {
+  disenador: "Se agregan al prompt de cada imagen que genera (posts y anuncios).",
+  publicidad: "Se agregan al prompt de la pieza del anuncio que le encarga al Diseñador.",
+};
+const NO_APLICA_HOY = "Quedan guardadas. Hoy este agente trabaja con reglas fijas del código (no envía prompts a un generador); se usarán cuando pase a redactar con un modelo de texto.";
+async function leerInstrucciones(env, id) {
+  if (env && env.CONTROL) return (await env.CONTROL.get("instrucciones:" + id)) || "";
+  return (getEstado(env).instruccionesLocal || {})[id] || "";
+}
 const MAX_INSTRUCCIONES = 1500;
 
 // Marca de "esta semana ya se sembró": así, si borras todos los trabajos
@@ -1030,6 +1041,30 @@ const worker = {
       }
       e.trabajos = await almacen.listarTrabajos(e.semana);
       return json({ ok: true, reiniciados: nuevos.length, postsVueltos: posts.length, conservados: suyos.length - nuevos.length, pausado: e.pausado });
+    }
+    // Pestaña Agentes: prompt de instrucción de cada uno, el prompt real
+    // que envía (si genera algo) y tus instrucciones guardadas.
+    if (ruta === "/api/agentes/prompts" && request.method === "GET") {
+      const e = getEstado(env);
+      const nombres = Object.fromEntries(e.agentes.map((a) => [a.id, a.nombre]));
+      const insDis = await leerInstrucciones(env, "disenador");
+      const insPub = await leerInstrucciones(env, "publicidad");
+      const tema = TEMAS_SEMANALES[0];
+      const ad = temaAnuncio(e.semana);
+      const real = {
+        disenador: promptPost({ detalle: tema.titular, tema: tema.tema }, insDis),
+        publicidad: promptAnuncio({ tema: PREFIJO_ANUNCIO + ad.tema, semana: e.semana }, [insDis, insPub].filter(Boolean).join(" ")),
+      };
+      const pausados = await agentesPausados(env);
+      const agentes = [];
+      for (const a of e.agentes) agentes.push({
+        id: a.id, nombre: a.nombre, zona: a.zona, rol: a.rol, estado: a.estado, pausado: pausados.includes(a.id),
+        promptBase: promptBaseAgente(a, nombres),
+        promptReal: real[a.id] || null,
+        instrucciones: await leerInstrucciones(env, a.id),
+        seAplica: APLICA_HOY[a.id] || NO_APLICA_HOY,
+      });
+      return json({ ok: true, agentes, maxInstrucciones: MAX_INSTRUCCIONES });
     }
     if (ruta === "/api/agente/instrucciones" && request.method === "POST") {
       const { id, texto } = await request.json();
