@@ -140,8 +140,8 @@ export function estadoInicial(fechaISO = inicioSemana()) {
     pausado: false,
     publicados: [], // hashes ya publicados (anti-duplicados)
     conectores: [
-      { id: "instagram", nombre: "Instagram (@solvatek.cl)", estado: "conectado", via: "Meta Graph API" },
-      { id: "facebook", nombre: "Facebook (Solvatek.cl)", estado: "conectado", via: "Meta Graph API" },
+      { id: "instagram", nombre: "Instagram (@solvatek.cl)", estado: "por_conectar", via: "Meta Graph API — pega el token de la Página Solvatek.cl en el campo API de la derecha" },
+      { id: "facebook", nombre: "Facebook (Solvatek.cl)", estado: "por_conectar", via: "Meta Graph API — pega el token de la Página Solvatek.cl en el campo API de la derecha" },
       { id: "meta-ads", nombre: "Meta Ads", estado: "sin_verificar", via: "Meta Marketing API — sin verificar: aún no hay una prueba real contra la API de anuncios (el token de la Página normalmente no da acceso a Ads)" },
       { id: "gmail", nombre: "Gmail", estado: "por_conectar", via: "Gmail API — sin credenciales: los avisos e informes por correo todavía no funcionan" },
       { id: "calendar", nombre: "Google Calendar", estado: "por_conectar", via: "Calendar API" },
