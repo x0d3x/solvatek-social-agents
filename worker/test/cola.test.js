@@ -2,9 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AGENTES, crearPlanSemanal, estadoInicial, sincronizarAgentes, aprobar, rechazar, hashContenido, analizarAds, simularAds } from "../src/cola.js";
 
-test("hay 18 agentes con zonas y ya no está Casos de éxito", () => {
-  assert.equal(AGENTES.length, 18);
-  for (const id of ["tendencias", "carruseles", "enriquecedor", "licitaciones", "interaccion", "reputacion"]) assert.ok(AGENTES.some((a) => a.id === id), id);
+test("hay 17 agentes con zonas; ya no están Casos de éxito ni Licitaciones", () => {
+  assert.equal(AGENTES.length, 17);
+  assert.equal(AGENTES.some((a) => a.id === "licitaciones"), false);
+  for (const id of ["tendencias", "carruseles", "enriquecedor", "interaccion", "reputacion"]) assert.ok(AGENTES.some((a) => a.id === id), id);
   assert.equal(AGENTES.some((a) => a.id === "casos-de-exito"), false);
   assert.ok(AGENTES.every((a) => a.id && a.nombre && a.zona));
 });

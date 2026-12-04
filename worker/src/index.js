@@ -4,18 +4,102 @@
 // (almacen.js); la pausa, los conectores y las claves, en KV (CONTROL).
 // La memoria del Worker solo arma la vista de cada petición.
 
-import { estadoInicial, sincronizarAgentes, crearPlanSemanal, avanzarCola, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, inicioSemana } from "./cola.js";
+import { estadoInicial, sincronizarAgentes, crearPlanSemanal, avanzarCola, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, inicioSemana, temaAnuncio, PREFIJO_ANUNCIO } from "./cola.js";
 import { crearAlmacen } from "./almacen.js";
 import { CONFIG_RECOMENDADA, LIMITES, validarConfig } from "./config.js";
 import { registrarError, listarErrores, borrarErrores } from "./errores.js";
 
 // Lo que ya está hecho pasa a aprobación (o queda bloqueado con su motivo):
 // ningún trabajo se queda estancado en "trabajando". No corre en pausa.
-async function avanzarYGuardar(almacen, semana) {
+async function avanzarYGuardar(almacen, semana, env) {
   const trabajos = await almacen.listarTrabajos(semana);
-  const cambios = avanzarCola(trabajos, await almacen.hashesPublicados());
+  const cambios = avanzarCola(trabajos, await almacen.hashesPublicados(), { generadorImagen: await geminiListo(env) });
   if (cambios.length) await almacen.actualizarEstados(cambios);
   return cambios.length;
+}
+
+// Gemini listo para el Diseñador: API pegada en Conectores y sin desconectar.
+async function geminiListo(env) {
+  if (env && env.CONTROL) {
+    if (!(await env.CONTROL.get("clave:gemini"))) return false;
+    const d = await env.CONTROL.get("desconectados");
+    return !(d ? JSON.parse(d) : []).includes("gemini");
+  }
+  return !!(env && env.GEMINI_LOCAL);
+}
+
+// --- Piezas de anuncio: el Diseñador atiende el encargo de Publicidad ---
+// La imagen se genera con Gemini y se guarda en KV ("imagen:<id>", 30
+// días); el trabajo queda apuntando a /api/imagen/<id>. Un intento por
+// pieza a la vez y, si falla, se reintenta recién en una hora (cada
+// imagen tiene costo).
+const DIAS_IMAGEN = 30;
+const imagenesLocal = new Map();
+const bloqueosLocal = new Map();
+async function bloqueo(env, clave, segundos) {
+  if (env && env.CONTROL) {
+    if (await env.CONTROL.get(clave)) return false;
+    await env.CONTROL.put(clave, "1", { expirationTtl: Math.max(60, segundos) });
+    return true;
+  }
+  if ((bloqueosLocal.get(clave) || 0) > Date.now()) return false;
+  bloqueosLocal.set(clave, Date.now() + segundos * 1000);
+  return true;
+}
+async function soltar(env, clave) {
+  if (env && env.CONTROL) await env.CONTROL.delete(clave);
+  else bloqueosLocal.delete(clave);
+}
+async function claveGemini(env) {
+  if (env && env.CONTROL) return env.CONTROL.get("clave:gemini");
+  return (env && env.GEMINI_LOCAL) || null;
+}
+
+export function promptAnuncio(trabajo, instrucciones = "") {
+  const tema = TEMAS_SEMANALES.find((t) => PREFIJO_ANUNCIO + t.tema === trabajo.tema) || temaAnuncio(trabajo.semana);
+  return [
+    "Pieza vertical 4:5 para un anuncio pagado de Instagram y Facebook de Solvatek, empresa chilena de desarrollo web y sistemas de gestión para pymes.",
+    `Servicio: ${tema.tema}. Escena: ${tema.anuncio.escena}.`,
+    "Debe detener el scroll: un solo foco visual grande, composición audaz, alto contraste, fondo negro con acentos naranjo #FF5C00 y blanco, estilo ilustración 3D limpia y moderna.",
+    "Deja aire en la parte superior para el titular que se agrega después. Sin texto, sin letras, sin números y sin logos dentro de la imagen.",
+    instrucciones ? "Indicaciones de la marca: " + instrucciones : "",
+  ].filter(Boolean).join(" ");
+}
+
+export async function crearPiezasAnuncio(env, semana) {
+  const almacen = crearAlmacen(env);
+  const pendientes = (await almacen.listarTrabajos(semana)).filter((t) => t.tipo === "pieza_anuncio" && t.estado === "trabajando" && !t.imagen);
+  if (!pendientes.length || !(await geminiListo(env))) return 0;
+  const clave = await claveGemini(env);
+  if (!clave) return 0;
+  let hechas = 0;
+  for (const t of pendientes) {
+    if (!(await bloqueo(env, "generando:" + t.id, 3600))) continue;
+    const instrucciones = env && env.CONTROL ? (await env.CONTROL.get("instrucciones:disenador")) || "" : "";
+    let r;
+    try {
+      r = await generarImagenPrueba(clave, promptAnuncio(t, instrucciones));
+    } catch (err) {
+      r = { ok: false, error: "Sin respuesta de Gemini (red o tiempo agotado): " + String((err && err.message) || err) };
+    }
+    if (!r.ok) {
+      // El bloqueo queda una hora: así no se reintenta en cada visita.
+      await registrarError(env, { origen: "gemini", mensaje: "El Diseñador no pudo crear la pieza del anuncio", detalle: r.error + " · se reintenta en una hora", ruta: t.id });
+      continue;
+    }
+    const guardada = JSON.stringify({ mime: r.mime, data: r.imagen });
+    if (env && env.CONTROL) await env.CONTROL.put("imagen:" + t.id, guardada, { expirationTtl: DIAS_IMAGEN * 86400 });
+    else imagenesLocal.set(t.id, guardada);
+    await almacen.ponerImagen(t.id, "api/imagen/" + encodeURIComponent(t.id));
+    await soltar(env, "generando:" + t.id);
+    hechas++;
+  }
+  if (hechas) await avanzarYGuardar(almacen, semana, env);
+  return hechas;
+}
+async function leerImagen(env, id) {
+  const txt = env && env.CONTROL ? await env.CONTROL.get("imagen:" + id) : imagenesLocal.get(id);
+  return txt ? JSON.parse(txt) : null;
 }
 
 // Agentes a los que se les puede escribir instrucciones desde su ficha.
@@ -107,10 +191,8 @@ async function verificarApis(env) {
   if (claveMaps) resultados.push(await verificarGoogleMaps(claveMaps));
   const claveGemini = await claveKV("gemini");
   if (claveGemini) resultados.push(await verificarGemini(claveGemini));
-  const ticketMP = await claveKV("mercado-publico");
-  if (ticketMP) resultados.push(await verificarMercadoPublico(ticketMP));
   for (const c of getEstado(env).conectores) {
-    if (c.claveGuardada && !["google-maps", "gemini", "mercado-publico", "instagram", "facebook"].includes(c.id)) {
+    if (c.claveGuardada && !["google-maps", "gemini", "instagram", "facebook"].includes(c.id)) {
       resultados.push({ id: c.id, nombre: c.nombre, ok: null, detalle: "Tiene una clave guardada en el panel; este servicio no ofrece una verificación remota simple." });
     }
   }
@@ -202,18 +284,6 @@ export async function generarImagenPrueba(clave, prompt) {
 
 let ultimaPruebaLocal = 0;
 
-export async function verificarMercadoPublico(ticket) {
-  const base = { id: "mercado-publico", nombre: "Mercado Público (licitaciones)" };
-  try {
-    const r = await fetch("https://api.mercadopublico.cl/servicios/v1/publico/licitaciones.json?estado=activas&ticket=" + encodeURIComponent(ticket), { signal: AbortSignal.timeout(20000) });
-    const d = await r.json().catch(() => ({}));
-    if (r.ok && Array.isArray(d.Listado)) return { ...base, ok: true, detalle: `Ticket válido (${fin(ticket)}): Mercado Público responde (${d.Cantidad ?? d.Listado.length} licitaciones activas).` };
-    return { ...base, ok: false, detalle: `Mercado Público rechazó el ticket (${fin(ticket)}): ${d.Mensaje || "HTTP " + r.status}.` };
-  } catch {
-    return { ...base, ok: false, detalle: "Sin respuesta de Mercado Público (red o tiempo agotado)." };
-  }
-}
-
 export async function verificarGoogleMaps(clave) {
   const base = { id: "google-maps", nombre: "Google Maps (búsqueda de negocios)" };
   try {
@@ -287,7 +357,7 @@ async function cargarControl(env) {
   // mismo y las aprobaciones no se pierden cuando el Worker se reinicia.
   const almacen = crearAlmacen(env);
   if (!fresco) await asegurarPlanSemanal(almacen, e.semana, env);
-  if (!fresco && !e.pausado) await avanzarYGuardar(almacen, e.semana);
+  if (!fresco && !e.pausado) await avanzarYGuardar(almacen, e.semana, env);
   e.trabajos = await almacen.listarTrabajos(e.semana);
   e.publicados = await almacen.hashesPublicados();
 }
@@ -329,6 +399,14 @@ async function decidirYGuardar(env, id, r, motivo = "") {
   return json(r);
 }
 
+// Trabajo en segundo plano: en Cloudflare sigue después de responder
+// (waitUntil); sin ctx (tests, servidor local) se espera ahí mismo.
+function tareaDeFondo(ctx, env, promesa) {
+  const p = promesa.catch((err) => registrarError(env, { origen: "gemini", mensaje: String((err && err.message) || err), detalle: err && err.stack }));
+  if (ctx && ctx.waitUntil) return void ctx.waitUntil(p);
+  return p;
+}
+
 function json(datos, status = 200) {
   return new Response(JSON.stringify(datos), {
     status,
@@ -355,9 +433,9 @@ function sesionValida(request, env, token) {
 const worker = {
   // Toda petición pasa por aquí: si algo revienta, queda en la pestaña
   // Errores y el panel recibe un 500 claro en vez de una caída muda.
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     try {
-      return await worker.atender(request, env);
+      return await worker.atender(request, env, ctx);
     } catch (err) {
       const ruta = new URL(request.url).pathname;
       await registrarError(env, { origen: "servidor", mensaje: String((err && err.message) || err), detalle: err && err.stack, ruta: request.method + " " + ruta });
@@ -365,7 +443,7 @@ const worker = {
     }
   },
 
-  async atender(request, env) {
+  async atender(request, env, ctx) {
     const url = new URL(request.url);
     const ruta = url.pathname;
 
@@ -400,7 +478,23 @@ const worker = {
     if (ruta === "/api/verificar" && request.method === "POST") {
       return json({ ok: true, resultados: await verificarApis(env) });
     }
-    if (ruta === "/api/estado") return json(getEstado(env));
+    if (ruta === "/api/estado") {
+      // El Diseñador atiende el encargo de Publicidad en segundo plano: la
+      // generación tarda y no debe frenar el panel.
+      const e = getEstado(env);
+      if (!e.pausado && !e.inicioFresco && e.trabajos.some((t) => t.tipo === "pieza_anuncio" && t.estado === "trabajando" && !t.imagen)) {
+        await tareaDeFondo(ctx, env, crearPiezasAnuncio(env, e.semana));
+        if (!ctx) e.trabajos = await crearAlmacen(env).listarTrabajos(e.semana);
+      }
+      return json(getEstado(env));
+    }
+    const imagen = ruta.match(/^\/api\/imagen\/([^/]+)$/);
+    if (imagen && request.method === "GET") {
+      const d = await leerImagen(env, decodeURIComponent(imagen[1]));
+      if (!d) return json({ ok: false, error: "imagen no encontrada (se borra tras publicar o a los 30 días)" }, 404);
+      const bytes = Uint8Array.from(atob(d.data), (c) => c.charCodeAt(0));
+      return new Response(bytes, { headers: { "content-type": d.mime || "image/png", "cache-control": "private, max-age=3600" } });
+    }
     if (ruta === "/api/trabajos") return json(getEstado(env).trabajos);
     if (ruta === "/api/aprobaciones") {
       return json(getEstado(env).trabajos.filter((t) => t.estado === "esperando_aprobacion"));
@@ -572,16 +666,24 @@ const worker = {
       const almacen = crearAlmacen(env);
       const actuales = await almacen.listarTrabajos(e.semana);
       // Lo publicado no se rehace: ni el post ni las piezas que lo formaron.
+      const cierre = (t) => t.tipo === "publicacion" || t.tipo === "campana";
       const temasPublicados = new Set(actuales.filter((t) => t.tipo === "publicacion" && t.estado === "publicado").map((t) => t.tema));
       const publicado = new Set(actuales.filter((t) => t.estado === "publicado" || (t.tipo !== "publicacion" && temasPublicados.has(t.tema))).map((t) => t.id));
       const nuevos = suyos.filter((t) => !publicado.has(t.id));
       // Si se rehace una pieza, su post vuelve a esperar que la apruebes.
-      const temas = new Set(nuevos.filter((t) => t.tipo !== "publicacion").map((t) => t.tema));
-      const posts = actuales.filter((t) => t.tipo === "publicacion" && temas.has(t.tema) && ["esperando_aprobacion", "aprobado", "bloqueado", "rechazado"].includes(t.estado))
+      const temas = new Set(nuevos.filter((t) => !cierre(t)).map((t) => t.tema));
+      const posts = actuales.filter((t) => cierre(t) && temas.has(t.tema) && ["esperando_aprobacion", "aprobado", "bloqueado", "rechazado"].includes(t.estado))
         .map((t) => plan.find((p) => p.id === t.id)).filter(Boolean);
       await almacen.guardarTrabajos([...nuevos, ...posts], { reemplazar: true });
-      if (env.CONTROL) for (const t of nuevos) await env.CONTROL.delete("imagen:" + t.id);
-      if (!e.pausado) await avanzarYGuardar(almacen, e.semana);
+      for (const t of nuevos) {
+        if (env.CONTROL) await env.CONTROL.delete("imagen:" + t.id);
+        else imagenesLocal.delete(t.id);
+        await soltar(env, "generando:" + t.id);
+      }
+      if (!e.pausado) {
+        await avanzarYGuardar(almacen, e.semana, env);
+        await tareaDeFondo(ctx, env, crearPiezasAnuncio(env, e.semana));
+      }
       e.trabajos = await almacen.listarTrabajos(e.semana);
       return json({ ok: true, reiniciados: nuevos.length, postsVueltos: posts.length, conservados: suyos.length - nuevos.length, pausado: e.pausado });
     }
@@ -657,7 +759,8 @@ export async function orquestarSemana(env) {
   const almacen = crearAlmacen(env);
   const antes = (await almacen.listarTrabajos(semana)).length;
   await asegurarPlanSemanal(almacen, semana, env);
-  const avanzados = await avanzarYGuardar(almacen, semana);
+  const avanzados = await avanzarYGuardar(almacen, semana, env);
+  await crearPiezasAnuncio(env, semana);
   const despues = (await almacen.listarTrabajos(semana)).length;
   return { semana, sembrado: despues > antes, trabajos: despues, avanzados };
 }

@@ -4,6 +4,7 @@ Genera las piezas de imagen con las plantillas de marca siguiendo `config/` de m
 
 ## Entradas
 - Trabajos asignados por el Orquestador en la cola.
+- Encargos de Publicidad para el anuncio de la semana (ver abajo).
 - Configuración de marca en `config/`.
 
 ## Salidas
@@ -24,3 +25,15 @@ Genera las piezas de imagen con las plantillas de marca siguiendo `config/` de m
   C2PA; Instagram/Meta pueden mostrar igual la etiqueta «Información de IA»
   si la detectan. Para piezas críticas se prefiere ilustración no
   fotorrealista, vectores (Recraft) o fotos reales de marca.
+
+## Piezas de anuncio (encargo de Publicidad, 2026-12-04)
+
+- Publicidad le encarga una pieza por semana para el anuncio: servicio,
+  titular e idea visual. Debe ser **más llamativa** que la de un post: un
+  solo foco visual grande, alto contraste negro/naranjo, sin texto en la
+  imagen (el titular va en la plantilla).
+- La genera con la API de Gemini pegada en Conectores, sumando las
+  instrucciones que le dejes en su detalle. Sin esa API queda *bloqueada*.
+- Después pasa por el Redactor y el Guardián (calidad y contexto) antes de
+  tus Aprobaciones. Si no te gusta, «Limpiar y empezar de nuevo» en su
+  detalle la vuelve a generar.

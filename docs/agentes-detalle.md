@@ -1,4 +1,4 @@
-# Los 18 agentes, en detalle
+# Los 17 agentes, en detalle
 
 Ficha de trabajo para perfeccionar cada agente. Por cada uno: qué hace, qué
 reglas cumple, qué trabajo recibe cada semana, qué APIs usa, **qué funciona
@@ -23,12 +23,19 @@ es `worker/src/cola.js` (`AGENTES` y `APIS_AGENTE`).
 2. **Cadena de cada post** (3 posts por semana, uno por servicio):
    Diseñador → Redactor → SEO → Guardián → *tus aprobaciones* → Publicador.
    El post se habilita cuando apruebas sus 4 piezas.
-3. **Cadena de prospección**: Crecimiento recolecta → Prospector decide si es
+3. **Cadena del anuncio** (1 por semana; el servicio rota cada semana):
+   Publicidad le hace el **encargo** al Diseñador → el Diseñador crea una
+   pieza **más llamativa** que la de un post, con Gemini → el Redactor
+   escribe el texto del anuncio → el Guardián revisa **calidad y contexto**
+   → *tus aprobaciones* → Publicidad deja la campaña **en pausa**. El
+   encargo no necesita tu aprobación; la campaña se habilita cuando apruebas
+   la pieza, el texto y la revisión.
+4. **Cadena de prospección**: Crecimiento recolecta → Prospector decide si es
    viable → Enriquecedor completa la ficha → (Interacción calienta la cuenta)
    → tú apruebas el contacto.
-4. **Datos**: Métricas y Analista de Ads informan; Publicidad propone
-   campañas en pausa.
-5. **Regla de oro**: nadie publica, contacta ni gasta sin tu aprobación.
+5. **Datos**: Métricas y Analista de Ads informan; el Analista juzga las
+   campañas de Publicidad con números.
+6. **Regla de oro**: nadie publica, contacta ni gasta sin tu aprobación.
 
 Estado de los trabajos: *en cola* → *trabajando* → *esperando aprobación* →
 *aprobado / publicado* o *rechazado*. Si falta una fuente de datos queda
@@ -44,10 +51,10 @@ Estado de los trabajos: *en cola* → *trabajando* → *esperando aprobación* �
   reparte y junta los borradores para tus Aprobaciones. No produce contenido
   ni publica.
 - **Reglas**: 3 posts por semana (uno por servicio: web, sistemas de gestión,
-  posicionamiento) + tareas semanales de Crecimiento, Prospector, Métricas y
-  Analista de Ads. Con el sistema en pausa o en inicio fresco no crea nada.
+  posicionamiento) + 1 anuncio + tareas semanales de Crecimiento, Prospector,
+  Métricas y Analista de Ads. Con el sistema en pausa o en inicio fresco no crea nada.
   Si borras toda la cola, no la vuelve a crear sola esa semana.
-- **Trabajo semanal**: crea 19 trabajos (15 de posts + 4 de datos/ventas).
+- **Trabajo semanal**: crea 24 trabajos (15 de posts + 5 del anuncio + 4 de datos/ventas).
 - **APIs**: Gmail (avisos y resumen), Google Calendar (calendario).
 - **Hoy funciona**: crear el plan (cron del lunes y al reanudar), avanzar la
   cola y mandar lo terminado a Aprobaciones.
@@ -63,8 +70,15 @@ Estado de los trabajos: *en cola* → *trabajando* → *esperando aprobación* �
 - **Reglas**: solo imágenes (sin video ni narrador); la pieza no dice ni
   muestra que es contenido generado; acepta tus **instrucciones** escritas en
   su detalle (máx. 1500 caracteres).
-- **Trabajo semanal**: 3 «pieza de imagen», una por post.
-- **APIs**: Gemini (generar y editar piezas con referencias de marca).
+- **Trabajo semanal**: 3 «pieza de imagen», una por post, y 1 «pieza del
+  anuncio» por encargo de Publicidad.
+- **APIs**: Gemini (piezas de los posts y de los anuncios).
+- **Pieza del anuncio** (funciona): cuando llega el encargo, genera con
+  Gemini una imagen 4:5 pensada para detener el scroll (un solo foco visual,
+  alto contraste, sin texto; el titular va en la plantilla) y le suma tus
+  instrucciones. Corre en segundo plano al abrir el panel; si Gemini falla,
+  queda en Errores y reintenta en una hora. Sin la API de Gemini, la pieza
+  queda *bloqueada* con el motivo. La imagen se guarda 30 días.
 - **Hoy funciona**: usa 3 piezas ya hechas (`panel/assets/post-*.png`), una
   por tema. Al publicarse un post, las imágenes *generadas* se borran de la
   base; las plantillas fijas se conservan.
@@ -90,7 +104,8 @@ Estado de los trabajos: *en cola* → *trabajando* → *esperando aprobación* �
 - **Qué hace**: texto en español con tuteo; gancho en el primer renglón,
   beneficio concreto y llamado a WhatsApp.
 - **Reglas**: máximo 5 hashtags; no repetir textos entre posts.
-- **Trabajo semanal**: 3 «texto del post».
+- **Trabajo semanal**: 3 «texto del post» y 1 «texto del anuncio» (máx. 125
+  caracteres, con llamado a WhatsApp).
 - **APIs**: Gemini (redactar copys, títulos y hashtags).
 - **Hoy funciona**: entrega el copy y los hashtags ya escritos de cada tema
   fijo.
@@ -171,19 +186,7 @@ Estado de los trabajos: *en cola* → *trabajando* → *esperando aprobación* �
 - **Hoy funciona**: solo su ficha.
 - **Falta**: un trabajo después del Prospector y la lógica de búsqueda.
 
-### 11. Licitaciones
-- **Rol**: licitaciones de software en Mercado Público.
-- **Qué hace**: busca compras de software, sitios y sistemas que calcen con
-  Solvatek en todo Chile.
-- **Reglas**: avisa con fecha de cierre, monto y requisitos; descarta lo
-  imposible; no postula sin tu orden expresa.
-- **Trabajo semanal**: ninguno todavía.
-- **APIs**: Mercado Público (ticket gratuito en api.mercadopublico.cl).
-- **Hoy funciona**: el conector y su verificación real del ticket.
-- **Falta**: el trabajo semanal que filtre las licitaciones activas por
-  palabras clave y las deje en Aprobaciones.
-
-### 12. Interacción
+### 11. Interacción
 - **Rol**: calienta cuentas objetivo.
 - **Qué hace**: comentarios con valor y respuestas a historias de las cuentas
   de Prospector y Crecimiento.
@@ -195,7 +198,7 @@ Estado de los trabajos: *en cola* → *trabajando* → *esperando aprobación* �
 - **Falta**: trabajo con tandas para aprobar. Ojo: la API oficial solo
   permite comentar/responder en contextos limitados; parte será manual.
 
-### 13. Atención
+### 12. Atención
 - **Rol**: clasifica consultas y DMs.
 - **Qué hace**: clasifica comentarios, DMs y correos (precio, técnica, saludo,
   spam, reclamo) y redacta la respuesta en tono de marca.
@@ -208,20 +211,23 @@ Estado de los trabajos: *en cola* → *trabajando* → *esperando aprobación* �
 
 ## Ads
 
-### 14. Publicidad
-- **Rol**: campañas de Meta Ads creadas en pausa.
-- **Qué hace**: propone campañas desde servicios y prospectos y las crea
-  siempre EN PAUSA.
-- **Reglas**: ninguna campaña se activa ni sube presupuesto sin tu
-  aprobación; valida con el Analista de Ads.
-- **Trabajo semanal**: ninguno todavía.
-- **APIs**: Meta Ads.
-- **Hoy funciona**: solo su ficha.
-- **Falta**: token de Meta Ads con permisos y la creación de campañas.
+### 13. Publicidad
+- **Rol**: anuncios de Meta Ads, trabajando en conjunto con el Diseñador.
+- **Qué hace**: cada semana elige un servicio, le encarga al Diseñador una
+  pieza llamativa (servicio, titular e idea visual) y, cuando el anuncio pasa
+  las revisiones del Redactor y el Guardián, pide aprobar la campaña.
+- **Reglas**: la campaña se crea siempre EN PAUSA; ninguna se activa ni sube
+  presupuesto sin tu aprobación; el Analista de Ads valida el costo–beneficio.
+- **Trabajo semanal**: 1 «encargo al Diseñador» y 1 «campaña en pausa».
+- **APIs**: Meta Ads (campañas), Gemini (la pieza que genera el Diseñador).
+- **Hoy funciona**: el encargo, la cadena de revisiones, la tarjeta del
+  anuncio en Aprobaciones y su vista previa «Patrocinado».
+- **Falta**: crear la campaña de verdad en Meta Ads al aprobarla (hoy queda
+  registrada como aprobada); requiere un token de Meta Ads con permisos.
 
 ## Datos
 
-### 15. Métricas
+### 14. Métricas
 - **Rol**: insights, ranking e informe semanal.
 - **Qué hace**: rankea por alcance y por multiplicador sobre la mediana (no
   por vistas crudas); informa qué temas rindieron.
@@ -230,7 +236,7 @@ Estado de los trabajos: *en cola* → *trabajando* → *esperando aprobación* �
 - **Hoy funciona**: queda *bloqueado* hasta tener insights de Meta.
 - **Falta**: leer insights y armar el informe.
 
-### 16. Analista de Ads
+### 15. Analista de Ads
 - **Rol**: costo–beneficio de Meta Ads.
 - **Qué hace**: CPL, costo por venta, ROAS, CPL máximo sano y semáforo
   escalar/mantener/pausar; simula antes de gastar.
@@ -240,12 +246,15 @@ Estado de los trabajos: *en cola* → *trabajando* → *esperando aprobación* �
   que ingresas tú). El informe semanal queda *bloqueado* sin Meta Ads.
 - **Falta**: leer las campañas reales.
 
-### 17. Guardián
+### 16. Guardián
 - **Rol**: QA final de marca y datos.
 - **Qué hace**: revisa cada post antes de tus Aprobaciones.
 - **Reglas**: bloquea promesas falsas, servicios que no se ofrecen, datos
   incorrectos o marcas de contenido generado; vigila topes anti-baneo.
-- **Trabajo semanal**: 3 «revisión del Guardián».
+- **Trabajo semanal**: 3 «revisión del Guardián» y 1 «revisión de calidad y
+  contexto» del anuncio: imagen, titular ≤ 40 caracteres, texto ≤ 125,
+  llamado a WhatsApp, que hable del servicio encargado, sin promesas falsas
+  (gratis, 100 %, garantizado, el mejor) y sin marcas de contenido generado.
 - **APIs**: ninguna.
 - **Hoy funciona** (automático): exige imagen y texto, máximo 5 hashtags,
   ninguna marca de contenido generado y que el post no esté ya publicado.
@@ -253,7 +262,7 @@ Estado de los trabajos: *en cola* → *trabajando* → *esperando aprobación* �
 - **Falta**: revisar ortografía, teléfono/WhatsApp/URL contra la config de
   marca y servicios permitidos.
 
-### 18. Reputación
+### 17. Reputación
 - **Rol**: reseñas y ficha de Google.
 - **Qué hace**: detecta reseñas nuevas, redacta respuestas y prepara pedidos
   de reseña a clientes reales.
@@ -271,6 +280,6 @@ Estado de los trabajos: *en cola* → *trabajando* → *esperando aprobación* �
 
 | Funciona hoy | Bloqueado por una API | Solo ficha (sin trabajo) |
 |---|---|---|
-| Orquestador, Diseñador*, Redactor*, SEO*, Guardián, Publicador (sin envío real), Analista de Ads (calculadora) | Crecimiento, Prospector (Google Maps) · Métricas (Meta) · informe de Ads (Meta Ads) | Carruseles, Tendencias, Enriquecedor, Licitaciones, Interacción, Atención, Publicidad, Reputación |
+| Orquestador, Diseñador*, Redactor*, SEO*, Guardián, Publicador (sin envío real), Analista de Ads (calculadora), Publicidad (sin crear la campaña real) | Crecimiento, Prospector (Google Maps) · Métricas (Meta) · informe de Ads (Meta Ads) | Carruseles, Tendencias, Enriquecedor, Interacción, Atención, Reputación |
 
 \* con contenido fijo de 3 temas; aún no generan contenido nuevo cada semana.

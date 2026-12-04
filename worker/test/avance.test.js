@@ -86,7 +86,7 @@ test("la API avanza la cola al pedir el estado, pero no en pausa", async () => {
   kv.set("pausado", "0");
   e = await (await worker.fetch(new Request("http://local/api/estado"), env)).json();
   assert.equal(e.trabajos.some((t) => t.estado === "trabajando"), false);
-  assert.equal(e.trabajos.filter((t) => t.estado === "esperando_aprobacion").length, 12);
+  assert.equal(e.trabajos.filter((t) => t.estado === "esperando_aprobacion").length, 13);
   // El almacén solo cambia si el estado no fue tocado por otro.
   const t = (await almacenMemoria.listarTrabajos(e.semana))[0];
   await almacenMemoria.actualizarEstados([{ ...t, estado: "bloqueado", desde: "trabajando" }]);

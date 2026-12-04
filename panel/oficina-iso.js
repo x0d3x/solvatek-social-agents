@@ -140,7 +140,7 @@
   const FILA_ESCRITORIO = [3, 7, 11];
   const puestos = [];
   FILA_ESCRITORIO.forEach((fy, f) => COL_ESCRITORIO.forEach((fx, c) => {
-    // 18 escritorios (3 filas de 6), uno por agente.
+    // 18 escritorios (3 filas de 6): uno por agente y uno libre.
     const i = puestos.length;
     escritorio(fx, fy, i);
     sillaEscritorio(fx, fy - 1);

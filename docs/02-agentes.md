@@ -15,7 +15,10 @@ Cada agente tiene especificación propia en `agents/`. Resumen de límites:
 - **Métricas**: reporta por «cuentas alcanzadas» y multiplicador sobre la mediana,
   no por vistas crudas.
 - **Publicidad**: crea campañas SOLO en pausa; activar o subir presupuesto
-  requiere aprobación humana expresa.
+  requiere aprobación humana expresa. Trabaja en conjunto con el Diseñador
+  (desde 2026-12-04, pedido de Carlos): cada semana le encarga una pieza de
+  anuncio más llamativa que un post; el anuncio pasa por el Redactor (texto)
+  y el Guardián (calidad y contexto) antes de llegar a Aprobaciones.
 
 ## Agentes de crecimiento (agregados 2026-12-03, elección de Carlos)
 
@@ -44,9 +47,6 @@ junto a Crecimiento.
 - **Enriquecedor**: completa la ficha de cada prospecto que el Prospector
   marca como viable (WhatsApp, Instagram, correo, encargado) solo con datos
   públicos verificables; lo que no se verifica queda vacío (Ventas).
-- **Licitaciones**: busca en Mercado Público/ChileCompra compras de
-  software que calcen con Solvatek y avisa con fecha de cierre; no
-  postula sin orden de Carlos (Ventas).
 - **Interacción**: comenta y responde historias de las cuentas objetivo
   en tandas confirmadas, con textos únicos y dentro de los topes de
   Configuración (Ventas).
