@@ -61,35 +61,17 @@ function getEstado(env) {
       c.estado = "clave_guardada";
     }
   }
-  const fb = estado.conectores.find((c) => c.id === "facebook");
-  if (fb && env && env.META_PAGE_TOKEN && !fb.desconectado) {
-    fb.estado = "conectado";
-    fb.via = "Meta Graph API — token de Página guardado como secreto (caducidad: Nunca según Meta)";
-  }
-  const ig = estado.conectores.find((c) => c.id === "instagram");
-  if (ig && env && env.META_PAGE_TOKEN && !ig.desconectado) {
-    ig.estado = "conectado";
-    ig.via = "Meta Graph API — @solvatek.cl vinculado a la Página Solvatek.cl (verificado 2026-12-03), token de Página como secreto";
-  }
-  // Honestidad de estados (2026-12-03): sin token de Meta asignado, los
-  // conectores de Meta NO están conectados aunque la lista base diga
-  // otra cosa. El token se obtuvo una vez y quedó revocado cuando
-  // Carlos ordenó cancelar todo; desde entonces no se regeneró.
-  const hayTokenMeta = !!(env && env.META_PAGE_TOKEN);
-  for (const c of estado.conectores) {
-    if (["instagram", "facebook", "meta-ads"].includes(c.id) && !hayTokenMeta && !c.claveGuardada && !c.desconectado && c.estado === "conectado") {
-      c.estado = "pendiente_secreto";
-      c.via = "Falta el token de la Página Solvatek.cl: se obtiene en la app de Meta «Solvatek Social Agents» (Explorador de la API Graph) y se pega en el campo API de la derecha.";
-    }
-  }
+  // Todas las APIs se pegan desde Conectores (KV): ningún conector usa
+  // secretos del Worker. Sin token pegado, Instagram y Facebook quedan
+  // por conectar.
   // Piezas de imagen ya generadas (vista previa en el panel).
   estado.piezas = TEMAS_SEMANALES.filter((t) => t.imagen).map((t) => ({ tema: t.tema, titular: t.titular, imagen: "/" + t.imagen }));
   return sincronizarAgentes(estado);
 }
 
 // Verificación REAL de las APIs conectadas (botón del panel): prueba
-// cada servicio con la clave asignada (secreto del Worker o clave
-// guardada en KV) y reporta el resultado. Las claves nunca se devuelven.
+// cada servicio con la clave pegada en Conectores (KV) y reporta el
+// resultado. Las claves nunca se devuelven.
 async function verificarApis(env) {
   const resultados = [];
   if (env.CONTROL) {
@@ -101,11 +83,10 @@ async function verificarApis(env) {
     }
   }
   const claveKV = async (id) => (env.CONTROL ? await env.CONTROL.get("clave:" + id) : null);
-  // Token de la Página: el secreto, o el pegado en Instagram/Facebook. El
-  // token de Meta Ads es otro permiso y no se mezcla con este.
-  const kvPagina = (await claveKV("instagram")) || (await claveKV("facebook"));
-  const tokenMeta = env.META_PAGE_TOKEN || kvPagina;
-  const origenMeta = env.META_PAGE_TOKEN ? "secreto del Worker " + fin(env.META_PAGE_TOKEN) : "panel " + fin(kvPagina);
+  // Token de la Página: el pegado en Instagram o Facebook. El token de
+  // Meta Ads es otro permiso y no se mezcla con este.
+  const tokenMeta = (await claveKV("instagram")) || (await claveKV("facebook"));
+  const origenMeta = "panel " + fin(tokenMeta);
   if (tokenMeta) {
     try {
       const r = await fetch("https://graph.facebook.com/v21.0/me?access_token=" + encodeURIComponent(tokenMeta), { signal: AbortSignal.timeout(15000) });

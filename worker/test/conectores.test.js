@@ -18,7 +18,15 @@ test("Gmail y Meta Ads no se muestran conectados sin una prueba real", async () 
   const c = await conectores({ CONTROL: kvFalso() });
   assert.equal(c.gmail.estado, "por_conectar");
   assert.equal(c["meta-ads"].estado, "sin_verificar");
-  assert.equal(c.instagram.estado, "pendiente_secreto");
+  assert.equal(c.instagram.estado, "por_conectar");
+});
+
+test("un secreto del Worker ya no conecta Meta: el token se pega en el panel", async () => {
+  const c = await conectores({ CONTROL: kvFalso(), META_PAGE_TOKEN: "secreto-viejo" });
+  assert.equal(c.instagram.estado, "por_conectar");
+  assert.equal(c.facebook.estado, "por_conectar");
+  const conPanel = await conectores({ CONTROL: kvFalso({ "clave:instagram": "token-de-pagina-abcd" }) });
+  assert.equal(conPanel.instagram.estado, "clave_guardada");
 });
 
 test("Gemini ya no aparece como conector", async () => {

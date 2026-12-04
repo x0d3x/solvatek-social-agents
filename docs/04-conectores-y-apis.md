@@ -21,7 +21,9 @@ de navegador sobre las redes (riesgo de bloqueo de cuenta).
   públicos ahí; su fuente automática es Google Maps.
 - Los tokens vencen: el panel muestra salud por conector
   (conectado / por vencer / caído) y avisa antes del vencimiento.
-- Secretos solo como secretos del Worker / bóveda. Nunca en el repo.
+- Todas las APIs y tokens se pegan desde Conectores en el panel (se guardan
+  en KV y nunca se devuelven). Ninguna API va como secreto del Worker ni en
+  el repo; los únicos secretos son el usuario y la clave del panel.
 
 ## Google Maps (Places API)
 
@@ -37,7 +39,7 @@ de navegador sobre las redes (riesgo de bloqueo de cuenta).
 - Texto: modelos Gemini vía `generativelanguage.googleapis.com`.
 - Imagen: familia Nano Banana (Gemini Flash/Pro Image) para generar y
   editar con imágenes de referencia de marca.
-- La clave se guarda como secreto; no se versiona.
+- Si se usa, la clave se pega en Conectores como el resto; no se versiona.
 
 ## Regla de infraestructura (Carlos, 2026-12-03)
 
