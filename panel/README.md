@@ -1,6 +1,6 @@
 # Panel — Oficina virtual de agentes
 
-Panel web del sistema: oficina virtual con los 12 agentes y su estado en
+Panel web del sistema: oficina virtual con los 13 agentes y su estado en
 vivo, aprobaciones, cola de trabajos, analíticas (con el Analista de Ads
 funcional) y salud de conectores.
 

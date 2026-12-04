@@ -1,45 +1,21 @@
 // Worker de Solvatek Social Agents (Cloudflare).
 // API del panel: estado, trabajos, aprobaciones y analítica de Ads.
-// La cola de trabajos, las publicaciones y las aprobaciones viven en D1
-// (almacen.js); la pausa, los conectores y las claves, en KV (CONTROL).
-// La memoria del Worker solo arma la vista de cada petición.
+// El estado vive en memoria en esta fase; schema.sql deja las tablas D1
+// listas para persistirlo sin cambiar la API.
 
-import { estadoInicial, sincronizarAgentes, crearPlanSemanal, avanzarCola, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, inicioSemana } from "./cola.js";
-import { crearAlmacen } from "./almacen.js";
-import { CONFIG_RECOMENDADA, LIMITES, validarConfig } from "./config.js";
-
-// Lo que ya está hecho pasa a aprobación (o queda bloqueado con su motivo):
-// ningún trabajo se queda estancado en "trabajando". No corre en pausa.
-async function avanzarYGuardar(almacen, semana) {
-  const trabajos = await almacen.listarTrabajos(semana);
-  const cambios = avanzarCola(trabajos, await almacen.hashesPublicados());
-  if (cambios.length) await almacen.actualizarEstados(cambios);
-  return cambios.length;
-}
-
-// Agentes a los que se les puede escribir instrucciones desde su ficha.
-const CON_INSTRUCCIONES = ["disenador"];
-const MAX_INSTRUCCIONES = 1500;
-
-// Siembra el plan de la semana si aún no existe (idempotente).
-async function asegurarPlanSemanal(almacen, semana) {
-  const existentes = await almacen.listarTrabajos(semana);
-  if (existentes.length) return;
-  await almacen.guardarTrabajos(crearPlanSemanal(semana));
-}
-
-// Últimos 4 caracteres de una clave, como los muestra AI Studio: sirven
-// para saber cuál se está usando sin revelar el valor.
-function fin(clave) {
-  return clave ? "…" + String(clave).trim().slice(-4) : "";
-}
+import { estadoInicial, sincronizarAgentes, crearPlanSemanal, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, hashContenido } from "./cola.js";
 
 let estado = null;
 function getEstado(env) {
   if (!estado) estado = estadoInicial();
+  const gemini = estado.conectores.find((c) => c.id === "gemini");
+  if (gemini && env && (env.GEMINI_API_KEY || gemini.claveGuardada) && !gemini.desconectado) {
+    gemini.estado = "clave_guardada";
+    gemini.via = "Gemini API — clave entregada por Carlos y cargada como secreto del Worker (2026-12-03); autentica (50 modelos) pero la generación de imágenes responde 429: el proyecto de esa clave no tiene cuota de imagen (sin facturación)";
+  }
   // Una API guardada desde el panel marca al conector como listo.
   for (const c of estado.conectores) {
-    if (c.claveGuardada && !c.desconectado && ["pendiente_secreto", "por_conectar", "sin_verificar"].includes(c.estado)) {
+    if (c.claveGuardada && !c.desconectado && ["pendiente_secreto", "por_conectar"].includes(c.estado)) {
       c.estado = "clave_guardada";
     }
   }
@@ -61,7 +37,7 @@ function getEstado(env) {
   for (const c of estado.conectores) {
     if (["instagram", "facebook", "meta-ads"].includes(c.id) && !hayTokenMeta && !c.claveGuardada && !c.desconectado && c.estado === "conectado") {
       c.estado = "pendiente_secreto";
-      c.via = "Falta el token de la Página Solvatek.cl: se obtiene en la app de Meta «Solvatek Social Agents» (Explorador de la API Graph) y se pega en el campo API de la derecha.";
+      c.via = "Falta el token de la Página Solvatek.cl: se obtiene en la app de Meta «Solvatek Social Agents» (Explorador de la API Graph) y se pega en el campo API de aquí abajo.";
     }
   }
   // Piezas de imagen ya generadas (vista previa en el panel).
@@ -83,53 +59,43 @@ async function verificarApis(env) {
     }
   }
   const claveKV = async (id) => (env.CONTROL ? await env.CONTROL.get("clave:" + id) : null);
-  // Token de la Página: el secreto, o el pegado en Instagram/Facebook. El
-  // token de Meta Ads es otro permiso y no se mezcla con este.
-  const kvPagina = (await claveKV("instagram")) || (await claveKV("facebook"));
-  const tokenMeta = env.META_PAGE_TOKEN || kvPagina;
-  const origenMeta = env.META_PAGE_TOKEN ? "secreto del Worker " + fin(env.META_PAGE_TOKEN) : "panel " + fin(kvPagina);
+  const claveGemini = env.GEMINI_API_KEY || (await claveKV("gemini"));
+  if (claveGemini) {
+    try {
+      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?key=" + encodeURIComponent(claveGemini), { signal: AbortSignal.timeout(15000) });
+      if (r.ok) {
+        const d = await r.json();
+        resultados.push({ id: "gemini", nombre: "Gemini (Google AI Studio)", ok: true, detalle: `Clave válida: Google responde con ${(d.models || []).length} modelos disponibles. La cuota de imágenes no se puede verificar sin generar una imagen.` });
+      } else {
+        resultados.push({ id: "gemini", nombre: "Gemini (Google AI Studio)", ok: false, detalle: `Google rechazó la clave (HTTP ${r.status}).` });
+      }
+    } catch {
+      resultados.push({ id: "gemini", nombre: "Gemini (Google AI Studio)", ok: false, detalle: "Sin respuesta de Google (red o tiempo agotado)." });
+    }
+  } else {
+    resultados.push({ id: "gemini", nombre: "Gemini (Google AI Studio)", ok: null, detalle: "Sin clave asignada." });
+  }
+  const tokenMeta = env.META_PAGE_TOKEN || (await claveKV("instagram")) || (await claveKV("facebook")) || (await claveKV("meta-ads"));
   if (tokenMeta) {
     try {
       const r = await fetch("https://graph.facebook.com/v21.0/me?access_token=" + encodeURIComponent(tokenMeta), { signal: AbortSignal.timeout(15000) });
       const d = await r.json();
-      if (r.ok) resultados.push({ id: "meta", nombre: "Meta (Instagram / Facebook)", ok: true, detalle: `Token válido (${origenMeta}): ${d.name || d.id || "cuenta verificada"}.` });
-      else resultados.push({ id: "meta", nombre: "Meta (Instagram / Facebook)", ok: false, detalle: `Meta rechazó el token (${origenMeta}): puede estar vencido o revocado.` });
+      if (r.ok) resultados.push({ id: "meta", nombre: "Meta (Instagram / Facebook)", ok: true, detalle: `Token válido: ${d.name || d.id || "cuenta verificada"}.` });
+      else resultados.push({ id: "meta", nombre: "Meta (Instagram / Facebook)", ok: false, detalle: "Meta rechazó el token: puede estar vencido o revocado." });
     } catch {
       resultados.push({ id: "meta", nombre: "Meta (Instagram / Facebook)", ok: false, detalle: "Sin respuesta de Meta (red o tiempo agotado)." });
     }
   } else {
     resultados.push({ id: "meta", nombre: "Meta (Instagram / Facebook)", ok: null, detalle: "Sin token asignado: la publicación real aún no está conectada." });
   }
-  // Google Maps: búsqueda mínima real (solo ids, el nivel sin costo de
-  // Places API) para confirmar que la API sirve para buscar negocios.
-  const claveMaps = await claveKV("google-maps");
-  if (claveMaps) resultados.push(await verificarGoogleMaps(claveMaps));
   for (const c of getEstado(env).conectores) {
-    if (c.claveGuardada && c.id !== "google-maps") {
+    if (c.claveGuardada && c.id !== "gemini") {
       resultados.push({ id: c.id, nombre: c.nombre, ok: null, detalle: "Tiene una clave guardada en el panel; este servicio no ofrece una verificación remota simple." });
     }
   }
   return resultados;
 }
 
-
-export async function verificarGoogleMaps(clave) {
-  const base = { id: "google-maps", nombre: "Google Maps (búsqueda de negocios)" };
-  try {
-    const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
-      method: "POST",
-      headers: { "content-type": "application/json", "X-Goog-Api-Key": clave, "X-Goog-FieldMask": "places.id" },
-      body: JSON.stringify({ textQuery: "panadería en Santiago de Chile", pageSize: 1 }),
-      signal: AbortSignal.timeout(15000),
-    });
-    const d = await r.json().catch(() => ({}));
-    if (r.ok) return { ...base, ok: true, detalle: `API válida (${fin(clave)}): la búsqueda de negocios en Google Maps responde.` };
-    const motivo = (d.error && (d.error.status || d.error.message)) || "HTTP " + r.status;
-    return { ...base, ok: false, detalle: `Google rechazó la API (${fin(clave)}): ${motivo}. Revisa que la «Places API (New)» esté activada y que la API no tenga restricciones que la bloqueen.` };
-  } catch {
-    return { ...base, ok: false, detalle: "Sin respuesta de Google Maps (red o tiempo agotado)." };
-  }
-}
 
 // Desde el 2026-12-03, por orden expresa de Carlos, ni pausar/reanudar
 // ni desconectar/reconectar conectores piden clave en el panel.
@@ -139,46 +105,42 @@ export async function verificarGoogleMaps(clave) {
 // CONTROL): la memoria del Worker no es consistente entre nodos, y la
 // pausa tiene que valer en todas partes al instante.
 async function cargarControl(env) {
+  if (!env || !env.CONTROL) return;
   const e = getEstado(env);
-  e.semana = inicioSemana();
-  // Sin KV (desarrollo local) la bandera de inicio fresco vive en memoria.
-  let fresco = !!e.inicioFresco;
-  if (env && env.CONTROL) {
-    const p = await env.CONTROL.get("pausado");
-    if (p !== null) e.pausado = p === "1";
-    // Inicio fresco: cola vaciada a propósito; al reanudar se genera el plan.
-    fresco = (await env.CONTROL.get("inicio_fresco")) === "1";
-    const d = await env.CONTROL.get("desconectados");
-    if (d) for (const id of JSON.parse(d)) fijarConector(e, id, false);
-    // APIs guardadas desde el panel: solo se marca que existen; el valor
-    // jamás sale del KV ni se incluye en el estado que ve el panel.
-    for (const c of e.conectores) {
-      const guardada = await env.CONTROL.get("clave:" + c.id);
-      c.claveGuardada = guardada !== null;
-      if (guardada) c.finClave = fin(guardada);
-      else delete c.finClave;
-    }
+  const p = await env.CONTROL.get("pausado");
+  if (p !== null) e.pausado = p === "1";
+  // Inicio fresco: cola vaciada a propósito; al reanudar se genera el plan.
+  const fresco = (await env.CONTROL.get("inicio_fresco")) === "1";
+  // La cola vive en memoria por nodo: la bandera en KV es la autoridad.
+  // Mientras el inicio fresco esté activo, TODO nodo presenta la cola
+  // vacía, no solo el que recibió el reinicio. Y cuando la bandera se
+  // apaga (reanudar), cada nodo genera el mismo plan determinista, así
+  // todos convergen al mismo estado.
+  if (fresco) {
+    e.trabajos = [];
+    e.publicados = [];
+  } else if (e.inicioFresco && e.trabajos.length === 0) {
+    e.trabajos = crearPlanSemanal(e.semana);
   }
   e.inicioFresco = fresco;
-  // Instrucciones que le dejas a un agente (hoy: el Diseñador).
-  for (const a of e.agentes) {
-    if (!CON_INSTRUCCIONES.includes(a.id)) continue;
-    a.instrucciones = env && env.CONTROL ? (await env.CONTROL.get("instrucciones:" + a.id)) || "" : (e.instruccionesLocal || {})[a.id] || "";
+  // Imagen de prueba generada con Gemini: sus trabajos viven en KV para
+  // que aparezcan en Aprobaciones en todos los nodos, incluso con la
+  // cola en inicio fresco.
+  const tp = await env.CONTROL.get("trabajo_prueba");
+  if (tp) {
+    try {
+      for (const j of JSON.parse(tp)) {
+        if (!e.trabajos.some((t) => t.id === j.id)) e.trabajos.push(j);
+      }
+    } catch { /* KV corrupto: se ignora la prueba */ }
   }
-  // Ritmos de publicación e interacción: KV "config"; sin KV, en memoria.
-  let guardada = e.configLocal || null;
-  if (env && env.CONTROL) {
-    const txt = await env.CONTROL.get("config");
-    guardada = txt ? JSON.parse(txt) : null;
+  const d = await env.CONTROL.get("desconectados");
+  if (d) for (const id of JSON.parse(d)) fijarConector(e, id, false);
+  // APIs guardadas desde el panel: solo se marca que existen; el valor
+  // jamás sale del KV ni se incluye en el estado que ve el panel.
+  for (const c of e.conectores) {
+    c.claveGuardada = (await env.CONTROL.get("clave:" + c.id)) !== null;
   }
-  e.config = validarConfig(guardada || {}).config;
-  // La cola sale siempre del almacén (D1 en línea): todos los nodos ven lo
-  // mismo y las aprobaciones no se pierden cuando el Worker se reinicia.
-  const almacen = crearAlmacen(env);
-  if (!fresco) await asegurarPlanSemanal(almacen, e.semana);
-  if (!fresco && !e.pausado) await avanzarYGuardar(almacen, e.semana);
-  e.trabajos = await almacen.listarTrabajos(e.semana);
-  e.publicados = await almacen.hashesPublicados();
 }
 // Escrituras separadas por clave: pausar nunca reescribe la lista de
 // desconectados ni al revés. Así, una lectura KV aún no propagada en un
@@ -192,14 +154,6 @@ async function guardarDesconectados(env) {
   if (!env || !env.CONTROL) return;
   const e = getEstado(env);
   await env.CONTROL.put("desconectados", JSON.stringify(e.conectores.filter((c) => c.desconectado).map((c) => c.id)));
-}
-
-// Guarda en el almacén la decisión que ya validó cola.js.
-async function decidirYGuardar(env, id, r, motivo = "") {
-  if (!r.ok) return json(r, 400);
-  const g = await crearAlmacen(env).decidir(r.trabajo, motivo);
-  if (!g.ok) return json(g, 409);
-  return json(r);
 }
 
 function json(datos, status = 200) {
@@ -261,6 +215,56 @@ export default {
     if (ruta === "/api/verificar" && request.method === "POST") {
       return json({ ok: true, resultados: await verificarApis(env) });
     }
+    if (ruta === "/api/generar-imagen" && request.method === "POST") {
+      // Prueba en vivo del Diseñador: genera UNA imagen con la API de
+      // Gemini usando la clave asignada y, si sale, la deja esperando
+      // aprobación en el panel. La imagen y sus trabajos se guardan en
+      // KV para que se vean en todos los nodos.
+      const clave = env.GEMINI_API_KEY || (env.CONTROL ? await env.CONTROL.get("clave:gemini") : null);
+      if (!clave) return json({ ok: false, error: "Gemini no tiene clave asignada" }, 400);
+      const prompt = "Ilustración vectorial plana para un post de Instagram de una empresa de software: una pequeña empresa moderna mirando su nueva página web en una pantalla grande, con un carrito de compras y un gráfico subiendo, estilo minimalista y limpio, paleta negro #171310, naranjo #FF5C00 y blanco, sin texto, sin letras, sin marcas de agua.";
+      let r;
+      try {
+        r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": clave },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+          signal: AbortSignal.timeout(60000),
+        });
+      } catch {
+        return json({ ok: false, error: "Sin respuesta de Google (red o tiempo agotado)" });
+      }
+      if (!r.ok) {
+        const detalle = (await r.text()).slice(0, 400);
+        return json({ ok: false, status: r.status, error: `Google rechazó la generación (HTTP ${r.status})`, detalle });
+      }
+      const d = await r.json();
+      const partes = d?.candidates?.[0]?.content?.parts || [];
+      const img = partes.find((p) => p.inlineData && p.inlineData.data);
+      if (!img) return json({ ok: false, error: "Google respondió sin imagen" });
+      if (!env.CONTROL) return json({ ok: false, error: "Sin base de control para guardar la imagen" });
+      await env.CONTROL.put("img:prueba", img.inlineData.data);
+      await env.CONTROL.put("img:prueba:mime", img.inlineData.mimeType || "image/png");
+      const e = getEstado(env);
+      const base = { semana: e.semana, tema: "Prueba Gemini", hash: hashContenido("prueba-gemini") };
+      const jobs = [
+        { id: "prueba-pieza", agente: "disenador", tipo: "pieza_imagen", estado: "trabajando", detalle: "Imagen generada con la API de Gemini (prueba en vivo)", imagen: "/api/img/prueba", ...base },
+        { id: "prueba-pub", agente: "publicador", tipo: "publicacion", estado: "esperando_aprobacion", detalle: "Post de prueba con la imagen generada por Gemini", ...base },
+      ];
+      await env.CONTROL.put("trabajo_prueba", JSON.stringify(jobs));
+      for (const j of jobs) if (!e.trabajos.some((t) => t.id === j.id)) e.trabajos.push(j);
+      return json({ ok: true });
+    }
+    if (ruta === "/api/img/prueba" && request.method === "GET") {
+      if (!env.CONTROL) return new Response("no", { status: 404 });
+      const b64 = await env.CONTROL.get("img:prueba");
+      if (!b64) return new Response("no", { status: 404 });
+      const mime = (await env.CONTROL.get("img:prueba:mime")) || "image/png";
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Response(bytes, { headers: { "content-type": mime, "cache-control": "no-store" } });
+    }
     if (ruta === "/api/estado") return json(getEstado(env));
     if (ruta === "/api/trabajos") return json(getEstado(env).trabajos);
     if (ruta === "/api/aprobaciones") {
@@ -272,9 +276,7 @@ export default {
       // Al reanudar desde un inicio fresco, recién ahí nace el trabajo:
       // se genera el plan semanal completo en ese momento.
       if (!pausar && e.inicioFresco) {
-        const almacen = crearAlmacen(env);
-        await almacen.guardarTrabajos(crearPlanSemanal(e.semana));
-        e.trabajos = await almacen.listarTrabajos(e.semana);
+        e.trabajos = crearPlanSemanal(e.semana);
         e.inicioFresco = false;
         if (env.CONTROL) await env.CONTROL.delete("inicio_fresco");
       }
@@ -288,7 +290,6 @@ export default {
       // secretos del Worker ni las APIs guardadas en KV, y los
       // conectores quedan como están.
       const e = getEstado(env);
-      await crearAlmacen(env).vaciarCola();
       e.trabajos = [];
       e.publicados = [];
       e.inicioFresco = true;
@@ -312,21 +313,16 @@ export default {
       const c = e.conectores.find((x) => x.id === id);
       if (!c) return json({ ok: false, error: "conector no encontrado" }, 404);
       if (!env.CONTROL) return json({ ok: false, error: "guardar APIs solo está disponible en el panel en línea" }, 400);
-      const valor = (clave || "").trim();
-      if (accion !== "borrar") {
-        if (valor.length < 8) return json({ ok: false, error: "la API pegada es demasiado corta" }, 400);
-        if (/\s/.test(valor)) return json({ ok: false, error: "la API pegada tiene espacios o saltos de línea: cópiala de nuevo" }, 400);
-      }
       if (accion === "borrar") {
         await env.CONTROL.delete("clave:" + id);
         c.claveGuardada = false;
-        delete c.finClave;
         if (c.estado === "clave_guardada") c.estado = "por_conectar";
         return json({ ok: true, id, claveGuardada: false });
       }
+      const valor = (clave || "").trim();
+      if (valor.length < 8) return json({ ok: false, error: "la API pegada es demasiado corta" }, 400);
       await env.CONTROL.put("clave:" + id, valor);
       c.claveGuardada = true;
-      c.finClave = fin(valor);
       if (c.desconectado) {
         fijarConector(e, id, true);
         await guardarDesconectados(env);
@@ -335,49 +331,25 @@ export default {
     }
     if (ruta === "/api/aprobar" && request.method === "POST") {
       if (getEstado(env).pausado) return json({ ok: false, error: "Sistema en pausa: reanúdalo para aprobar" }, 423);
-      const { id } = await request.json();
       const igOff = getEstado(env).conectores.find((c) => c.id === "instagram");
-      const esPost = (getEstado(env).trabajos.find((t) => t.id === id) || {}).tipo === "publicacion";
-      if (esPost && igOff && igOff.desconectado) return json({ ok: false, error: "Instagram está desconectado: reconéctalo para publicar" }, 423);
-      return decidirYGuardar(env, id, aprobar(getEstado(env), id));
+      if (igOff && igOff.desconectado) return json({ ok: false, error: "Instagram está desconectado: reconéctalo para publicar" }, 423);
+      const { id } = await request.json();
+      const r = aprobar(getEstado(env), id);
+      if (r.ok && String(id).startsWith("prueba") && env.CONTROL) {
+        await env.CONTROL.delete("trabajo_prueba");
+        await env.CONTROL.delete("img:prueba");
+      }
+      return json(r, r.ok ? 200 : 400);
     }
     if (ruta === "/api/rechazar" && request.method === "POST") {
       if (getEstado(env).pausado) return json({ ok: false, error: "Sistema en pausa: reanúdalo para rechazar" }, 423);
       const { id, motivo } = await request.json();
-      return decidirYGuardar(env, id, rechazar(getEstado(env), id, motivo || ""), motivo);
-    }
-    if (ruta === "/api/agente/instrucciones" && request.method === "POST") {
-      const { id, texto } = await request.json();
-      if (!CON_INSTRUCCIONES.includes(id)) return json({ ok: false, error: "este agente no recibe instrucciones" }, 400);
-      const valor = String(texto || "").trim();
-      if (valor.length > MAX_INSTRUCCIONES) return json({ ok: false, error: `máximo ${MAX_INSTRUCCIONES} caracteres` }, 400);
-      const e = getEstado(env);
-      if (env.CONTROL) {
-        if (valor) await env.CONTROL.put("instrucciones:" + id, valor);
-        else await env.CONTROL.delete("instrucciones:" + id);
-      } else (e.instruccionesLocal ||= {})[id] = valor;
-      const a = e.agentes.find((x) => x.id === id);
-      if (a) a.instrucciones = valor;
-      return json({ ok: true, id, instrucciones: valor });
-    }
-    if (ruta === "/api/config" && request.method === "GET") {
-      return json({ ok: true, config: getEstado(env).config, recomendada: CONFIG_RECOMENDADA, limites: LIMITES });
-    }
-    if (ruta === "/api/config" && request.method === "POST") {
-      const cuerpo = await request.json();
-      const e = getEstado(env);
-      if (cuerpo.accion === "restaurar") {
-        if (env.CONTROL) await env.CONTROL.delete("config");
-        delete e.configLocal;
-        e.config = validarConfig({}).config;
-        return json({ ok: true, config: e.config, errores: [], avisos: [] });
+      const r = rechazar(getEstado(env), id, motivo || "");
+      if (r.ok && String(id).startsWith("prueba") && env.CONTROL) {
+        await env.CONTROL.delete("trabajo_prueba");
+        await env.CONTROL.delete("img:prueba");
       }
-      const r = validarConfig(cuerpo.config);
-      if (!r.ok) return json(r, 400);
-      if (env.CONTROL) await env.CONTROL.put("config", JSON.stringify(r.config));
-      else e.configLocal = r.config;
-      e.config = r.config;
-      return json(r);
+      return json(r, r.ok ? 200 : 400);
     }
     if (ruta === "/api/ads/analizar" && request.method === "POST") {
       return json(analizarAds(await request.json()));
@@ -397,25 +369,4 @@ export default {
     if (env.ASSETS) return env.ASSETS.fetch(request);
     return json({ error: "panel no disponible en este entorno" }, 404);
   },
-
-  // Tarea programada (wrangler.toml: lunes 12:00 UTC, ~09:00 Santiago).
-  async scheduled(controller, env, ctx) {
-    ctx.waitUntil(orquestarSemana(env).then((r) => console.log("Orquestador semanal:", JSON.stringify(r))));
-  },
 };
-
-// El Orquestador del lunes: deja listo el plan de la semana en el almacén.
-// Respeta al dueño: con el sistema en pausa o en inicio fresco no crea nada.
-export async function orquestarSemana(env) {
-  const semana = inicioSemana();
-  if (env && env.CONTROL) {
-    if ((await env.CONTROL.get("pausado")) === "1") return { semana, sembrado: false, motivo: "sistema en pausa" };
-    if ((await env.CONTROL.get("inicio_fresco")) === "1") return { semana, sembrado: false, motivo: "inicio fresco pendiente" };
-  }
-  const almacen = crearAlmacen(env);
-  const antes = (await almacen.listarTrabajos(semana)).length;
-  await asegurarPlanSemanal(almacen, semana);
-  const avanzados = await avanzarYGuardar(almacen, semana);
-  const despues = (await almacen.listarTrabajos(semana)).length;
-  return { semana, sembrado: despues > antes, trabajos: despues, avanzados };
-}

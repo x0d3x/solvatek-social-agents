@@ -185,10 +185,7 @@ tr:last-child td { border-bottom: 0; }
 }
 .conector .via { color: var(--suave); font-size: 13px; margin-top: 2px; overflow-wrap: anywhere; }
 .conector > div:first-child { min-width: 0; }
-.conector > div:first-child { flex: 1 1 280px; }
-.acciones-conector { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin-left: auto; }
-.fila-conector { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
-.acciones-conector .chip { font-size: 11px; }
+.acciones-conector { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .btn-conector {
   min-height: 40px; padding: 8px 16px; border-radius: 999px; cursor: pointer; font-weight: 700;
   background: var(--superficie); color: var(--negro); border: 1px solid var(--borde);
@@ -196,10 +193,9 @@ tr:last-child td { border-bottom: 0; }
 .btn-conector:hover { border-color: var(--negro); }
 .btn-conector.peligro { color: var(--rojo); border-color: var(--rojo); }
 .btn-conector.peligro:hover { background: #FDECEC; }
-.acciones-conector .btn-conector { min-height: 30px; padding: 4px 12px; font-size: 12px; }
-.api-clave { display: flex; gap: 6px; flex-wrap: nowrap; }
+.api-clave { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .api-clave input {
-  width: 150px; min-height: 30px; padding: 4px 10px; font-size: 12px;
+  flex: 1 1 260px; min-height: 40px; padding: 9px 12px;
   border: 1px solid var(--borde); border-radius: 8px; background: var(--fondo); color: var(--texto);
 }
 
@@ -260,71 +256,4 @@ tr:last-child td { border-bottom: 0; }
   #lista-aprobaciones { grid-template-columns: 1fr; }
   .form-ads input { width: 100%; }
   .form-ads label { flex: 1 1 140px; }
-}
-
-/* ---------- Oficina isométrica ---------- */
-.oficina-barra { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-.oficina-barra .pista { margin: 0; }
-.selector-modo { display: inline-flex; border: 1px solid var(--borde); border-radius: 999px; overflow: hidden; background: var(--superficie); }
-.selector-modo button { border: 0; background: transparent; padding: 8px 16px; font-weight: 700; font-size: 13px; cursor: pointer; color: var(--texto); }
-.selector-modo button.activo { background: var(--negro); color: #fff; }
-.oficina-iso { background: linear-gradient(180deg, #2a221d, #171310); border-radius: var(--radio); padding: 12px; box-shadow: var(--sombra); }
-.oficina-iso canvas { display: block; margin: 0 auto; image-rendering: pixelated; touch-action: manipulation; }
-.leyenda { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 4px 2px; padding: 0; color: #e9e2da; font-size: 12px; }
-.leyenda li { display: flex; align-items: center; gap: 6px; }
-.punto-l { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-
-/* ---------- Configuración ---------- */
-.nota-config { background: #FFF6EC; border: 1px solid #FFD2AE; color: #7a3a00; padding: 10px 14px; border-radius: 12px; font-size: 13px; }
-.form-config fieldset { border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); padding: 16px; margin: 0 0 16px; }
-.form-config legend { font-weight: 800; padding: 0 6px; }
-.campos-config { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
-.campos-config label { display: grid; gap: 4px; font-size: 13px; font-weight: 700; }
-.campos-config input { padding: 8px 10px; border: 1px solid var(--borde); border-radius: 10px; font: inherit; font-weight: 600; }
-.campos-config small { color: var(--suave); font-weight: 500; }
-.dias-config { margin-top: 14px; font-size: 13px; font-weight: 700; display: grid; gap: 6px; }
-.dias-config > div { display: flex; flex-wrap: wrap; gap: 8px; }
-.dia { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--borde); border-radius: 999px; padding: 6px 12px; font-weight: 600; cursor: pointer; }
-.acciones-config { display: flex; gap: 10px; flex-wrap: wrap; }
-.btn-guardar-config { background: var(--naranjo); color: #fff; border: 0; border-radius: 999px; padding: 10px 20px; font-weight: 800; cursor: pointer; }
-.resultado-config { margin-top: 12px; font-size: 14px; }
-.ok-config { color: #166534; font-weight: 700; }
-.aviso-config { color: #92400e; font-weight: 700; }
-.error-config { color: #991b1b; font-weight: 700; }
-.motivo { margin-top: 4px; font-size: 12px; color: #991b1b; font-weight: 600; }
-.instrucciones { margin: 14px 0; padding: 12px; border: 1px solid var(--borde); border-radius: 12px; background: #FFF8F2; display: grid; gap: 8px; }
-.instrucciones textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; font: inherit; font-size: 13px; resize: vertical; }
-.fila-instrucciones { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; }
-.instrucciones .ayuda { margin: 0; font-size: 12px; color: var(--suave); }
-
-/* ---------- Aprobaciones por post (equipo del post) ---------- */
-.post-equipo { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(220px, 320px) 1fr; }
-.post-visual { border-right: 1px solid var(--borde); }
-.sin-imagen { aspect-ratio: 4 / 5; display: grid; place-items: center; color: var(--suave); background: var(--fondo); font-size: 13px; }
-.post-cadena { padding: 16px; min-width: 0; }
-.post-cadena h3 { margin: 0 0 8px; font-size: 18px; }
-.progreso-post { height: 6px; border-radius: 999px; background: var(--fondo); overflow: hidden; }
-.progreso-post span { display: block; height: 100%; background: var(--naranjo); }
-.post-cadena .ayuda { margin: 6px 0 10px; font-size: 12px; color: var(--suave); }
-.btn-todo { margin-bottom: 10px; flex: none; min-height: 36px; padding: 6px 16px; }
-.pasos { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; position: relative; }
-.paso-post { position: relative; padding: 10px 0 10px 18px; border-left: 2px solid var(--borde); margin-left: 14px; }
-.paso-post::before { content: ""; position: absolute; left: -7px; top: 18px; width: 12px; height: 12px; border-radius: 50%; background: var(--gris-luz); border: 2px solid #fff; }
-.paso-post.est-esperando_aprobacion::before { background: var(--ambar); }
-.paso-post.est-aprobado::before, .paso-post.est-publicado::before { background: var(--verde); }
-.paso-post.est-rechazado::before, .paso-post.est-bloqueado::before { background: var(--rojo); }
-.paso-post.est-esperando_aprobacion { background: #FFFBF4; border-radius: 0 10px 10px 0; }
-.paso-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
-.paso-cab .chip { margin-left: auto; }
-.paso-tipo { color: var(--suave); font-size: 12px; }
-.avatar.mini { width: 26px; height: 26px; font-size: 10px; }
-.paso-cuerpo { margin: 6px 0 0 34px; }
-.paso-cuerpo p { margin: 0 0 6px; font-size: 13px; line-height: 1.45; }
-.acciones-paso { display: flex; gap: 6px; margin-top: 6px; }
-.acciones-paso .btn-aprobar, .acciones-paso .btn-rechazar { flex: 0 0 auto; min-height: 32px; padding: 4px 14px; font-size: 13px; }
-@media (max-width: 720px) {
-  .post-equipo { grid-template-columns: 1fr; }
-  .post-visual { border-right: 0; background: var(--fondo); }
-  .post-visual img { max-width: 260px; margin: 0 auto 12px; border-radius: 10px; }
-  .paso-cuerpo { margin-left: 0; }
 }

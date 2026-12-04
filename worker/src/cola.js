@@ -5,7 +5,7 @@
 export const AGENTES = [
   { id: "orquestador", nombre: "Orquestador", zona: "Central", rol: "Planifica la semana, reparte tareas y pide aprobación",
     resumen: "El cerebro del sistema: arma el plan semanal de contenido, crea los trabajos en la cola, los reparte entre los agentes y junta los borradores para pedir tu aprobación. No produce contenido ni publica.",
-    aplica: "Aplica el plan de 3 posts por semana (uno por servicio) y la cadena Diseñador → Redactor → SEO → Guardián por cada tema, más las tareas semanales de Crecimiento, Prospector, Métricas y Analista de Ads." },
+    aplica: "Aplica el plan de 3 posts por semana (uno por servicio) y la cadena Diseñador → Redactor → SEO → Guardián por cada tema, más las tareas semanales de Prospector, Métricas y Analista de Ads." },
   { id: "disenador", nombre: "Diseñador", zona: "Diseño", rol: "Genera las piezas de imagen con la identidad de marca",
     resumen: "Crea las piezas de imagen de cada post siguiendo la identidad de Solvatek: paleta negro/naranjo/blanco, formatos 1080×1350 y 1080×1080, sin video ni narrador.",
     aplica: "Genera una ilustración por tema y la compone en la plantilla de marca con titular, logo y pie con WhatsApp y sitio web. La pieza final no dice ni muestra que es contenido generado." },
@@ -18,15 +18,18 @@ export const AGENTES = [
   { id: "publicador", nombre: "Publicador", zona: "Publicación", rol: "Cola y publicación vía API oficial de Meta",
     resumen: "Publica en Instagram @solvatek.cl solo los trabajos que tú aprobaste, vía la API oficial de Meta, en su horario y con registro de cada publicación.",
     aplica: "Respeta los topes anti-baneo: máximo 2 posts al día, mínimo 4 horas entre posts, solo entre 09:00 y 21:00, y control anti-duplicados por hash de contenido." },
-  { id: "crecimiento", nombre: "Crecimiento", zona: "Ventas", rol: "Recolecta posibles clientes en Google Maps, la web, Instagram y Facebook",
-    resumen: "Busca negocios y pymes que podrían ser clientes de Solvatek: en Google Maps (con su API oficial), en buscadores web y en perfiles públicos de Instagram y Facebook. Junta nombre, rubro, ubicación, contacto público y su sitio web si lo tiene.",
-    aplica: "Entrega cada semana la lista recolectada al Prospector, sin juzgarla. En Instagram y Facebook solo mira perfiles públicos (sus APIs oficiales no permiten búsquedas abiertas) y respeta los límites de interacción de Configuración. No contacta a nadie." },
-  { id: "prospector", nombre: "Prospector", zona: "Ventas", rol: "Analiza lo recolectado y decide si es viable",
-    resumen: "Revisa cada negocio que trae Crecimiento y decide si es un prospecto viable: sin sitio web, o con un sitio caído, desactualizado, con errores o que no se ve bien en celular.",
-    aplica: "Por prospecto entrega: viable o no viable, la evidencia (sin web, web caída, años sin actualizar, errores), un puntaje por potencial y un pitch por rubro listo para WhatsApp. Nadie es contactado sin tu aprobación." },
+  { id: "crecimiento", nombre: "Crecimiento", zona: "Ventas", rol: "Cuentas objetivo y tandas de interacción",
+    resumen: "Detecta cuentas del rubro (pymes y negocios que son prospectos o aliados) y arma tandas cortas de interacción sugerida. Es semiautomático: la API oficial no permite seguir, tú confirmas cada tanda.",
+    aplica: "Techo de 50 seguidos al día, ritmo máximo 10 por hora, en tandas de 10 confirmadas por ti. Prohibido dejar de seguir sistemáticamente: la lista de seguidos es cartera de prospectos." },
+  { id: "prospector", nombre: "Prospector", zona: "Ventas", rol: "Pymes sin web, puntuadas, con pitch listo",
+    resumen: "Busca pymes de todo Chile y del extranjero sin sitio web o con el sitio caído/desactualizado, usando datos públicos, y las puntúa por potencial comercial.",
+    aplica: "Entrega por prospecto: nombre, rubro, la evidencia (sin web o web mala), contacto público y un pitch personalizado por rubro listo para WhatsApp. Nadie es contactado sin tu aprobación." },
   { id: "atencion", nombre: "Atención", zona: "Ventas", rol: "Clasifica consultas y DMs, deriva a WhatsApp",
     resumen: "Revisa comentarios, DMs y consultas de Instagram, Facebook y Gmail: los clasifica (precio, técnica, saludo, spam, reclamo) y redacta la respuesta en el tono de marca.",
     aplica: "Deja cada respuesta como borrador en Aprobaciones. Lo caliente — pide cotización, deja teléfono, es urgente — lo deriva de inmediato a tu WhatsApp." },
+  { id: "casos-de-exito", nombre: "Casos de éxito", zona: "Ventas", rol: "Trabajos entregados convertidos en prueba social",
+    resumen: "Convierte cada trabajo entregado por Solvatek en contenido de confianza: detecta entregas (sitios publicados, sistemas, apps) y arma el caso con problema, solución y resultado.",
+    aplica: "Prepara el post del caso con captura o imagen del trabajo (ejemplos semilla: Krause Lodge y la app de pedidos de pan de T&T Fábrica) y lo deja listo para la cadena de aprobación." },
   { id: "metricas", nombre: "Métricas", zona: "Datos", rol: "Insights, ranking e informe semanal",
     resumen: "Lee los insights de Instagram vía API y rankea el contenido por cuentas alcanzadas y multiplicador sobre la mediana, no por vistas crudas.",
     aplica: "Arma el informe semanal de la oficina y se lo pasa al Orquestador para ajustar el plan siguiente: qué temas rindieron y cuáles se descartan." },
@@ -39,6 +42,24 @@ export const AGENTES = [
   { id: "guardian", nombre: "Guardián", zona: "Datos", rol: "QA final de marca y de datos",
     resumen: "La última revisión antes de que cualquier pieza llegue a tus Aprobaciones: ortografía, tono de marca, y datos duros correctos (precios, teléfono, WhatsApp, URL, paleta y logo).",
     aplica: "Bloquea lo que tenga promesas falsas, servicios que Solvatek no ofrece, datos incorrectos o cualquier marca de contenido generado. También vigila los topes anti-baneo del Publicador y de Crecimiento." },
+  { id: "tendencias", nombre: "Tendencias", zona: "Contenido", rol: "Detecta tendencias y temas del rubro",
+    resumen: "Vigila qué se está moviendo en el rubro en Chile: formatos, hashtags, temas y preguntas frecuentes de las pymes en Instagram, TikTok y Google, y lo convierte en ideas de contenido.",
+    aplica: "Entrega cada semana una lista corta de tendencias aprovechables con el tema sugerido para Solvatek. Solo propone: nada se publica sin la cadena de aprobación normal, y se adapta la idea, nunca se copia la pieza ajena." },
+  { id: "carruseles", nombre: "Carruseles", zona: "Diseño", rol: "Diseña carruseles educativos lámina por lámina",
+    resumen: "Diseña los posts en formato carrusel: historias de 4 a 7 láminas con gancho, desarrollo y cierre con llamado a WhatsApp, en la misma identidad de marca que usa el Diseñador.",
+    aplica: "Produce la secuencia completa de láminas en 1080×1350 lista para componer con la plantilla, con el texto de cada lámina revisado por el Redactor y el Guardián. Una idea por carrusel." },
+  { id: "enriquecedor", nombre: "Enriquecedor", zona: "Ventas", rol: "Completa los datos de cada prospecto",
+    resumen: "Toma los negocios que encuentra el Prospector y completa su ficha desde fuentes públicas: teléfono, WhatsApp, Instagram, correo, sitio web y nombre del dueño o encargado.",
+    aplica: "Devuelve la ficha lista para contactar, con la fuente de cada dato. Sin datos inventados: lo que no se puede verificar queda vacío y marcado como faltante." },
+  { id: "licitaciones", nombre: "Licitaciones", zona: "Ventas", rol: "Busca licitaciones de software en Mercado Público",
+    resumen: "Revisa Mercado Público y ChileCompra buscando compras de software, sitios web y sistemas que calcen con lo que hace Solvatek, en todo Chile.",
+    aplica: "Avisa cada licitación que calza con su fecha de cierre, monto y requisitos, y descarta las que exijan requisitos imposibles. Solo avisa y resume: no se postula a nada sin tu orden expresa." },
+  { id: "interaccion", nombre: "Interacción", zona: "Ventas", rol: "Calienta cuentas objetivo con interacción real",
+    resumen: "Interactúa a diario con las cuentas objetivo del Prospector y de Crecimiento — comentarios con valor en sus posts y respuestas a historias — para que el seguimiento no llegue en frío.",
+    aplica: "Trabaja en tandas cortas confirmadas por ti, con textos únicos por cuenta y dentro de los topes anti-baneo del Guardián (comentarios máx. 30/día). Nada de mensajes masivos ni comentarios de relleno." },
+  { id: "reputacion", nombre: "Reputación", zona: "Datos", rol: "Gestiona reseñas y la ficha de Google",
+    resumen: "Cuida la reputación pública de Solvatek: detecta reseñas nuevas en Google, redacta la respuesta en el tono de marca y prepara pedidos de reseña para clientes contentos.",
+    aplica: "Deja cada respuesta como borrador en Aprobaciones y avisa de inmediato si aparece una reseña negativa. Prohibido inventar reseñas: solo clientes reales, y nada se responde sin tu aprobación." },
 ];
 
 // Estados posibles de un trabajo en la cola.
@@ -79,44 +100,30 @@ export const TEMAS_SEMANALES = [
   },
 ];
 
-// Lunes de la semana (YYYY-MM-DD) según la hora de Santiago: es la clave
-// con la que se guarda y se busca el plan semanal en D1.
-export function inicioSemana(fecha = new Date()) {
-  const local = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" }).format(fecha);
-  const d = new Date(local + "T00:00:00Z");
-  const desdeLunes = (d.getUTCDay() + 6) % 7;
-  d.setUTCDate(d.getUTCDate() - desdeLunes);
-  return d.toISOString().slice(0, 10);
-}
-
 // El Orquestador crea el plan: por cada tema, trabajos encadenados
 // Diseñador -> Redactor -> SEO -> Guardián -> (aprobación) -> Publicador.
-// Los ids llevan la semana para que los planes de semanas distintas no
-// choquen en la base.
-export function crearPlanSemanal(fechaISO = inicioSemana()) {
+export function crearPlanSemanal(fechaISO = new Date().toISOString().slice(0, 10)) {
   const trabajos = [];
   let n = 0;
   for (const tema of TEMAS_SEMANALES) {
     const base = { semana: fechaISO, tema: tema.tema, hash: hashContenido(tema.tema + "|" + tema.copy) };
-    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "disenador", tipo: "pieza_imagen", estado: "trabajando", detalle: tema.titular, imagen: tema.imagen, ...base });
-    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "redactor", tipo: "copy", estado: "en_cola", detalle: tema.copy, hashtags: tema.hashtags, ...base });
-    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "seo", tipo: "keyword", estado: "en_cola", detalle: tema.keyword, ...base });
-    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "guardian", tipo: "revision", estado: "en_cola", detalle: "QA de marca, datos y regla sin marcas de IA", ...base });
-    // El post pasa a tu aprobación recién cuando aprobaste sus cuatro piezas (avanzarCola).
-    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "publicador", tipo: "publicacion", estado: "en_cola", detalle: "Post de imagen 1080x1350 — Instagram y Facebook", ...base });
+    trabajos.push({ id: `t${++n}`, agente: "disenador", tipo: "pieza_imagen", estado: "trabajando", detalle: tema.titular, imagen: tema.imagen, ...base });
+    trabajos.push({ id: `t${++n}`, agente: "redactor", tipo: "copy", estado: "en_cola", detalle: tema.copy, hashtags: tema.hashtags, ...base });
+    trabajos.push({ id: `t${++n}`, agente: "seo", tipo: "keyword", estado: "en_cola", detalle: tema.keyword, ...base });
+    trabajos.push({ id: `t${++n}`, agente: "guardian", tipo: "revision", estado: "en_cola", detalle: "QA de marca, datos y regla sin marcas de IA", ...base });
+    trabajos.push({ id: `t${++n}`, agente: "publicador", tipo: "publicacion", estado: "esperando_aprobacion", detalle: "Post de imagen 1080x1350 — Instagram y Facebook", ...base });
   }
   // Trabajos fijos de la semana
-  trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "crecimiento", tipo: "recoleccion_prospectos", estado: "trabajando", detalle: "Recolectar negocios de Chile y el extranjero en Google Maps, la web, Instagram y Facebook", semana: fechaISO, tema: "Prospección", hash: hashContenido("recoleccion|" + fechaISO) });
-  trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "prospector", tipo: "analisis_prospectos", estado: "en_cola", detalle: "Analizar lo recolectado: sin web o con web caída, desactualizada o con errores = viable", semana: fechaISO, tema: "Prospección", hash: hashContenido("prospeccion|" + fechaISO) });
-  trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "metricas", tipo: "informe_semanal", estado: "en_cola", detalle: "Informe semanal: alcance, seguidores y mejores posts", semana: fechaISO, tema: "Informe", hash: hashContenido("informe|" + fechaISO) });
-  trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "analista-ads", tipo: "informe_ads", estado: "en_cola", detalle: "Costo–beneficio de Ads: CPL, CPA, ROAS y semáforo", semana: fechaISO, tema: "Ads", hash: hashContenido("ads|" + fechaISO) });
+  trabajos.push({ id: `t${++n}`, agente: "prospector", tipo: "lista_prospectos", estado: "trabajando", detalle: "Nueva tanda de pymes sin web en Chile y el extranjero (datos públicos)", semana: fechaISO, tema: "Prospección", hash: hashContenido("prospeccion|" + fechaISO) });
+  trabajos.push({ id: `t${++n}`, agente: "metricas", tipo: "informe_semanal", estado: "en_cola", detalle: "Informe semanal: alcance, seguidores y mejores posts", semana: fechaISO, tema: "Informe", hash: hashContenido("informe|" + fechaISO) });
+  trabajos.push({ id: `t${++n}`, agente: "analista-ads", tipo: "informe_ads", estado: "en_cola", detalle: "Costo–beneficio de Ads: CPL, CPA, ROAS y semáforo", semana: fechaISO, tema: "Ads", hash: hashContenido("ads|" + fechaISO) });
   return trabajos;
 }
 
-export function estadoInicial(fechaISO = inicioSemana()) {
+export function estadoInicial(fechaISO) {
   return {
     marca: "Solvatek",
-    semana: fechaISO,
+    semana: fechaISO || new Date().toISOString().slice(0, 10),
     agentes: AGENTES.map((a) => ({ ...a, estado: "sin_tareas" })),
     trabajos: crearPlanSemanal(fechaISO),
     pausado: false,
@@ -124,11 +131,11 @@ export function estadoInicial(fechaISO = inicioSemana()) {
     conectores: [
       { id: "instagram", nombre: "Instagram (@solvatek.cl)", estado: "conectado", via: "Meta Graph API" },
       { id: "facebook", nombre: "Facebook (Solvatek.cl)", estado: "conectado", via: "Meta Graph API" },
-      { id: "meta-ads", nombre: "Meta Ads", estado: "sin_verificar", via: "Meta Marketing API — sin verificar: aún no hay una prueba real contra la API de anuncios (el token de la Página normalmente no da acceso a Ads)" },
-      { id: "gmail", nombre: "Gmail", estado: "por_conectar", via: "Gmail API — sin credenciales: los avisos e informes por correo todavía no funcionan" },
+      { id: "meta-ads", nombre: "Meta Ads", estado: "conectado", via: "Meta Marketing API" },
+      { id: "gmail", nombre: "Gmail", estado: "conectado", via: "Gmail API (avisos e informe)" },
+      { id: "gemini", nombre: "Gemini (imagen y texto)", estado: "pendiente_secreto", via: "Gemini API — guardar la clave como secreto del proyecto" },
       { id: "calendar", nombre: "Google Calendar", estado: "por_conectar", via: "Calendar API" },
       { id: "ideogram", nombre: "Ideogram (piezas con texto)", estado: "por_conectar", via: "Ideogram API" },
-      { id: "google-maps", nombre: "Google Maps (búsqueda de negocios)", estado: "por_conectar", via: "Google Maps Places API: para que Crecimiento encuentre negocios sin web o con web desactualizada. Se crea en Google Cloud Console con la «Places API (New)» activada." },
     ],
   };
 }
@@ -140,90 +147,12 @@ export function sincronizarAgentes(estado) {
     if (mios.some((t) => t.estado === "trabajando")) agente.estado = "trabajando";
     else if (mios.some((t) => t.estado === "esperando_aprobacion")) agente.estado = "esperando_aprobacion";
     else if (mios.some((t) => t.estado === "bloqueado")) agente.estado = "bloqueado";
-    else if (mios.length && mios.every((t) => ["aprobado", "publicado", "rechazado"].includes(t.estado))) agente.estado = "listo";
+    else if (mios.length && mios.every((t) => ["aprobado", "publicado"].includes(t.estado))) agente.estado = "listo";
     else if (mios.length) agente.estado = "en_cola";
     else agente.estado = "sin_tareas";
     agente.tareaActual = (mios.find((t) => t.estado === "trabajando") || mios.find((t) => t.estado === "esperando_aprobacion") || null)?.detalle || null;
   }
   return estado;
-}
-
-// --- Avance de la cola: lo terminado va a tu aprobación ---
-// Ningún trabajo se queda en "trabajando" o "en_cola" si ya está hecho.
-// Devuelve solo los trabajos que cambian, con `desde` (estado anterior)
-// para que el almacén actualice únicamente si nadie lo cambió antes.
-const CADENA = ["pieza_imagen", "copy", "keyword", "revision"];
-const FINALES = ["aprobado", "publicado", "rechazado"];
-// "IA" en mayúsculas como palabra suelta; el resto sin importar mayúsculas.
-const MARCAS_GENERADO = { test: (s) => /\bIA\b/.test(s) || /\b(inteligencia artificial|generad[oa]s? (por|con)|chatgpt|gemini|midjourney|dall-?e)\b/i.test(s) };
-
-// Trabajos que no pueden terminar sin una fuente de datos real conectada.
-const SIN_FUENTE = {
-  recoleccion_prospectos: "Bloqueado: la búsqueda en Google Maps aún no está activa. Primero pega la API de Google Maps en Conectores.",
-  analisis_prospectos: "Bloqueado: espera la lista que recolecta Crecimiento.",
-  lista_prospectos: "Bloqueado: espera la lista que recolecta Crecimiento.", // trabajos de planes anteriores
-  informe_semanal: "Bloqueado: falta conectar la lectura de insights de Instagram (API de Meta). Sin datos reales no hay informe que aprobar.",
-  informe_ads: "Bloqueado: falta conectar Meta Ads. Sin datos de campañas no hay informe que aprobar.",
-};
-
-// QA del Guardián sobre las piezas de un tema: chequeos concretos.
-export function revisarTema(piezas, publicados = []) {
-  const pieza = piezas.find((t) => t.tipo === "pieza_imagen");
-  const copy = piezas.find((t) => t.tipo === "copy");
-  const tags = (copy && copy.hashtags) || [];
-  const texto = [pieza && pieza.detalle, copy && copy.detalle, tags.join(" ")].join(" ");
-  const chequeos = [
-    ["imagen de la pieza", !!(pieza && pieza.imagen)],
-    ["texto del post", !!(copy && copy.detalle && copy.detalle.trim())],
-    [`${tags.length} hashtags (máximo 5)`, tags.length <= 5],
-    ["sin marcas de contenido generado", !MARCAS_GENERADO.test(texto)],
-    ["no repite un post ya publicado", !piezas.some((t) => publicados.includes(t.hash))],
-  ];
-  const fallas = chequeos.filter(([, ok]) => !ok).map(([n]) => n);
-  return { ok: fallas.length === 0, resumen: chequeos.map(([n, ok]) => `${ok ? "✓" : "✗"} ${n}`).join(" · "), fallas };
-}
-
-function hecho(t) {
-  if (t.tipo === "pieza_imagen") return !!t.imagen;
-  if (t.tipo === "copy" || t.tipo === "keyword") return !!(t.detalle && t.detalle.trim());
-  return false;
-}
-
-export function avanzarCola(trabajos, publicados = []) {
-  const cambios = [];
-  const cambiar = (t, estado, extra = {}) => cambios.push({ ...t, ...extra, estado, desde: t.estado });
-  const pendiente = (t) => t.estado === "trabajando" || t.estado === "en_cola";
-
-  const temas = new Map();
-  for (const t of trabajos) if (CADENA.includes(t.tipo) || t.tipo === "publicacion") {
-    if (!temas.has(t.tema)) temas.set(t.tema, []);
-    temas.get(t.tema).push(t);
-  }
-  for (const grupo of temas.values()) {
-    const post = grupo.find((t) => t.tipo === "publicacion");
-    const piezas = grupo.filter((t) => CADENA.includes(t.tipo));
-    // Si ya decidiste el post completo, sus piezas siguen esa decisión.
-    if (post && FINALES.includes(post.estado)) {
-      const rechazado = post.estado === "rechazado";
-      for (const t of piezas) if (pendiente(t))
-        cambiar(t, rechazado ? "rechazado" : "aprobado", rechazado ? { motivoRechazo: "El post de este tema fue rechazado" + (post.motivoRechazo ? ": " + post.motivoRechazo : "") } : {});
-      continue;
-    }
-    for (const t of piezas) {
-      if (!pendiente(t)) continue;
-      if (t.tipo === "revision") {
-        const listas = piezas.filter((x) => x.tipo !== "revision").every((x) => hecho(x) || FINALES.includes(x.estado) || x.estado === "esperando_aprobacion");
-        if (!listas) continue;
-        const qa = revisarTema(piezas, publicados);
-        if (qa.ok) cambiar(t, "esperando_aprobacion", { detalle: "QA de marca y datos: " + qa.resumen });
-        else cambiar(t, "bloqueado", { detalle: "QA de marca y datos: " + qa.resumen, motivoRechazo: "Bloqueado por el Guardián: " + qa.fallas.join(", ") });
-      } else if (hecho(t)) cambiar(t, "esperando_aprobacion");
-    }
-    // El post va a aprobación cuando aprobaste sus cuatro piezas.
-    if (post && pendiente(post) && piezas.length && piezas.every((t) => t.estado === "aprobado")) cambiar(post, "esperando_aprobacion");
-  }
-  for (const t of trabajos) if (SIN_FUENTE[t.tipo] && pendiente(t)) cambiar(t, "bloqueado", { motivoRechazo: SIN_FUENTE[t.tipo] });
-  return cambios;
 }
 
 // Aprobar: solo trabajos en esperando_aprobacion. Al aprobar una

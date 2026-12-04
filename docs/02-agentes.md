@@ -19,15 +19,11 @@ Cada agente tiene especificación propia en `agents/`. Resumen de límites:
 
 ## Agentes de crecimiento (agregados 2026-12-03, elección de Carlos)
 
-- **Crecimiento** (redefinido 2026-12-03): recolecta posibles clientes en
-  Google Maps (Places API), buscadores web y perfiles públicos de Instagram
-  y Facebook. No juzga ni contacta: entrega la lista al Prospector.
-- **Prospector** (redefinido 2026-12-03): analiza lo recolectado y decide si
-  es viable — sin web, o con web caída, desactualizada, con errores o que no
-  se ve bien en celular —, con puntaje, evidencia y pitch listo. El envío se
-  confirma en tandas.
+- **Prospector**: pymes sin web o con web mala, puntuadas, con pitch listo.
+  Trae clientes; el envío se confirma en tandas.
 - **Atención (Inbox)**: ninguna consulta sin respuesta; lo caliente va
   derivado al WhatsApp de Solvatek con resumen.
+- **Casos de éxito**: cada entrega se vuelve prueba social (con OK del cliente).
 - **Guardián**: QA obligatorio antes de Aprobaciones — ortografía, datos
   duros, marca y la regla de no mostrar contenido de IA.
 
@@ -36,3 +32,17 @@ junto a Crecimiento.
 - **Analista de Ads**: costo–beneficio de Meta Ads (CPL, CPA, ROAS, punto de
   equilibrio y semáforo escalar/mantener/pausar por campaña). Juzga las
   campañas que crea Publicidad; no gasta, recomienda con números.
+- **Tendencias**: vigila formatos, hashtags y temas del rubro en Chile y
+  propone los temas de la semana (Contenido).
+- **Carruseles**: diseña los posts en formato carrusel, lámina por lámina,
+  con la identidad de marca (Diseño).
+- **Enriquecedor**: completa la ficha de cada prospecto del Prospector
+  (WhatsApp, Instagram, correo, encargado) solo con datos públicos
+  verificables (Ventas).
+- **Licitaciones**: busca en Mercado Público/ChileCompra compras de
+  software que calcen con Solvatek y avisa con fecha de cierre; no
+  postula sin orden de Carlos (Ventas).
+- **Interacción**: comenta y responde historias de las cuentas objetivo
+  en tandas confirmadas, con textos únicos y topes anti-baneo (Ventas).
+- **Reputación**: detecta reseñas de Google, redacta las respuestas y
+  prepara pedidos de reseña a clientes reales (Datos).
