@@ -10,7 +10,7 @@ de navegador sobre las redes (riesgo de bloqueo de cuenta).
 | Publicidad | Meta Marketing API | Leer gasto/resultados; crear campañas EN PAUSA | Conectado en Muse |
 | Gmail | Gmail API | Avisos de aprobación e informe semanal; leads SOLO si se define una etiqueta | Conectado en Muse |
 | Calendario | Google Calendar API | Calendario de contenido | Por conectar |
-| Gemini | Gemini API (AI Studio) | Texto (copys, SEO) e imagen (Nano Banana / Gemini Pro Image) | Clave usada en Clips Ultravirales |
+| Gemini | Gemini API (Google AI Studio) | Imágenes (Diseñador, Carruseles) y textos (Redactor) | Por conectar (la API se pega en Conectores) |
 | Google Maps | Places API (New) | Crecimiento busca negocios por rubro y zona; el Prospector revisa si tienen web y en qué estado | Por conectar (la API se pega en Conectores) |
 
 ## Límites oficiales que el diseño respeta
@@ -38,7 +38,10 @@ de navegador sobre las redes (riesgo de bloqueo de cuenta).
 - Texto: modelos Gemini vía `generativelanguage.googleapis.com`.
 - Imagen: familia Nano Banana (Gemini Flash/Pro Image) para generar y
   editar con imágenes de referencia de marca.
-- Si se usa, la clave se pega en Conectores como el resto; no se versiona.
+- La API se crea en Google AI Studio y se pega en Conectores como el resto;
+  no se versiona ni va como secreto del Worker.
+- «Verificar APIs» lista los modelos disponibles (gratis) para confirmar que
+  la API sirve y si la cuenta tiene modelos de imagen.
 
 ## Regla de infraestructura (Carlos, 2026-12-03)
 

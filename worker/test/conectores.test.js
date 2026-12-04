@@ -29,12 +29,15 @@ test("un secreto del Worker ya no conecta Meta: el token se pega en el panel", a
   assert.equal(conPanel.instagram.estado, "clave_guardada");
 });
 
-test("Gemini ya no aparece como conector", async () => {
+test("Gemini es un conector que se pega en el panel; un secreto del Worker no lo conecta", async () => {
   const c = await conectores({ CONTROL: kvFalso(), GEMINI_API_KEY: "secreto-de-prueba" });
-  assert.equal(c.gemini, undefined);
+  assert.equal(c.gemini.estado, "por_conectar");
+  const conPanel = await conectores({ CONTROL: kvFalso({ "clave:gemini": "AIza-clave-de-prueba-1234" }) });
+  assert.equal(conPanel.gemini.estado, "clave_guardada");
+  assert.equal(conPanel.gemini.finClave, "…1234");
 });
 
-test("generar imagen con Gemini ya no existe y la verificación no prueba Gemini", async () => {
+test("sin API pegada en el panel, la verificación no prueba Gemini", async () => {
   const env = { CONTROL: kvFalso(), GEMINI_API_KEY: "secreto-de-prueba" };
   const r = await worker.fetch(new Request("http://local/api/generar-imagen", { method: "POST", body: "{}" }), env);
   assert.equal(r.status, 404);
@@ -90,6 +93,27 @@ test("Google Maps aparece como conector y Verificar APIs la prueba de verdad", a
     assert.equal(llamada.init.headers["X-Goog-Api-Key"], "clave-maps-de-prueba-AbCd");
     assert.equal(llamada.init.headers["X-Goog-FieldMask"], "places.id");
     assert.doesNotMatch(JSON.stringify(v), /clave-maps-de-prueba/);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("Verificar APIs prueba Gemini de verdad, con la clave en la cabecera", async () => {
+  const original = globalThis.fetch;
+  const llamadas = [];
+  globalThis.fetch = async (url, init) => {
+    llamadas.push({ url: String(url), init });
+    return new Response(JSON.stringify({ models: [{ name: "models/gemini-2.5-flash" }, { name: "models/gemini-2.5-flash-image" }] }), { status: 200 });
+  };
+  try {
+    const env = { CONTROL: kvFalso({ "clave:gemini": "AIza-clave-de-prueba-9876" }) };
+    const v = await (await worker.fetch(new Request("http://local/api/verificar", { method: "POST", body: "{}" }), env)).json();
+    const g = v.resultados.find((r) => r.id === "gemini");
+    assert.equal(g.ok, true);
+    assert.match(g.detalle, /…9876/);
+    const llamada = llamadas.find((l) => l.url.includes("generativelanguage"));
+    assert.equal(llamada.url.includes("AIza"), false);
+    assert.equal(llamada.init.headers["x-goog-api-key"], "AIza-clave-de-prueba-9876");
   } finally {
     globalThis.fetch = original;
   }

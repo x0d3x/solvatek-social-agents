@@ -62,8 +62,8 @@ export const AGENTES = [
 // nombra lo que necesitaría y todavía no se puede conectar desde el panel.
 const APIS_AGENTE = {
   orquestador: { apis: [["gmail", "avisos y resumen de la semana"], ["calendar", "calendario de publicaciones"]] },
-  disenador: { apis: [], sinConector: "Hoy compone las piezas con las plantillas de marca; no hay una API de imágenes conectada." },
-  redactor: { apis: [] },
+  disenador: { apis: [["gemini", "generar y editar las piezas de imagen con las referencias de marca"]] },
+  redactor: { apis: [["gemini", "redactar copys, títulos y hashtags"]] },
   seo: { apis: [] },
   publicador: { apis: [["instagram", "publicar los posts aprobados"], ["facebook", "publicar en la Página"], ["calendar", "agendar las publicaciones"]] },
   crecimiento: { apis: [["google-maps", "buscar negocios por rubro y zona"], ["instagram", "revisar perfiles públicos"], ["facebook", "revisar Páginas públicas"]] },
@@ -74,7 +74,7 @@ const APIS_AGENTE = {
   publicidad: { apis: [["meta-ads", "crear campañas en pausa"]] },
   guardian: { apis: [] },
   tendencias: { apis: [], sinConector: "Búsqueda pública en Google, Instagram y TikTok: hoy no hay una API conectada para esto." },
-  carruseles: { apis: [], sinConector: "Compone las láminas con las plantillas de marca; no hay una API de imágenes conectada." },
+  carruseles: { apis: [["gemini", "generar las láminas del carrusel"]] },
   enriquecedor: { apis: [["google-maps", "teléfono, sitio y dirección del negocio"], ["instagram", "perfil público del negocio"]] },
   licitaciones: { apis: [["mercado-publico", "licitaciones activas de software"]] },
   interaccion: { apis: [["instagram", "comentar y responder historias"]] },
@@ -174,6 +174,7 @@ export function estadoInicial(fechaISO = inicioSemana()) {
       { id: "gmail", nombre: "Gmail", estado: "por_conectar", via: "Gmail API — sin credenciales: los avisos e informes por correo todavía no funcionan" },
       { id: "calendar", nombre: "Google Calendar", estado: "por_conectar", via: "Calendar API" },
       { id: "google-maps", nombre: "Google Maps (búsqueda de negocios)", estado: "por_conectar", via: "Google Maps Places API: para que Crecimiento encuentre negocios sin web o con web desactualizada. Se crea en Google Cloud Console con la «Places API (New)» activada." },
+      { id: "gemini", nombre: "Gemini (imágenes y textos)", estado: "por_conectar", via: "Gemini API de Google: para que el Diseñador y Carruseles generen las piezas y el Redactor los textos. La API se crea en Google AI Studio y se pega en el campo de la derecha." },
       { id: "mercado-publico", nombre: "Mercado Público (licitaciones)", estado: "por_conectar", via: "API de Mercado Público/ChileCompra: para que Licitaciones revise compras de software. El ticket es gratuito: se pide en api.mercadopublico.cl y se pega en el campo de la derecha." },
     ],
   };

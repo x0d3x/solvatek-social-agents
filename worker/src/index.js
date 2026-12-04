@@ -104,10 +104,12 @@ async function verificarApis(env) {
   // Places API) para confirmar que la API sirve para buscar negocios.
   const claveMaps = await claveKV("google-maps");
   if (claveMaps) resultados.push(await verificarGoogleMaps(claveMaps));
+  const claveGemini = await claveKV("gemini");
+  if (claveGemini) resultados.push(await verificarGemini(claveGemini));
   const ticketMP = await claveKV("mercado-publico");
   if (ticketMP) resultados.push(await verificarMercadoPublico(ticketMP));
   for (const c of getEstado(env).conectores) {
-    if (c.claveGuardada && !["google-maps", "mercado-publico", "instagram", "facebook"].includes(c.id)) {
+    if (c.claveGuardada && !["google-maps", "gemini", "mercado-publico", "instagram", "facebook"].includes(c.id)) {
       resultados.push({ id: c.id, nombre: c.nombre, ok: null, detalle: "Tiene una clave guardada en el panel; este servicio no ofrece una verificación remota simple." });
     }
   }
@@ -129,6 +131,24 @@ async function guardarVerificacion(env, resultados) {
   }
   if (env && env.CONTROL) await env.CONTROL.put("verificacion", JSON.stringify(porConector));
   else Object.assign(verificacionLocal, porConector);
+}
+
+// Gemini: listar los modelos disponibles es gratis y confirma que la API
+// sirve; la clave va en la cabecera, nunca en la URL.
+export async function verificarGemini(clave) {
+  const base = { id: "gemini", nombre: "Gemini (imágenes y textos)" };
+  try {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100", { headers: { "x-goog-api-key": clave }, signal: AbortSignal.timeout(15000) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && Array.isArray(d.models)) {
+      const imagen = d.models.some((m) => /image/i.test(m.name || ""));
+      return { ...base, ok: true, detalle: `API válida (${fin(clave)}): ${d.models.length} modelos disponibles${imagen ? ", incluidos los de imagen" : "; no aparecen modelos de imagen en esta cuenta"}.` };
+    }
+    const motivo = (d.error && (d.error.status || d.error.message)) || "HTTP " + r.status;
+    return { ...base, ok: false, detalle: `Google rechazó la API de Gemini (${fin(clave)}): ${motivo}. Revisa que la API esté activa en Google AI Studio.` };
+  } catch {
+    return { ...base, ok: false, detalle: "Sin respuesta de Gemini (red o tiempo agotado)." };
+  }
 }
 
 export async function verificarMercadoPublico(ticket) {
