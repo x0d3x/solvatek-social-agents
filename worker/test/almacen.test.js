@@ -20,10 +20,17 @@ test("los ids del plan no chocan entre semanas", () => {
   assert.equal(a.filter((id) => b.includes(id)).length, 0);
 });
 
-test("sembrar el plan dos veces no duplica ni pisa trabajos", async () => {
+// Plan con un post ya listo para decidir (como queda tras aprobar sus piezas).
+function planConPostListo() {
   const plan = crearPlanSemanal("2026-12-07");
-  await almacenMemoria.guardarTrabajos(plan);
   const pub = plan.find((t) => t.tipo === "publicacion");
+  pub.estado = "esperando_aprobacion";
+  return { plan, pub };
+}
+
+test("sembrar el plan dos veces no duplica ni pisa trabajos", async () => {
+  const { plan, pub } = planConPostListo();
+  await almacenMemoria.guardarTrabajos(plan);
   await almacenMemoria.decidir({ ...pub, estado: "publicado" });
   await almacenMemoria.guardarTrabajos(crearPlanSemanal("2026-12-07"));
   const lista = await almacenMemoria.listarTrabajos("2026-12-07");
@@ -32,9 +39,8 @@ test("sembrar el plan dos veces no duplica ni pisa trabajos", async () => {
 });
 
 test("decidir rechaza duplicados y trabajos ya decididos", async () => {
-  const plan = crearPlanSemanal("2026-12-07");
+  const { plan, pub } = planConPostListo();
   await almacenMemoria.guardarTrabajos(plan);
-  const pub = plan.find((t) => t.tipo === "publicacion");
   assert.equal((await almacenMemoria.decidir({ ...pub, estado: "publicado" })).ok, true);
   const otraVez = await almacenMemoria.decidir({ ...pub, estado: "publicado" });
   assert.equal(otraVez.ok, false);
@@ -54,11 +60,12 @@ async function api(ruta, cuerpo) {
 test("API: una aprobación queda guardada y se ve en la siguiente petición", async () => {
   const { datos: estado } = await api("/api/estado");
   const { datos: pendientes } = await api("/api/aprobaciones");
-  assert.equal(pendientes.length, 3);
+  // Las 12 piezas ya hechas (4 por tema) esperan tu aprobación.
+  assert.equal(pendientes.length, 12);
   const id = pendientes[0].id;
   assert.equal((await api("/api/aprobar", { id })).status, 200);
   const { datos: despues } = await api("/api/aprobaciones");
-  assert.equal(despues.length, 2);
+  assert.equal(despues.length, 11);
   assert.equal(despues.some((t) => t.id === id), false);
   // Aprobar dos veces el mismo trabajo se rechaza.
   assert.equal((await api("/api/aprobar", { id })).status, 400);

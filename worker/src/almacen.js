@@ -46,6 +46,15 @@ function almacenD1(db) {
       await db.batch(lista.map((t, i) => db.prepare(sql).bind(...aFila(t, i))));
     },
 
+    // Avance de la cola: cambia estado (y detalle/motivo) solo si el trabajo
+    // sigue en el estado que se leyó; así dos nodos no se pisan.
+    async actualizarEstados(cambios) {
+      if (!cambios.length) return;
+      await db.batch(cambios.map((t) => db.prepare(
+        "UPDATE trabajos SET estado = ?, detalle = ?, motivo_rechazo = ?, actualizado_en = datetime('now') WHERE id = ? AND estado = ?"
+      ).bind(t.estado, t.detalle ?? null, t.motivoRechazo ?? null, t.id, t.desde)));
+    },
+
     async borrarTrabajos(ids) {
       if (!ids.length) return;
       await db.prepare(`DELETE FROM trabajos WHERE id IN (${ids.map(() => "?").join(", ")})`).bind(...ids).run();
@@ -101,6 +110,15 @@ export const almacenMemoria = {
       const i = memoria.trabajos.findIndex((x) => x.id === t.id);
       if (i === -1) memoria.trabajos.push(structuredClone(t));
       else if (reemplazar) memoria.trabajos[i] = structuredClone(t);
+    }
+  },
+  async actualizarEstados(cambios) {
+    for (const t of cambios) {
+      const g = memoria.trabajos.find((x) => x.id === t.id);
+      if (!g || g.estado !== t.desde) continue;
+      g.estado = t.estado;
+      if (t.detalle !== undefined) g.detalle = t.detalle;
+      if (t.motivoRechazo) g.motivoRechazo = t.motivoRechazo; else delete g.motivoRechazo;
     }
   },
   async borrarTrabajos(ids) {
