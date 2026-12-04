@@ -77,3 +77,30 @@ test("cada agente dice con qué otros agentes trabaja, y todos existen", async (
   }
   assert.deepEqual(AGENTES.find((a) => a.id === "publicidad").trabajaCon.map((x) => x.id), ["disenador", "redactor", "guardian", "analista-ads"]);
 });
+
+test("con Publicidad en pausa, el Diseñador, el Redactor y el Guardián siguen con los posts y avisan qué espera", async () => {
+  const kv = new Map([["agentes_pausados", JSON.stringify(["publicidad"])]]);
+  const env = { CONTROL: { get: async (k) => kv.get(k) ?? null, put: async (k, v) => void kv.set(k, v), delete: async (k) => void kv.delete(k) } };
+  const e = await (await worker.fetch(new Request("http://local/api/estado"), env)).json();
+  for (const id of ["disenador", "redactor", "guardian"]) {
+    const a = e.agentes.find((x) => x.id === id);
+    assert.notEqual(a.estado, "pausado", id);
+    assert.match(a.enEspera, /Sigue trabajando en los posts/, id);
+  }
+  assert.ok(e.trabajos.some((t) => t.agente === "redactor" && t.tipo === "copy" && t.estado === "esperando_aprobacion"), "los copys de los posts avanzan");
+  const p = await (await worker.fetch(new Request("http://local/api/agentes/prompts"), env)).json();
+  const dis = p.agentes.find((a) => a.id === "disenador");
+  assert.match(dis.promptBase, /Eres Diseñador/);
+  assert.ok(dis.promptReal);
+  assert.equal(p.agentes.find((a) => a.id === "publicidad").pausado, true);
+  assert.equal(p.agentes.length, 17);
+});
+
+test("instrucciones de Publicidad se suman al prompt del anuncio", async () => {
+  const kv = new Map();
+  const env = { CONTROL: { get: async (k) => kv.get(k) ?? null, put: async (k, v) => void kv.set(k, v), delete: async (k) => void kv.delete(k) } };
+  const r = await worker.fetch(new Request("http://local/api/agente/instrucciones", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "publicidad", texto: "foco en pymes de Concón" }) }), env);
+  assert.equal(r.status, 200);
+  const p = await (await worker.fetch(new Request("http://local/api/agentes/prompts"), env)).json();
+  assert.match(p.agentes.find((a) => a.id === "publicidad").promptReal, /foco en pymes de Concón/);
+});

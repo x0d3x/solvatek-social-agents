@@ -356,6 +356,23 @@ export function estadoInicial(fechaISO = inicioSemana()) {
 }
 
 // Deriva el estado visible de cada agente desde la cola.
+// --- Prompt de instrucción de cada agente (pestaña Agentes) ---
+// Texto base que describe al agente: rol, qué hace, qué aplica, con quién
+// trabaja, qué APIs usa y las reglas de la marca. Tus instrucciones se
+// guardan aparte (KV "instrucciones:<id>") y se suman a este texto.
+export function promptBaseAgente(a, nombres = {}) {
+  const lineas = [
+    `Eres ${a.nombre}, agente de la oficina de redes sociales de Solvatek (software a medida: ERP/CRM, apps móviles y plataformas web, Chile).`,
+    `Rol: ${a.rol}.`,
+    `Qué haces: ${a.resumen || a.rol}`,
+  ];
+  if (a.aplica) lineas.push(`Qué aplicas: ${a.aplica}`);
+  if ((a.trabajaCon || []).length) lineas.push("Trabajas con:\n" + a.trabajaCon.map((x) => `- ${nombres[x.id] || x.id}: ${x.para}`).join("\n"));
+  if ((a.apis || []).length) lineas.push("APIs que usas:\n" + a.apis.map((x) => `- ${x.id}: ${x.uso}`).join("\n"));
+  lineas.push("Reglas de la marca: tuteo y español de Chile; paleta #171310, #FF5C00 y #FFFFFF; nada de promesas falsas ni servicios que Solvatek no presta; nada de lo publicado dice ni muestra que es contenido generado; ningún gasto en anuncios sin aprobación de Carlos.");
+  return lineas.join("\n\n");
+}
+
 // --- Agentes en pausa (uno por uno) ---
 // Un agente pausado no avanza su trabajo. Publicidad además es quien abre
 // la cadena del anuncio: en pausa, nada de esa cadena le llega al
@@ -379,6 +396,11 @@ export function sincronizarAgentes(estado) {
     agente.tareaActual = (mios.find((t) => t.estado === "trabajando") || mios.find((t) => t.estado === "esperando_aprobacion") || null)?.detalle || null;
     agente.pausado = pausados.includes(agente.id);
     if (agente.pausado) agente.estado = "pausado";
+    // Trabajos suyos que esperan porque otro agente está en pausa (hoy:
+    // la cadena del anuncio cuando Publicidad está pausada). Lo demás sigue.
+    const enEspera = agente.pausado ? [] : mios.filter((t) => trabajoDetenido(t, pausados) && !["aprobado", "publicado", "rechazado"].includes(t.estado));
+    if (enEspera.length) agente.enEspera = `Publicidad está en pausa: ${enEspera.length} trabajo(s) del anuncio quedan en espera. Sigue trabajando en los posts de redes sociales.`;
+    else delete agente.enEspera;
   }
   return estado;
 }

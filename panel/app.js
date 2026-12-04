@@ -334,12 +334,13 @@ function verAgente(id) {
     ${a.aplica ? `<p><strong>Qué aplica:</strong> ${a.aplica}</p>` : ""}
     ${a.tareaActual ? `<p><strong>Tarea actual:</strong> ${a.tareaActual}</p>` : ""}
     ${timerAgente(a)}
+    ${a.enEspera ? `<p class="aviso-espera">⏸ ${escaparHtml(a.enEspera)}</p>` : ""}
     ${trabajaCon(a)}
     ${apisAgente(a)}
     <p><strong>Trabajos esta semana (${mios.length}):</strong></p>
     ${mios.length ? `<ul>${mios.map((t) => `<li>${t.tema || t.tipo} — ${t.detalle}<span class="chip ${t.estado}">${txtTrabajo(t.estado)}</span></li>`).join("")}</ul>` : "<p>Sin trabajos asignados esta semana.</p>"}
     ${a.id === "disenador" && estado.piezas && estado.piezas.length ? `<p><strong>Imágenes generadas (vista previa):</strong></p><div class="miniaturas">${estado.piezas.map((p) => `<img class="img-previa" src="${p.imagen}" alt="${p.tema}" data-txt="${p.tema}">`).join("")}</div><p class="ayuda">Toca una imagen para verla en grande.</p>` : ""}
-    ${a.instrucciones !== undefined ? `
+    ${a.id === "disenador" && a.instrucciones !== undefined ? `
     <div class="instrucciones">
       <label for="instrucciones-agente"><strong>Instrucciones para mejorar sus piezas</strong></label>
       <textarea id="instrucciones-agente" maxlength="1500" rows="5" placeholder="Ej.: fondos más oscuros, menos texto en la imagen, mostrar personas reales usando el sistema, siempre el logo arriba a la izquierda…">${escaparHtml(a.instrucciones)}</textarea>
@@ -845,7 +846,8 @@ function cambiarVista(nombre) {
   if (entra && nombre === "analiticas" && $("#login").classList.contains("oculto")) cargarAnaliticas();
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("activo", b.dataset.vista === nombre));
   if (entra && nombre === "errores" && $("#login").classList.contains("oculto")) cargarErrores();
-  for (const v of ["oficina", "aprobaciones", "cola", "analiticas", "contactos", "conectores", "configuracion", "errores"]) {
+  if (entra && nombre === "agentes" && $("#login").classList.contains("oculto")) cargarPrompts();
+  for (const v of ["oficina", "agentes", "aprobaciones", "cola", "analiticas", "contactos", "conectores", "configuracion", "errores"]) {
     $("#vista-" + v).classList.toggle("oculto", v !== nombre);
   }
 }
@@ -1088,6 +1090,67 @@ async function generarPruebaImagen() {
 $("#pi-generar").addEventListener("click", generarPruebaImagen);
 $("#pi-restaurar").addEventListener("click", () => { $("#pi-prompt").value = promptMarca(); });
 
+/* ---------- Pestaña Agentes: prompts, instrucciones y pausa ---------- */
+let prompts = null;
+let agenteElegido = null;
+async function cargarPrompts() {
+  try { prompts = await api("/api/agentes/prompts"); } catch { return; }
+  pintarPrompts();
+}
+function pintarPrompts() {
+  if (!prompts) return;
+  $("#lista-agentes-prompts").innerHTML = prompts.agentes.map((a) => `
+    <button class="tarjeta-agente-prompt ${a.id === agenteElegido ? "activa" : ""}" data-elegir-agente="${a.id}" style="--zc:${colorZona(a.zona)}">
+      <span class="avatar">${iniciales(a.nombre)}</span>
+      <span><strong>${escaparHtml(a.nombre)}</strong><br><span class="via">${escaparHtml(a.rol)}</span></span>
+      <span class="chip ${a.pausado ? "pausado" : a.estado}">${a.pausado ? "en pausa" : escaparHtml(TXT_ESTADO[a.estado] || a.estado)}</span>
+    </button>`).join("");
+  const a = prompts.agentes.find((x) => x.id === agenteElegido);
+  if (!a) return;
+  const ag = estado.agentes.find((x) => x.id === a.id) || {};
+  $("#ficha-agente").innerHTML = `
+    <h3>${escaparHtml(a.nombre)} <span class="chip ${a.pausado ? "pausado" : a.estado}">${a.pausado ? "en pausa" : escaparHtml(TXT_ESTADO[a.estado] || a.estado)}</span></h3>
+    <div class="fila-instrucciones">
+      <button class="btn-conector" data-pausar-agente="${a.id}" data-pausar="${a.pausado ? "0" : "1"}">${a.pausado ? "▶ Reanudar agente" : "⏸ Pausar agente"}</button>
+      <span id="resultado-pausa-agente" role="status" class="ayuda"></span>
+    </div>
+    <h4>Cómo trabaja</h4>
+    <p>${escaparHtml(ag.resumen || a.rol)}</p>
+    ${ag.aplica ? `<p><strong>Qué aplica:</strong> ${escaparHtml(ag.aplica)}</p>` : ""}
+    ${ag.vuelve ? `<p><strong>Vuelve a trabajar:</strong> ${escaparHtml(ag.vuelve.texto)}</p>` : ""}
+    ${ag.enEspera ? `<p class="aviso-espera">⏸ ${escaparHtml(ag.enEspera)}</p>` : ""}
+    ${trabajaCon(ag)}
+    <h4>Prompt de instrucción</h4>
+    <pre class="prompt-agente">${escaparHtml(a.promptBase)}${a.instrucciones ? "\n\nTus instrucciones:\n" + escaparHtml(a.instrucciones) : ""}</pre>
+    ${a.promptReal ? `<h4>Prompt real que envía al generador de imágenes (ejemplo con un tema de la semana)</h4><pre class="prompt-agente">${escaparHtml(a.promptReal)}</pre>` : ""}
+    <h4>Tus instrucciones para este agente</h4>
+    <textarea id="instrucciones-prompt" maxlength="${prompts.maxInstrucciones}" rows="6" placeholder="Ej.: más directo, ejemplos de pymes de Concón, evitar tecnicismos…">${escaparHtml(a.instrucciones)}</textarea>
+    <div class="fila-instrucciones">
+      <button class="btn-conector" data-guardar-prompt="${a.id}">Guardar instrucciones</button>
+      <span id="resultado-prompt" role="status" class="ayuda"></span>
+    </div>
+    <p class="ayuda">${escaparHtml(a.seAplica)}</p>`;
+}
+document.addEventListener("click", async (e) => {
+  const elegir = e.target.closest("[data-elegir-agente]");
+  if (elegir) {
+    agenteElegido = elegir.dataset.elegirAgente;
+    pintarPrompts();
+    // En el teléfono la ficha queda bajo la lista: se lleva a la vista.
+    if (window.matchMedia("(max-width: 760px)").matches) $("#ficha-agente").scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  const g = e.target.closest("[data-guardar-prompt]");
+  if (!g) return;
+  const id = g.dataset.guardarPrompt;
+  $("#resultado-prompt").textContent = "Guardando…";
+  try {
+    await api("/api/agente/instrucciones", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, texto: $("#instrucciones-prompt").value }) });
+    await cargarPrompts();
+    $("#resultado-prompt").textContent = "Guardado.";
+  } catch { $("#resultado-prompt").textContent = "No se pudo guardar."; }
+});
+
 /* ---------- Pausar o reanudar un agente ---------- */
 async function pausarAgente(id, pausar) {
   const caja = $("#resultado-pausa-agente");
@@ -1097,8 +1160,10 @@ async function pausarAgente(id, pausar) {
     d = await api("/api/agente/pausa", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, pausar }) });
   } catch { d = { ok: false, error: "sin conexión con el servidor" }; }
   await cargar();
-  verAgente(id);
-  $("#resultado-pausa-agente").textContent = d.ok ? (pausar ? "Listo: el agente quedó en pausa." : "Listo: el agente volvió a trabajar.") : "No se pudo: " + d.error;
+  if (vistaActual === "agentes") await cargarPrompts();
+  else verAgente(id);
+  const caja2 = $("#resultado-pausa-agente");
+  if (caja2) caja2.textContent = d.ok ? (pausar ? "Listo: el agente quedó en pausa." : "Listo: el agente volvió a trabajar.") : "No se pudo: " + d.error;
 }
 
 /* ---------- Limpiar el trabajo de un agente y empezar de nuevo ---------- */

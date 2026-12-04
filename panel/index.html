@@ -11,6 +11,7 @@
   <div class="logo">SOLVA<span>TEK</span><small>OFICINA DE AGENTES</small></div>
   <nav>
     <button data-vista="oficina" class="activo">Oficina</button>
+    <button data-vista="agentes">Agentes</button>
     <button data-vista="aprobaciones">Aprobaciones <span id="badge-aprob" class="badge"></span></button>
     <button data-vista="cola">Cola y calendario</button>
     <button data-vista="analiticas">Analíticas</button>
@@ -63,6 +64,15 @@
       <p>Toca un agente para ver su rol, su estado y su tarea actual. Los estados salen de la cola real de trabajos: trabajando, esperando tu aprobación, listo o sin tareas.</p>
       <p class="regla">Regla de oro: nadie publica, contacta ni gasta sin tu aprobación.</p>
     </aside>
+  </section>
+
+  <section id="vista-agentes" class="oculto">
+    <h2>Agentes</h2>
+    <p class="ayuda">Toca un agente para ver cómo trabaja, su prompt de instrucción y el prompt real que envía. Aquí puedes dejarle instrucciones y pausarlo.</p>
+    <div class="agentes-layout">
+      <div id="lista-agentes-prompts" class="lista-agentes-prompts"></div>
+      <div id="ficha-agente" class="ficha-agente"><p class="ayuda">Elige un agente de la lista.</p></div>
+    </div>
   </section>
 
   <section id="vista-aprobaciones" class="oculto">
