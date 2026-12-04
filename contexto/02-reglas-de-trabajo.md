@@ -4,7 +4,7 @@
 2026-12-04 y reglas acumuladas en el historial de trabajo del repositorio.
 
 **Si una regla está en este archivo, se cumple siempre.** Donde el sistema
-desplegado hoy no cumple una regla, se indica con «DISCREPANCIA» y queda
+desplegado al 2026-12-04 no cumple una regla, se indica con «DISCREPANCIA» y queda
 registrado en `07-pendientes.md`; la regla no se modifica por eso.
 
 ## A. Negocio y marca (decisiones de Carlos)
