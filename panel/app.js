@@ -225,7 +225,7 @@ $("#btn-verificar").addEventListener("click", verificarConectores);
 
 // Un resultado de la verificación no es un conector: su botón lleva a la
 // tarjeta donde se pega la API o el token (Meta → la de Instagram).
-const CONECTOR_DE_RESULTADO = { meta: "instagram", "google-maps": "google-maps", "mercado-publico": "mercado-publico" };
+const CONECTOR_DE_RESULTADO = { meta: "instagram", "google-maps": "google-maps", gemini: "gemini", "mercado-publico": "mercado-publico" };
 $("#resultado-verificacion").addEventListener("click", (e) => {
   const b = e.target.closest("[data-ir-conector]");
   if (!b) return;

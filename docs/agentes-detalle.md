@@ -53,12 +53,12 @@ Estado de los trabajos: *en cola* → *trabajando* → *esperando aprobación* �
   muestra que es contenido generado; acepta tus **instrucciones** escritas en
   su detalle (máx. 1500 caracteres).
 - **Trabajo semanal**: 3 «pieza de imagen», una por post.
-- **APIs**: ninguna conectada (Ideogram se quitó).
+- **APIs**: Gemini (generar y editar piezas con referencias de marca).
 - **Hoy funciona**: usa 3 piezas ya hechas (`panel/assets/post-*.png`), una
   por tema. Al publicarse un post, las imágenes *generadas* se borran de la
   base; las plantillas fijas se conservan.
-- **Falta**: un motor de imágenes conectado para crear piezas nuevas cada
-  semana y aplicar tus instrucciones.
+- **Falta**: pegar la API de Gemini y conectar la generación para crear
+  piezas nuevas cada semana aplicando tus instrucciones.
 
 ### 3. Carruseles
 - **Rol**: carruseles educativos lámina por lámina.
@@ -67,10 +67,10 @@ Estado de los trabajos: *en cola* → *trabajando* → *esperando aprobación* �
 - **Reglas**: 1080×1350; el texto de cada lámina pasa por Redactor y Guardián;
   una idea por carrusel.
 - **Trabajo semanal**: ninguno todavía.
-- **APIs**: ninguna conectada.
+- **APIs**: Gemini (láminas del carrusel).
 - **Hoy funciona**: aparece en la oficina y su ficha; no produce nada.
 - **Falta**: un tipo de trabajo «carrusel» en el plan, su paso en la cadena
-  de aprobación y un motor de imágenes.
+  de aprobación y conectar la generación con Gemini.
 
 ## Contenido
 
@@ -80,7 +80,7 @@ Estado de los trabajos: *en cola* → *trabajando* → *esperando aprobación* �
   beneficio concreto y llamado a WhatsApp.
 - **Reglas**: máximo 5 hashtags; no repetir textos entre posts.
 - **Trabajo semanal**: 3 «texto del post».
-- **APIs**: ninguna.
+- **APIs**: Gemini (redactar copys, títulos y hashtags).
 - **Hoy funciona**: entrega el copy y los hashtags ya escritos de cada tema
   fijo.
 - **Falta**: redactar copys nuevos por semana (hoy son textos fijos).
