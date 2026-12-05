@@ -1,6 +1,6 @@
 # Pendientes
 
-Última actualización: 2026-12-05 (PR #26 desplegado como `41e55113`; TODO EN PAUSA).
+Última actualización: 2026-12-05 (PR #33 a #38 desplegados como `c25d84e1`; TODO EN PAUSA).
 
 ## Decisiones de Carlos frente al código (DISCREPANCIAS)
 
@@ -44,6 +44,7 @@ Desplegadas el 2026-12-05 en la versión `41e55113`, con el sistema y los 20 age
 | Descripción antigua del sistema con 13 agentes | 2026-12-04 | no se encontró en este PC ni en el repo |
 | HECHO 2026-12-05: desplegados PR #19, #20, #22 y #23 (versión `6a61a5b0`), tabla `registro_log` creada en D1 y Publicidad en pausa (KV `agentes_pausados`) | 2026-12-05 | cerrado |
 | HECHO 2026-12-05: desplegada `cd5d32b7` (= `main` en PR #25, prompts guardados por agente) | 2026-12-05 | cerrado |
+| HECHO 2026-12-05: desplegada `c25d84e1` (= `main` en PR #38) con el «sí» de Carlos: Simulador real con los agentes activos solo en la simulación y sin publicar nada (PR #33, #34, #37 y #38), aviso al rechazar en pausa, zip y borrado del Log (PR #35), borrar el post completo en Aprobaciones (PR #36). KV `pausado`=1 y los 22 agentes en pausa, verificados antes y después. La simulación guardada antes del despliegue es de la versión anterior: pulsar «Simular producción» | 2026-12-05 | cerrado |
 | Gemini como motor principal de imágenes | 2026-12-05 | HECHO en `main` (PR #26): Gemini primero y FLUX de respaldo. Necesita la API de Gemini en Conectores CON facturación activa (sin ella, Gemini responde 429 y se usa FLUX). Desplegado en `41e55113` (en pausa) |
 | HECHO 2026-12-05: desplegado PR #26 (versión `41e55113`) con el «sí» de Carlos. Antes del despliegue se pausó TODO por su orden: KV `pausado` = 1 y `agentes_pausados` = los 20 agentes | 2026-12-05 | cerrado |
 | Reanudar el sistema y los agentes | 2026-12-05 | solo por orden de Carlos. Al reanudar, lo orgánico se publica SOLO (regla B.1); conviene reanudar primero el sistema y después agente por agente |
