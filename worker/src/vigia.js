@@ -51,7 +51,8 @@ export const contarHashtags = (s) => (String(s || "").match(/#[\p{L}\p{N}_]+/gu)
 // - «atención» para lo que pasa tu propio plan de Configuración: Meta no
 //   publica cuántos posts o respuestas al día causan un bloqueo.
 // - Las historias cuentan en el mismo cupo de la API; no tienen tope propio.
-export function evaluarRiesgo({ posts = [], historias = [], postsFacebook = [], cuota = null, faltantes = [] }, config, { respuestasHoy = 0, ahora = new Date() } = {}) {
+export const MAX_RESPUESTA_IGUAL = 3;
+export function evaluarRiesgo({ posts = [], historias = [], postsFacebook = [], cuota = null, faltantes = [] }, config, { respuestasHoy = 0, respuestasIguales = 0, ahora = new Date() } = {}) {
   const p = config.publicacion, i = config.interaccion;
   const v = config.vigia || { cupoAtencionPct: 50, cupoRiesgoPct: 80, maxHashtags: 5, diasRepeticion: 7 };
   const desde = (ms) => (f) => ahora - new Date(f) < ms;
@@ -80,6 +81,8 @@ export function evaluarRiesgo({ posts = [], historias = [], postsFacebook = [], 
     else if (uso * 100 >= v.cupoAtencionPct) alerta("atencion", txt);
   }
   if (respuestasHoy >= i.maxComentariosDia && i.maxComentariosDia > 0) alerta("atencion", `${respuestasHoy} respuestas a comentarios hoy: se llegó a tu tope de ${i.maxComentariosDia}`);
+  // Respuestas automáticas con el mismo texto: contenido repetido.
+  if (respuestasIguales > MAX_RESPUESTA_IGUAL) alerta("atencion", `una misma respuesta automática se usó ${respuestasIguales} veces hoy (más de ${MAX_RESPUESTA_IGUAL}): conviene bajar el tope de respuestas`);
   // Instagram acepta hasta 5 hashtags por post desde diciembre de 2025.
   const conMuchos = posts7.filter((m) => contarHashtags(m.caption) > v.maxHashtags);
   if (conMuchos.length) alerta("atencion", `${conMuchos.length} post(s) con más de ${v.maxHashtags} hashtags (Instagram acepta hasta 5): «${String(conMuchos[0].caption).slice(0, 50)}…»`);

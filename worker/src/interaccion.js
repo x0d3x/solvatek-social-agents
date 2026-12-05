@@ -1,5 +1,7 @@
-// Interacción: responde los comentarios de @solvatek.cl con textos fijos
-// revisados (sin precios ni promesas), con tope diario.
+// Interacción: responde los comentarios de @solvatek.cl con textos
+// revisados (sin precios ni promesas), con tope diario. Cada tipo de
+// comentario tiene varias versiones y se usa la menos repetida del día:
+// la política de spam de Meta nombra el contenido repetido como señal.
 // Viene de la versión que estaba en producción (2026-12-04).
 
 import { META, FRASES_PROHIBIDAS, MARCAS_GENERADO_PUB } from "./publicacion.js";
@@ -20,27 +22,59 @@ export function clasificarComentario(texto) {
   if (t.includes("?") || t.startsWith("como") || t.startsWith("que ") || t.includes("hacen")) return "consulta";
   return "general";
 }
-export function respuestaParaComentario(comentario) {
-  const clase = clasificarComentario(comentario.texto || comentario.text || "");
-  switch (clase) {
-    case "comercial":
-      return {
-        clase,
-        texto: `¡Hola! Gracias por tu interés 🙌 Cada proyecto es a medida, así que la cotización se arma según lo que necesites. Escríbenos al WhatsApp ${WHATSAPP_SOLVATEK} y te respondemos con una propuesta para tu negocio.`
-      };
-    case "consulta":
-      return {
-        clase,
-        texto: `¡Buena pregunta! Hacemos páginas web, sistemas de gestión y apps a medida para negocios de todo Chile. Si nos cuentas tu caso por WhatsApp (${WHATSAPP_SOLVATEK}), te orientamos sin compromiso.`
-      };
-    case "positivo":
-      return { clase, texto: "¡Muchas gracias! 🙌 Nos alegra que te sirva. Si tu negocio necesita una mano con su web o sus sistemas, aquí estamos." };
-    case "general":
-      return { clase, texto: "¡Gracias por comentar! 🙌 Cualquier duda sobre web, sistemas o apps para tu negocio, escríbenos cuando quieras." };
-    default:
-      return { clase, texto: null };
+const W = WHATSAPP_SOLVATEK;
+export const RESPUESTAS = {
+  comercial: [
+    `¡Hola! Gracias por tu interés 🙌 Cada proyecto es a medida, así que la cotización se arma según lo que necesites. Escríbenos al WhatsApp ${W} y te respondemos con una propuesta para tu negocio.`,
+    `¡Qué bueno que te interese! Cotizamos cada proyecto según lo que tu negocio necesita. Cuéntanos tu idea por WhatsApp al ${W} y te enviamos una propuesta.`,
+    `¡Gracias por escribir! Para darte un valor justo necesitamos conocer tu proyecto: háblanos al WhatsApp ${W} y lo vemos juntos.`,
+    `¡Hola! Con gusto te cotizamos 😊 Mándanos un mensaje al WhatsApp ${W} con lo que tienes en mente y te respondemos con una propuesta a medida.`,
+    `¡Buenísimo que lo estés evaluando! Cada solución la armamos a la medida de tu negocio. Escríbenos al ${W} por WhatsApp y te contamos cómo trabajamos.`,
+    `¡Gracias por tu mensaje! La propuesta depende de lo que necesites, así que lo mejor es conversarlo: estamos en WhatsApp al ${W}.`,
+  ],
+  consulta: [
+    `¡Buena pregunta! Hacemos páginas web, sistemas de gestión y apps a medida para negocios de todo Chile. Si nos cuentas tu caso por WhatsApp (${W}), te orientamos sin compromiso.`,
+    `¡Hola! Sí, trabajamos con negocios de distintos rubros en web, sistemas y apps. Cuéntanos tu caso al WhatsApp ${W} y te decimos cómo podemos ayudarte.`,
+    `¡Gracias por preguntar! Desarrollamos soluciones a medida: páginas web, software de gestión y aplicaciones. Escríbenos al ${W} y revisamos tu caso.`,
+    `¡Hola! Depende de lo que necesites, pero seguro hay una forma de resolverlo. Háblanos por WhatsApp al ${W} y te orientamos sin costo.`,
+    `¡Buena consulta! Cada negocio es distinto, por eso preferimos conocer tu caso. Estamos en WhatsApp al ${W} para conversarlo.`,
+    `¡Hola! Te podemos ayudar con eso. Mándanos los detalles al WhatsApp ${W} y te respondemos con una recomendación para tu negocio.`,
+  ],
+  positivo: [
+    "¡Muchas gracias! 🙌 Nos alegra que te sirva. Si tu negocio necesita una mano con su web o sus sistemas, aquí estamos.",
+    "¡Gracias por el apoyo! 😊 Seguiremos compartiendo ideas para que los negocios crezcan con tecnología.",
+    "¡Qué bueno que te gustó! Gracias por comentar, nos motiva a seguir publicando contenido útil.",
+    "¡Te pasaste! 🙌 Gracias por tu comentario. Cualquier duda sobre web o sistemas, nos escribes.",
+    "¡Mil gracias! Nos alegra que el contenido te aporte. Aquí estamos para lo que tu negocio necesite.",
+    "¡Gracias de verdad! 😊 Comentarios así nos ayudan a saber qué temas compartir.",
+  ],
+  general: [
+    "¡Gracias por comentar! 🙌 Cualquier duda sobre web, sistemas o apps para tu negocio, escríbenos cuando quieras.",
+    "¡Gracias por pasar por aquí! Si tienes alguna pregunta sobre tecnología para tu negocio, te leemos.",
+    "¡Hola! Gracias por tu comentario 😊 Estamos para ayudarte con tu web o tus sistemas cuando lo necesites.",
+    "¡Gracias por sumarte a la conversación! Si quieres profundizar en algún tema, escríbenos.",
+    "¡Se agradece el comentario! 🙌 Cualquier consulta sobre páginas web o software, aquí estamos.",
+    "¡Gracias por estar atento a nuestras publicaciones! Si te surge una duda, nos escribes con confianza.",
+  ],
+};
+// Índice inicial estable por comentario (para no partir siempre por la misma versión).
+const semilla = (s) => [...String(s || "")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+// `usos`: cuántas veces se usó hoy cada versión ({ "comercial:2": 3 }).
+export function respuestaParaComentario(comentario, { usos = {} } = {}) {
+  const texto0 = comentario.texto || comentario.text || "";
+  const clase = clasificarComentario(texto0);
+  const lista = RESPUESTAS[clase];
+  if (!lista) return { clase, texto: null, variante: null };
+  const base = semilla(comentario.id || texto0) % lista.length;
+  let elegido = base;
+  for (let k = 0; k < lista.length; k++) {
+    const n = (base + k) % lista.length;
+    if ((usos[`${clase}:${n}`] || 0) < (usos[`${clase}:${elegido}`] || 0)) elegido = n;
   }
+  return { clase, texto: lista[elegido], variante: `${clase}:${elegido}` };
 }
+// La versión más repetida del día (la usa el Vigía).
+export const maxRepeticiones = (usos = {}) => Math.max(0, ...Object.values(usos || {}));
 export function respuestaSegura(texto) {
   if (!texto) return false;
   const t = norm(texto);
@@ -72,11 +106,13 @@ export async function leerComentariosDeMedia(mediaId, { token, fetchFn }) {
   return (d.data || []).map((c) => ({ id: c.id, texto: c.text || "", usuario: c.username || "", fecha: c.timestamp || null, mediaId }));
 }
 export async function procesarComentarios({ token, fetchFn, mediaIds, respondidos = [], registro, fechaHoy, tope = TOPE_COMENTARIOS_DIA }) {
-  const reg = { fecha: fechaHoy, cantidad: 0, ...registro || {} };
+  const reg = { fecha: fechaHoy, cantidad: 0, usos: {}, ...registro || {} };
   if (reg.fecha !== fechaHoy) {
     reg.fecha = fechaHoy;
     reg.cantidad = 0;
+    reg.usos = {};
   }
+  reg.usos = { ...(reg.usos || {}) };
   const yaRespondidos = new Set(respondidos);
   const nuevosRespondidos = [];
   const resumen = { respondidos: 0, omitidosSpam: 0, omitidosPropios: 0, topeAlcanzado: false, sinPermiso: false, noExisten: [], errores: [] };
@@ -101,7 +137,7 @@ export async function procesarComentarios({ token, fetchFn, mediaIds, respondido
         nuevosRespondidos.push(c.id);
         continue;
       }
-      const { clase, texto } = respuestaParaComentario(c);
+      const { clase, texto, variante } = respuestaParaComentario(c, { usos: reg.usos });
       if (clase === "spam" || !texto) {
         resumen.omitidosSpam++;
         yaRespondidos.add(c.id);
@@ -119,6 +155,7 @@ export async function procesarComentarios({ token, fetchFn, mediaIds, respondido
       try {
         await postGraph(fetchFn, `${c.id}/replies`, { message: texto }, token);
         reg.cantidad++;
+        reg.usos[variante] = (reg.usos[variante] || 0) + 1;
         resumen.respondidos++;
         yaRespondidos.add(c.id);
         nuevosRespondidos.push(c.id);
