@@ -92,9 +92,35 @@ orgánico es automático y que Interacción responde comentarios sola.
   `seguidores:competencia` (máx. 5.000). Rutas: `GET /api/seguidores`, `POST
   /api/seguidores/agregar`, `/api/seguidores/estado`, `/api/seguidores/borrar`.
   Código en `worker/src/seguidores.js`.
-- Configuración → Interacción: los topes de cuentas seguidas son para el
-  seguimiento manual. «Respuestas automáticas a comentarios por día»
-  (`maxComentariosDia`) sí lo aplica Interacción, sin pasar de 30.
+- Configuración → «Crecimiento — competencia y seguimiento a mano»: lista de
+  cuentas de Instagram de la competencia (`config.crecimiento.competidores`,
+  máx. 30; la usan Prospectos y el radar de los lunes) y rubros
+  (`config.crecimiento.rubros`, máx. 10; Prospectos arma búsquedas con
+  ellos). Los topes de cuentas seguidas son para el seguimiento manual.
+  «Respuestas automáticas a comentarios por día» (`maxComentariosDia`) sí lo
+  aplica Interacción, sin pasar de 30.
+- Agente **Historias** (21.º agente, 2026-12-05): una historia de Instagram
+  por tema de la semana. Cadena `encargo_historia` (Historias) →
+  `pieza_historia` (Diseñador, Gemini 9:16 con la frase dentro) →
+  `revision_historia` (Guardián: imagen, frase ≤ 60, sin promesas ni marcas)
+  → `publicacion_historia` (Publicador). Orgánico: no espera aprobación. Se
+  sube con `media_type=STORIES` (`ejecutarHistorias()`), una al día como
+  máximo, en los días y horario de Configuración y con 4 h desde la anterior
+  (KV `historias:fechas`). Queda en el historial con `formato: "historia"`;
+  sus comentarios no se leen.
+- Imágenes de Gemini (`promptPiezaMarca` en `worker/src/publicacion.js`):
+  posts, anuncios e historias llevan texto dentro (titular, bajada con el eje
+  del tema y «solvatek.cl»), la paleta de solvatek.cl (#171310, #FF5C00,
+  blanco) y el rubro de Solvatek. Formatos: post y anuncio 4:5, historia 9:16.
+- Aprobaciones: botón «Vaciar aprobaciones» que borra de la cola lo que espera
+  decisión junto con el resto de su post o anuncio (usa
+  `/api/trabajos/borrar`); el historial de decisiones se conserva.
+- Analíticas: «Agentes activos» cuenta 0 con el sistema en pausa y descuenta
+  los agentes en pausa o deshabilitados; la tabla «Publicadas en Instagram y
+  Facebook» sale del historial de Métricas con el link de cada post.
+  Métricas trae el `permalink` de los posts guardados con el link del perfil
+  y marca `noExiste` los que Meta ya no encuentra. El registro de
+  publicaciones de D1 ahora guarda el link también cuando la fila ya existía.
 - Pestaña **Agentes**: por agente, cómo trabaja, su prompt de instrucción,
   el prompt real que envía al generador (Diseñador y Publicidad), tus
   instrucciones (KV `instrucciones:<id>`, editables para los 17) y el botón de

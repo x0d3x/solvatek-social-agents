@@ -5,10 +5,10 @@
 export const AGENTES = [
   { id: "orquestador", nombre: "Orquestador", zona: "Central", rol: "Planifica la semana y reparte tareas",
     resumen: "El cerebro del sistema: arma el plan semanal de contenido, crea los trabajos en la cola, los reparte entre los agentes y sigue que cada pieza avance. Solo los anuncios esperan tu aprobación. No produce contenido ni publica.",
-    aplica: "Aplica el plan de 3 posts por semana (uno por servicio) y la cadena Diseñador → Redactor → SEO → Guardián por cada tema, un anuncio semanal (Publicidad → Diseñador → Redactor → Guardián), más las tareas semanales de Crecimiento, Prospector, Métricas y Analista de Ads." },
+    aplica: "Aplica el plan de 3 posts por semana (uno por servicio) y la cadena Diseñador → Redactor → SEO → Guardián por cada tema, una historia por tema (Historias → Diseñador → Guardián → Publicador), un anuncio semanal (Publicidad → Diseñador → Redactor → Guardián), más las tareas semanales de Crecimiento, Prospector, Métricas y Analista de Ads." },
   { id: "disenador", nombre: "Diseñador", zona: "Diseño", rol: "Genera las piezas de imagen con la identidad de marca",
     resumen: "Crea las piezas de imagen de cada post siguiendo la identidad de Solvatek: paleta negro/naranjo/blanco, formatos 1080×1350 y 1080×1080, sin video ni narrador.",
-    aplica: "Genera una ilustración por tema y la compone en la plantilla de marca con titular, logo y pie con WhatsApp y sitio web. Además atiende los encargos de Publicidad: piezas de anuncio más llamativas, generadas con Gemini. La pieza final no dice ni muestra que es contenido generado." },
+    aplica: "Genera una ilustración por tema y la compone en la plantilla de marca con titular, logo y pie con WhatsApp y sitio web. Además atiende los encargos de Publicidad (piezas de anuncio más llamativas) y de Historias (piezas verticales 9:16), generadas con Gemini con su texto dentro de la imagen. La pieza final no dice ni muestra que es contenido generado." },
   { id: "redactor", nombre: "Redactor", zona: "Contenido", rol: "Copys, títulos y hashtags",
     resumen: "Escribe el texto de cada post en español con tuteo: gancho en el primer renglón, beneficio concreto para la pyme y llamado a escribir por WhatsApp.",
     aplica: "Entrega el copy junto a la pieza del Diseñador, con máximo 5 hashtags relevantes y sin repetir textos entre posts (anti-duplicados)." },
@@ -36,6 +36,9 @@ export const AGENTES = [
   { id: "publicidad", nombre: "Publicidad", zona: "Ads", rol: "Campañas de Meta Ads creadas en pausa",
     resumen: "Propone un anuncio por semana de uno de los servicios y le encarga al Diseñador una pieza más llamativa que la de un post normal. Arma la campaña de Meta Ads y la deja siempre EN PAUSA.",
     aplica: "Trabaja en conjunto con el Diseñador: le pasa el encargo (servicio, titular, idea visual) y espera la pieza. Antes de pedirte aprobación, el anuncio pasa por el Redactor (texto) y el Guardián (calidad y contexto). Ninguna campaña se activa ni cambia de presupuesto sin tu aprobación expresa; el Analista de Ads valida el costo–beneficio." },
+  { id: "historias", nombre: "Historias", zona: "Publicación", rol: "Planifica y encarga las historias de Instagram",
+    resumen: "Arma las historias de Instagram de la semana: una por cada tema del plan. Le encarga al Diseñador una pieza vertical 9:16 con una frase corta, la paleta de marca y el rubro de Solvatek, igual que Publicidad le encarga la pieza del anuncio.",
+    aplica: "Su regla de diseño: 1080×1920, fondo negro #171310 con acentos naranjo #FF5C00 y texto blanco, una frase de máximo 60 caracteres dentro de la imagen, una bajada con el servicio y solvatek.cl, y las zonas de arriba y abajo libres para la interfaz de Instagram. El Guardián la revisa y el Publicador la sube como historia, sin esperar tu aprobación (es contenido orgánico), máximo una al día y en el horario de Configuración." },
   { id: "guardian", nombre: "Guardián", zona: "Datos", rol: "QA final de marca y de datos",
     resumen: "La revisión de calidad antes de que una pieza pase al Publicador (o, si es un anuncio, a tus Aprobaciones): ortografía, tono de marca, y datos duros correctos (precios, teléfono, WhatsApp, URL, paleta y logo).",
     aplica: "Bloquea lo que tenga promesas falsas, servicios que Solvatek no ofrece, datos incorrectos o cualquier marca de contenido generado. También vigila los topes anti-baneo del Publicador y de Crecimiento." },
@@ -79,6 +82,7 @@ const APIS_AGENTE = {
   "analista-ads": { apis: [["meta-ads", "gasto, leads y resultados por campaña"]] },
   publicidad: { apis: [["meta-ads", "crear campañas en pausa"], ["gemini", "la pieza del anuncio que genera el Diseñador por su encargo"]] },
   guardian: { apis: [] },
+  historias: { apis: [["gemini", "la pieza vertical de la historia que genera el Diseñador por su encargo"], ["instagram", "el Publicador sube la historia"]] },
   tendencias: { apis: [], sinConector: "Búsqueda pública en Google, Instagram y TikTok: hoy no hay una API conectada para esto." },
   carruseles: { apis: [["gemini", "generar las láminas del carrusel"]] },
   enriquecedor: { apis: [["google-maps", "teléfono, sitio y dirección del negocio"], ["instagram", "perfil público del negocio"]] },
@@ -91,7 +95,7 @@ const APIS_AGENTE = {
 // Con qué agentes trabaja cada uno y para qué (detalle del panel).
 const TRABAJA_CON = {
   orquestador: [["metricas", "le entrega el informe semanal para ajustar el plan"], ["tendencias", "le propone los temas de la semana"], ["disenador", "recibe los temas del plan"], ["publicidad", "recibe el anuncio semanal del plan"], ["crecimiento", "recibe las tareas de captación"]],
-  disenador: [["orquestador", "le asigna los temas de la semana"], ["publicidad", "le encarga la pieza del anuncio"], ["redactor", "escribe el copy de cada pieza"], ["guardian", "revisa sus piezas"], ["publicador", "publica sus piezas y puede pedirle otra imagen"]],
+  disenador: [["orquestador", "le asigna los temas de la semana"], ["publicidad", "le encarga la pieza del anuncio"], ["historias", "le encarga la pieza de cada historia"], ["redactor", "escribe el copy de cada pieza"], ["guardian", "revisa sus piezas"], ["publicador", "publica sus piezas y puede pedirle otra imagen"]],
   redactor: [["disenador", "escribe el copy de su pieza"], ["seo", "ajusta el texto a la keyword"], ["publicidad", "escribe el texto del anuncio"], ["carruseles", "escribe el texto de las láminas"], ["guardian", "revisa sus textos"]],
   seo: [["redactor", "revisa su copy contra la keyword"], ["guardian", "le pasa el borrador revisado"]],
   publicador: [["guardian", "publica solo lo que pasó la revisión"], ["disenador", "le pide otra imagen si la pieza no pasa"], ["metricas", "le deja cada publicación para medirla"], ["interaccion", "le deja los posts publicados para responder comentarios"]],
@@ -100,8 +104,9 @@ const TRABAJA_CON = {
   atencion: [["interaccion", "recibe las consultas que llegan por comentarios"], ["reputacion", "coordina las respuestas públicas"], ["guardian", "revisa sus borradores"]],
   metricas: [["publicador", "mide cada publicación real"], ["orquestador", "le entrega el informe semanal"], ["analista-ads", "comparte los resultados de los anuncios"]],
   "analista-ads": [["publicidad", "valida el costo–beneficio de sus campañas"], ["metricas", "usa los resultados medidos"]],
+  historias: [["orquestador", "recibe los temas de la semana"], ["disenador", "le encarga la pieza vertical de cada historia"], ["guardian", "revisa la historia"], ["publicador", "sube la historia a Instagram"]],
   publicidad: [["disenador", "le encarga la pieza llamativa del anuncio"], ["redactor", "escribe el texto del anuncio"], ["guardian", "revisa calidad y contexto del anuncio"], ["analista-ads", "valida el costo–beneficio"]],
-  guardian: [["disenador", "revisa sus piezas"], ["redactor", "revisa sus textos"], ["seo", "revisa el borrador final"], ["publicidad", "revisa el anuncio"], ["carruseles", "revisa las láminas"], ["publicador", "vigila sus topes"]],
+  guardian: [["disenador", "revisa sus piezas"], ["redactor", "revisa sus textos"], ["seo", "revisa el borrador final"], ["publicidad", "revisa el anuncio"], ["historias", "revisa las historias"], ["carruseles", "revisa las láminas"], ["publicador", "vigila sus topes"]],
   tendencias: [["orquestador", "le propone los temas de la semana"], ["redactor", "le pasa ideas para los textos"]],
   carruseles: [["redactor", "escribe el texto de las láminas"], ["guardian", "revisa las láminas"]],
   enriquecedor: [["prospector", "completa las fichas de los prospectos viables"], ["crecimiento", "recibe los Instagram encontrados"]],
@@ -310,10 +315,25 @@ export function temasDeLaSemana(fechaISO, temasGanadores = []) {
   return temas;
 }
 export const PREFIJO_ANUNCIO = "Anuncio · ";
+export const PREFIJO_HISTORIA = "Historia · ";
+export const MAX_FRASE_HISTORIA = 60;
+// Frase corta de la historia: la pregunta del anuncio del tema, que ya está
+// escrita para detener el scroll.
+export function fraseHistoria(tema) {
+  return (tema.historia || (tema.anuncio && tema.anuncio.titular) || tema.titular).slice(0, MAX_FRASE_HISTORIA);
+}
+// Encargo de Historias al Diseñador (la regla de diseño de las historias).
+export function encargoHistoria(tema) {
+  return `Historia de Instagram para «${tema.tema}»: 1080×1920 (9:16), fondo negro #171310 con acentos naranjo #FF5C00 y texto blanco, una ilustración simple del servicio. Texto dentro de la imagen: la frase «${fraseHistoria(tema)}», la bajada «${tema.eje}» y solvatek.cl. Arriba y abajo sin texto (ahí va la interfaz de Instagram).`;
+}
+// Tema del plan al que pertenece una historia.
+export function temaDeHistoria(temaHistoria) {
+  return TEMAS_SEMANALES.find((x) => PREFIJO_HISTORIA + x.tema === temaHistoria) || null;
+}
 
 // Encargo de Publicidad al Diseñador: lo que debe tener la pieza del anuncio.
 export function encargoAnuncio(tema) {
-  return `Pieza de anuncio para «${tema.tema}», más llamativa que un post: 1080×1350, alto contraste negro y naranjo, un solo foco visual grande (${tema.anuncio.escena}). Sin texto en la imagen: el titular «${tema.anuncio.titular}» va en la plantilla.`;
+  return `Pieza de anuncio para «${tema.tema}», más llamativa que un post: 1080×1350, alto contraste negro y naranjo, un solo foco visual grande (${tema.anuncio.escena}). Con texto dentro de la imagen: el titular «${tema.anuncio.titular}», la bajada «${tema.eje}» y solvatek.cl.`;
 }
 
 // El Orquestador crea el plan: por cada tema, trabajos encadenados
@@ -331,6 +351,15 @@ export function crearPlanSemanal(fechaISO = inicioSemana(), { temasGanadores = [
     trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "guardian", tipo: "revision", estado: "en_cola", detalle: "QA de marca, datos y regla sin marcas de contenido generado", ...base });
     // El post pasa a tu aprobación recién cuando aprobaste sus cuatro piezas (avanzarCola).
     trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "publicador", tipo: "publicacion", estado: "en_cola", detalle: "Post de imagen 1080x1350 — Instagram y Facebook", ...base });
+  }
+  // Historias de la semana: una por tema. Historias le encarga la pieza
+  // vertical al Diseñador, el Guardián la revisa y el Publicador la sube.
+  for (const tema of temasDeLaSemana(fechaISO, temasGanadores)) {
+    const baseH = { semana: fechaISO, tema: PREFIJO_HISTORIA + tema.tema, hash: hashContenido("historia|" + fechaISO + "|" + tema.tema) };
+    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "historias", tipo: "encargo_historia", estado: "trabajando", detalle: encargoHistoria(tema), ...baseH });
+    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "disenador", tipo: "pieza_historia", estado: "en_cola", detalle: fraseHistoria(tema), ...baseH });
+    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "guardian", tipo: "revision_historia", estado: "en_cola", detalle: "Revisión de la historia", ...baseH });
+    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "publicador", tipo: "publicacion_historia", estado: "en_cola", detalle: "Historia 1080x1920 — Instagram", ...baseH });
   }
   // Anuncio de la semana: Publicidad le encarga la pieza al Diseñador,
   // el Redactor escribe el texto del anuncio y el Guardián revisa calidad
@@ -471,9 +500,14 @@ const CADENA = ["pieza_imagen", "copy", "keyword", "revision"];
 // Cadena del anuncio: encargo de Publicidad → pieza del Diseñador → texto
 // del Redactor → revisión del Guardián; al final, la campaña en pausa.
 export const CADENA_ANUNCIO = ["encargo_anuncio", "pieza_anuncio", "copy_anuncio", "revision_anuncio"];
-const PIEZAS = [...CADENA, ...CADENA_ANUNCIO];
-const CIERRES = ["publicacion", "campana"];
-const REVISIONES = ["revision", "revision_anuncio"];
+// Cadena de la historia: encargo de Historias → pieza vertical del
+// Diseñador → revisión del Guardián; al final, el Publicador la sube.
+export const CADENA_HISTORIA = ["encargo_historia", "pieza_historia", "revision_historia"];
+const PIEZAS = [...CADENA, ...CADENA_ANUNCIO, ...CADENA_HISTORIA];
+const CIERRES = ["publicacion", "campana", "publicacion_historia"];
+const REVISIONES = ["revision", "revision_anuncio", "revision_historia"];
+const ENCARGOS = ["encargo_anuncio", "encargo_historia"];
+const PIEZAS_CON_IMAGEN = ["pieza_imagen", "pieza_anuncio", "pieza_historia"];
 export const SIN_GENERADOR = "Bloqueado: el Diseñador necesita un generador de imágenes para crear esta pieza (la API de Gemini en Conectores o el generador FLUX de Cloudflare).";
 const FINALES = ["aprobado", "publicado", "rechazado"];
 // "IA" en mayúsculas como palabra suelta; el resto sin importar mayúsculas.
@@ -530,11 +564,25 @@ export function revisarAnuncio(piezas, contexto = []) {
   const fallas = chequeos.filter(([, ok]) => !ok).map(([n]) => n);
   return { ok: fallas.length === 0, resumen: chequeos.map(([n, ok]) => `${ok ? "✓" : "✗"} ${n}`).join(" · "), fallas };
 }
+// Revisión del Guardián para la historia: imagen, frase corta y limpia.
+export function revisarHistoria(piezas, publicados = []) {
+  const pieza = piezas.find((t) => t.tipo === "pieza_historia");
+  const frase = (pieza && pieza.detalle) || "";
+  const chequeos = [
+    ["imagen vertical de la historia", !!(pieza && pieza.imagen)],
+    [`frase de ${frase.length} caracteres (máximo ${MAX_FRASE_HISTORIA})`, frase.length > 0 && frase.length <= MAX_FRASE_HISTORIA],
+    ["sin promesas falsas", !PROMESAS_FALSAS.test(frase)],
+    ["sin marcas de contenido generado", !MARCAS_GENERADO.test(frase)],
+    ["no repite una historia ya publicada", !piezas.some((t) => publicados.includes(t.hash))],
+  ];
+  const fallas = chequeos.filter(([, ok]) => !ok).map(([n]) => n);
+  return { ok: fallas.length === 0, resumen: chequeos.map(([n, ok]) => `${ok ? "✓" : "✗"} ${n}`).join(" · "), fallas };
+}
 const contextoDe = (tema) => ((TEMAS_SEMANALES.find((x) => PREFIJO_ANUNCIO + x.tema === tema) || {}).anuncio || {}).contexto || [];
 
 function hecho(t) {
-  if (t.tipo === "pieza_imagen" || t.tipo === "pieza_anuncio") return !!t.imagen;
-  if (["copy", "keyword", "copy_anuncio", "encargo_anuncio"].includes(t.tipo)) return !!(t.detalle && t.detalle.trim());
+  if (PIEZAS_CON_IMAGEN.includes(t.tipo)) return !!t.imagen;
+  if (["copy", "keyword", "copy_anuncio", ...ENCARGOS].includes(t.tipo)) return !!(t.detalle && t.detalle.trim());
   return false;
 }
 
@@ -561,7 +609,7 @@ export function avanzarCola(trabajos, publicados = [], { generadorImagen = false
       continue;
     }
     if (post && trabajoDetenido(post, pausados) && String(post.tema || "").startsWith(PREFIJO_ANUNCIO)) continue;
-    const encargo = piezas.find((t) => t.tipo === "encargo_anuncio");
+    const encargo = piezas.find((t) => ENCARGOS.includes(t.tipo));
     const encargado = !!encargo && (encargo.estado === "aprobado" || hecho(encargo));
     // Regla B.1: lo orgánico no espera aprobación (el Publicador es el
     // inspector final); solo los ADS esperan la aprobación de Carlos.
@@ -572,8 +620,8 @@ export function avanzarCola(trabajos, publicados = [], { generadorImagen = false
       // Pieza sin imagen (anuncio, o post de un tema sin imagen propia): el
       // Diseñador la genera; la del anuncio espera el encargo de Publicidad.
       // Sin generador queda bloqueada hasta que haya uno.
-      if ((t.tipo === "pieza_anuncio" || t.tipo === "pieza_imagen") && !hecho(t)) {
-        if (t.tipo === "pieza_anuncio" && !encargado) continue;
+      if (PIEZAS_CON_IMAGEN.includes(t.tipo) && !hecho(t)) {
+        if (t.tipo !== "pieza_imagen" && !encargado) continue;
         if (!generadorImagen && t.estado !== "bloqueado" && pendiente(t)) cambiar(t, "bloqueado", { motivoRechazo: SIN_GENERADOR });
         else if (generadorImagen && (t.estado === "en_cola" || (t.estado === "bloqueado" && t.motivoRechazo === SIN_GENERADOR))) cambiar(t, "trabajando", { motivoRechazo: undefined });
         continue;
@@ -581,11 +629,11 @@ export function avanzarCola(trabajos, publicados = [], { generadorImagen = false
       if (!pendiente(t)) continue;
       // El encargo de Publicidad no necesita tu aprobación: es una orden
       // interna al Diseñador. Lo que apruebas es el anuncio terminado.
-      if (t.tipo === "encargo_anuncio") { if (hecho(t)) cambiar(t, "aprobado"); continue; }
+      if (ENCARGOS.includes(t.tipo)) { if (hecho(t)) cambiar(t, "aprobado"); continue; }
       if (REVISIONES.includes(t.tipo)) {
         const listas = piezas.filter((x) => !REVISIONES.includes(x.tipo)).every((x) => hecho(x) || FINALES.includes(x.estado) || x.estado === "esperando_aprobacion");
         if (!listas) continue;
-        const qa = t.tipo === "revision_anuncio" ? revisarAnuncio(piezas, contextoDe(t.tema)) : revisarTema(piezas, publicados);
+        const qa = t.tipo === "revision_anuncio" ? revisarAnuncio(piezas, contextoDe(t.tema)) : t.tipo === "revision_historia" ? revisarHistoria(piezas, publicados) : revisarTema(piezas, publicados);
         if (qa.ok) cambiar(t, listo, { detalle: "QA de marca y datos: " + qa.resumen });
         else cambiar(t, "bloqueado", { detalle: "QA de marca y datos: " + qa.resumen, motivoRechazo: "Bloqueado por el Guardián: " + qa.fallas.join(", ") });
       } else if (hecho(t)) cambiar(t, listo, { motivoRechazo: undefined });

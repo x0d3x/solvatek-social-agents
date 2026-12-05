@@ -93,7 +93,7 @@ test("con Publicidad en pausa, el Diseñador, el Redactor y el Guardián siguen 
   assert.match(dis.promptBase, /Eres Diseñador/);
   assert.ok(dis.promptReal);
   assert.equal(p.agentes.find((a) => a.id === "publicidad").pausado, true);
-  assert.equal(p.agentes.length, 20);
+  assert.equal(p.agentes.length, 21);
 });
 
 test("instrucciones de Publicidad se suman al prompt del anuncio", async () => {

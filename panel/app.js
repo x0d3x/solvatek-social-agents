@@ -55,6 +55,10 @@ const TIPO_TRABAJO = {
   copy_anuncio: "texto del anuncio",
   revision_anuncio: "revisión de calidad y contexto",
   campana: "campaña en pausa",
+  encargo_historia: "encargo de historia al Diseñador",
+  pieza_historia: "pieza de la historia (9:16)",
+  revision_historia: "revisión de la historia",
+  publicacion_historia: "historia en Instagram",
   recoleccion_prospectos: "recolección de prospectos",
   analisis_prospectos: "análisis de prospectos",
 };
@@ -509,6 +513,7 @@ function pintarAprobaciones() {
     sueltos.map((t) => `<article class="pieza"><div class="pieza-head">${(estado.agentes.find((a) => a.id === t.agente) || {}).nombre || t.agente}<span class="chip esperando_aprobacion">${TIPO_TRABAJO[t.tipo] || t.tipo}</span></div>
       <div class="pieza-body"><h3>${t.tema || ""}</h3>${contenidoPaso(t)}</div><div class="acciones">${botonesDecision(t)}</div></article>`).join("");
   $("#lista-aprobaciones").innerHTML = html || `<div class="vacio">Nada esperando. La oficina está al día.</div>`;
+  $("#btn-vaciar-aprob").disabled = !pendientes.length;
   document.querySelectorAll("[data-aprobar]").forEach((b) =>
     b.addEventListener("click", async () => { await decidir("/api/aprobar", b.dataset.aprobar); }));
   document.querySelectorAll("[data-rechazar]").forEach((b) =>
@@ -599,6 +604,23 @@ async function borrarTrabajos(ids) {
   cambiarVista("cola");
 }
 
+// Vaciar Aprobaciones: borra lo que espera tu decisión junto con el resto de
+// su post o anuncio (si no, la cadena quedaría esperando para siempre).
+$("#btn-vaciar-aprob").addEventListener("click", async () => {
+  const pendientes = estado.trabajos.filter((t) => t.estado === "esperando_aprobacion");
+  const enCadena = (t) => CADENA_POST.includes(t.tipo) || CADENA_ANUNCIO.includes(t.tipo);
+  const temas = new Set(pendientes.filter(enCadena).map((t) => t.tema));
+  const ids = estado.trabajos.filter((t) => (temas.has(t.tema) && t.estado !== "publicado") || (t.estado === "esperando_aprobacion" && !enCadena(t))).map((t) => t.id);
+  if (!ids.length) return;
+  if (!confirm(`Se borrarán ${ids.length} trabajos de la cola (${[...temas].join(", ") || "sueltos"}). No se puede deshacer. ¿Vaciar Aprobaciones?`)) return;
+  try {
+    const r = await api("/api/trabajos/borrar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids }) });
+    if (!r.ok) alert("No se pudo vaciar: " + r.error);
+  } catch { alert("No se pudo vaciar: error de red"); }
+  await cargar();
+  cambiarVista("aprobaciones");
+});
+
 $("#vista-cola").addEventListener("click", (e) => {
   const pag = e.target.closest("[data-pagina]");
   if (pag && !pag.disabled) { paginaCola = Number(pag.dataset.pagina); pintarCola(); $(".cola-scroll").scrollTop = 0; return; }
@@ -618,7 +640,9 @@ function pintarMetricas() {
     ["Trabajos esta semana", estado.trabajos.length],
     ["Publicados (sesión)", publicados],
     ["En curso o en cola", enCurso],
-    ["Agentes activos", estado.agentes.filter((a) => a.estado !== "sin_tareas").length + " / " + estado.agentes.length],
+    // Activo = ni el sistema ni el agente están en pausa, y no está deshabilitado.
+    ["Agentes activos", (estado.pausado ? 0 : estado.agentes.filter((a) => !a.pausado && !a.deshabilitado).length) + " / " + estado.agentes.length],
+    [estado.pausado ? "Agentes en pausa (sistema en pausa)" : "Agentes en pausa", (estado.pausado ? estado.agentes.length : estado.agentes.filter((a) => a.pausado || a.deshabilitado).length) + " / " + estado.agentes.length],
   ];
   $("#tarjetas-metricas").innerHTML = tarjetas.map(([nombre, cifra]) =>
     `<div class="tarjeta"><div class="cifra">${cifra}</div><div>${nombre}</div></div>`).join("") +
@@ -651,12 +675,19 @@ async function cargarAnaliticas() {
     </tbody></table></div>
     `;
 
+  const reales = d.reales || [];
+  const enlace = (url, txt) => (url && /^https:\/\//.test(url) ? `<a href="${escaparHtml(url)}" target="_blank" rel="noopener">${txt}</a>` : "");
+  const tablaReales = reales.length
+    ? `<h4>Publicadas en Instagram y Facebook</h4><div class="tabla-scroll analitica-scroll"><table><thead><tr><th>Fecha</th><th>Tema</th><th>Alcance</th><th>Interacciones</th><th>Enlace</th></tr></thead><tbody>` +
+      reales.map((p) => `<tr><td>${fechaCorta(p.fechaISO)}</td><td>${escaparHtml(p.tema || "—")}${p.formato === "historia" ? ' <span class="chip">historia</span>' : ""}</td><td>${p.alcance ?? "—"}</td><td>${p.interacciones ?? "—"}</td>
+        <td>${p.noExiste ? '<span class="ayuda">ya no existe en Instagram</span>' : [enlace(p.link, "ver en Instagram"), enlace(p.linkFacebook, "ver en Facebook")].filter(Boolean).join(" · ") || '<span class="ayuda">link pendiente: Métricas lo trae en su próxima medición</span>'}</td></tr>`).join("") + "</tbody></table></div><h4>Registro del Publicador</h4>"
+    : "";
   const pubs = d.publicaciones;
-  $("#detalle-publicaciones").innerHTML = pubs.length
+  $("#detalle-publicaciones").innerHTML = tablaReales + (pubs.length
     ? `<div class="tabla-scroll analitica-scroll"><table><thead><tr><th>Fecha</th><th>Tema</th><th>Plataforma</th><th>Enlace</th></tr></thead><tbody>` +
       pubs.map((p) => `<tr><td>${fechaCorta(p.publicada_en)}</td><td>${escaparHtml(p.tema || p.trabajo_id)}</td><td>${escaparHtml(p.plataforma)}</td>
         <td>${p.url_publicada && /^https:\/\//.test(p.url_publicada) ? `<a href="${escaparHtml(p.url_publicada)}" target="_blank" rel="noopener">ver post</a>` : '<span class="ayuda">aprobado, sin enlace aún</span>'}</td></tr>`).join("") + "</tbody></table></div>"
-    : '<p class="ayuda">Aún no hay posts aprobados para publicar.</p>';
+    : '<p class="ayuda">Aún no hay posts aprobados para publicar.</p>');
 
   $("#tabla-historial").innerHTML = d.aprobaciones.length
     ? `<thead><tr><th>Fecha</th><th>Decisión</th><th>Agente</th><th>Trabajo</th><th>Motivo</th></tr></thead><tbody>` +
@@ -954,6 +985,9 @@ async function pintarConfig() {
         <small>Recomendado: ${recomendada[seccion][campo]}${lim ? ` · permitido ${lim[0]}–${lim[1]}` : ""}</small></label>`;
     }).join("");
   }
+  const cr = estado.config.crecimiento || { competidores: [], rubros: [] };
+  $("#cfg-competidores").value = cr.competidores.map((u) => "@" + u).join("\n");
+  $("#cfg-rubros").value = cr.rubros.join("\n");
   $("#dias-config").innerHTML = DIAS.map((d, n) => `<label class="dia"><input type="checkbox" data-dia="${n}" ${estado.config.publicacion.dias.includes(n) ? "checked" : ""}>${d}</label>`).join("");
 }
 
@@ -964,6 +998,7 @@ function leerConfig() {
     config[seccion][campo] = inp.type === "number" ? Number(inp.value) : inp.value;
   });
   config.publicacion.dias = [...document.querySelectorAll("[data-dia]:checked")].map((c) => Number(c.dataset.dia));
+  config.crecimiento = { competidores: $("#cfg-competidores").value, rubros: $("#cfg-rubros").value };
   return config;
 }
 
@@ -1368,6 +1403,11 @@ function pintarSeguidores() {
   $("#badge-prospectos").textContent = pendientes || "";
   const lleno = seguidos.hoy >= topes.dia || seguidos.hora >= topes.hora;
   $("#topes-seguidores").innerHTML = `Hoy seguiste <strong>${seguidos.hoy}</strong> de ${topes.dia} y en la última hora <strong>${seguidos.hora}</strong> de ${topes.hora}. Sigue en tandas de ${topes.tanda} con ${topes.minutosEntreTandas} min de pausa entre tandas.${lleno ? ' <strong class="error-config">Llegaste al tope: para por ahora.</strong>' : ""}`;
+  const cr = (estado && estado.config && estado.config.crecimiento) || { competidores: [], rubros: [] };
+  $("#competidores-prospectos").innerHTML = (cr.competidores.length
+    ? `<ul>${cr.competidores.map((u) => `<li><strong>@${escaparHtml(u)}</strong> — <a href="https://www.instagram.com/${encodeURIComponent(u)}/" target="_blank" rel="noopener noreferrer">abrir perfil</a> · <a href="https://www.instagram.com/${encodeURIComponent(u)}/followers/" target="_blank" rel="noopener noreferrer">ver seguidores</a> · <button type="button" class="btn-enlace" data-usar-origen="${escaparHtml(u)}">usar como origen</button></li>`).join("")}</ul>`
+    : '<p class="ayuda">Aún no hay competidores: agrégalos en Configuración.</p>') +
+    (cr.rubros.length ? `<p class="ayuda">Buscar más competidores: ${cr.rubros.map((r) => `<a href="https://www.google.com/search?q=${encodeURIComponent('site:instagram.com "' + r + '" Chile')}" target="_blank" rel="noopener noreferrer">${escaparHtml(r)}</a>`).join(" · ")}</p>` : "");
   const filtro = $("#seg-filtro").value;
   const vista = lista.filter((s) => !filtro || s.estado === filtro).slice().reverse();
   $("#info-seguidores").textContent = `${vista.length} cuenta(s) · ${lista.length} de ${maximo} en total · ${pendientes} pendiente(s)`;
@@ -1385,6 +1425,12 @@ function pintarSeguidores() {
   for (const b of ["#seg-marcar-seguido", "#seg-marcar-descartado", "#seg-marcar-pendiente", "#seg-borrar"]) $(b).disabled = !segElegidos.size;
 }
 $("#seg-filtro").addEventListener("change", pintarSeguidores);
+document.addEventListener("click", (e) => {
+  const o = e.target.closest("[data-usar-origen]");
+  if (!o) return;
+  $("#seg-origen").value = o.dataset.usarOrigen;
+  $("#seg-texto").focus();
+});
 document.addEventListener("change", (e) => {
   if (e.target.dataset && e.target.dataset.seg) {
     e.target.checked ? segElegidos.add(e.target.dataset.seg) : segElegidos.delete(e.target.dataset.seg);

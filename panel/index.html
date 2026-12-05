@@ -79,6 +79,10 @@
 
   <section id="vista-aprobaciones" class="oculto">
     <h2>Esperando tu aprobación</h2>
+    <div class="barra-cola">
+      <span class="ayuda">Vaciar borra de la cola lo que espera aprobación ahora (con todo su post o anuncio), para que aquí solo aparezcan los trabajos nuevos. El historial de decisiones se conserva.</span>
+      <button id="btn-vaciar-aprob" class="btn-conector peligro" disabled>Vaciar aprobaciones</button>
+    </div>
     <div id="lista-aprobaciones"></div>
   </section>
 
@@ -205,6 +209,9 @@
       </div>
     </form>
     <div id="topes-seguidores" class="nota-config"></div>
+    <h3>Competencia del rubro</h3>
+    <p class="ayuda">Abre el perfil, entra a «seguidores» y copia las cuentas que te sirvan. La lista de competidores se edita en Configuración.</p>
+    <div id="competidores-prospectos" class="competidores-prospectos"></div>
     <div class="barra-cola">
       <label class="ayuda">Mostrar <select id="seg-filtro"><option value="pendiente">Pendientes</option><option value="seguido">Seguidas</option><option value="descartado">Descartadas</option><option value="">Todas</option></select></label>
       <span id="info-seguidores" class="ayuda"></span>
@@ -227,8 +234,18 @@
         <div class="dias-config"><span>Días de publicación</span><div id="dias-config"></div></div>
       </fieldset>
       <fieldset>
-        <legend>Interacción (Crecimiento)</legend>
-        <p class="nota-config">La API de Meta no permite seguir cuentas ni leer los seguidores de otras cuentas, así que Crecimiento no sigue a nadie solo. Los topes de cuentas seguidas son para ti cuando sigues a mano desde la pestaña Prospectos: el panel te avisa si los pasas. Las respuestas automáticas a comentarios sí las aplica el sistema en @solvatek.cl, con ese tope y nunca más de 30 al día.</p>
+        <legend>Crecimiento — competencia y seguimiento a mano</legend>
+        <p class="nota-config">Crecimiento trabaja así: tú defines aquí la competencia del rubro; en la pestaña <strong>Prospectos</strong> abres el perfil de cada competidor, revisas sus seguidores en Instagram o Facebook, pegas las cuentas y las sigues a mano en tandas. Meta no permite hacerlo por API y copiar seguidores con un programa arriesga que bloqueen @solvatek.cl.</p>
+        <div class="campos-crecimiento">
+          <label>Cuentas de Instagram de la competencia (una por línea o separadas por coma)
+            <textarea id="cfg-competidores" rows="5" placeholder="@agenciaweb.cl"></textarea>
+            <small>Se usan en Prospectos y en el radar de competencia de los lunes (que solo lee datos públicos: seguidores totales y sus mejores posts). Máximo 30.</small></label>
+          <label>Rubros (uno por línea)
+            <textarea id="cfg-rubros" rows="5"></textarea>
+            <small>Para buscar más competidores: Prospectos arma búsquedas con estos rubros.</small></label>
+        </div>
+        <p class="nota-config">Los topes de cuentas seguidas son para tu seguimiento a mano: Prospectos te avisa si los pasas. Las respuestas automáticas a comentarios sí las aplica el sistema en @solvatek.cl, con su tope y nunca más de 30 al día.</p>
+        <h4>Topes</h4>
         <div class="campos-config" id="campos-interaccion"></div>
       </fieldset>
       <div class="acciones-config">

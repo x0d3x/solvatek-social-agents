@@ -11,9 +11,11 @@ import { estadoInicial, sincronizarAgentes, crearPlanSemanal, avanzarCola, aprob
 import { crearAlmacen } from "./almacen.js";
 import { CONFIG_RECOMENDADA, LIMITES, validarConfig } from "./config.js";
 import { registrarError, listarErrores, borrarErrores } from "./errores.js";
-import { META, PALETA_MARCA, registroVacio, procesarColaPublicacion, promptPiezaMarca, partesFechaSantiago } from "./publicacion.js";
+import { META, PALETA_MARCA, registroVacio, procesarColaPublicacion, promptPiezaMarca, partesFechaSantiago, publicarHistoriaEnMeta } from "./publicacion.js";
+import { temaDeHistoria, PREFIJO_HISTORIA } from "./cola.js";
+import { puedePublicar } from "./config.js";
 import { buscarProspectos, fijarEstadoProspecto, seguimientosPendientes, construirListaSeguir, fusionarProspectos } from "./prospector.js";
-import { registrarEnHistorial, actualizarHistorial, resumenRendimiento, temasGanadores, leerMetricasDePublicaciones, leerSeguidores, leerMediaPropios, leerCompetencia, armarInformeSemanal } from "./metricas.js";
+import { esLinkDePost, registrarEnHistorial, actualizarHistorial, resumenRendimiento, temasGanadores, leerMetricasDePublicaciones, leerSeguidores, leerMediaPropios, leerCompetencia, armarInformeSemanal } from "./metricas.js";
 import { procesarComentarios, TOPE_COMENTARIOS_DIA } from "./interaccion.js";
 import { REDES, ESTADOS_SEGUIDOR, MAX_SEGUIDORES, leerCuentas, agregarSeguidores, seguidosRecientes, claveSeguidor } from "./seguidores.js";
 import { clasificarOrigen, registroVisitasVacio, registrarVisita, validarContacto } from "./web.js";
@@ -22,7 +24,6 @@ import { clasificarOrigen, registroVisitasVacio, registrarVisita, validarContact
 const URL_POR_DEFECTO = "https://solvatek-social-agents.cferrerbickell.workers.dev";
 const urlPublica = (env) => String((env && env.URL_PUBLICA) || URL_POR_DEFECTO).replace(/\/$/, "");
 // Cuentas que mira el radar de competencia (Tendencias) los lunes.
-const CUENTAS_COMPETENCIA = ["defontana", "buk", "chipax", "kibernum", "sonda.latam"];
 
 // Lo que ya está hecho pasa a aprobación (o queda bloqueado con su motivo):
 // ningún trabajo se queda estancado en "trabajando". No corre en pausa.
@@ -142,13 +143,19 @@ async function claveGemini(env) {
 
 export function promptAnuncio(trabajo, instrucciones = "") {
   const tema = TEMAS_SEMANALES.find((t) => PREFIJO_ANUNCIO + t.tema === trabajo.tema) || temaAnuncio(trabajo.semana);
+  // El anuncio debe detener el scroll: un solo foco visual grande, con el
+  // titular y la bajada dentro de la imagen.
   return [
-    "Pieza vertical 4:5 para un anuncio pagado de Instagram y Facebook de Solvatek, empresa chilena de desarrollo web y sistemas de gestión para pymes.",
-    `Servicio: ${tema.tema}. Escena: ${tema.anuncio.escena}.`,
-    "Debe detener el scroll: un solo foco visual grande, composición audaz, alto contraste, fondo negro con acentos naranjo #FF5C00 y blanco, estilo ilustración 3D limpia y moderna.",
-    "Deja aire en la parte superior para el titular que se agrega después. Sin texto, sin letras, sin números y sin logos dentro de la imagen.",
-    instrucciones ? "Indicaciones de la marca: " + instrucciones : "",
+    promptPiezaMarca({ titular: trabajo.detalle || tema.anuncio.titular, tema: tema.tema, eje: tema.eje, escena: tema.anuncio.escena, formato: "anuncio" }),
+    "One single big visual focus, bold composition, clean modern 3D-style illustration.",
+    instrucciones ? "Brand notes: " + instrucciones : "",
   ].filter(Boolean).join(" ");
+}
+
+// Pieza de una historia: vertical 9:16 con la frase dentro (encargo de Historias).
+export function promptHistoria(trabajo, instrucciones = "") {
+  const tema = temaDeHistoria(trabajo.tema) || {};
+  return promptPiezaMarca({ titular: trabajo.detalle, tema: tema.tema, eje: tema.eje, escena: tema.anuncio && tema.anuncio.escena, formato: "historia" }) + (instrucciones ? " Brand notes: " + instrucciones : "");
 }
 
 // Pieza de un post: lleva el titular dentro de la imagen (estilo de los
@@ -169,7 +176,7 @@ async function guardarImagen(env, id, r) {
 export async function crearPiezasPendientes(env, semana, { max = Infinity } = {}) {
   const almacen = crearAlmacen(env);
   const pausados = await agentesPausados(env);
-  const pendientes = (await almacen.listarTrabajos(semana)).filter((t) => (t.tipo === "pieza_anuncio" || t.tipo === "pieza_imagen") && t.estado === "trabajando" && !t.imagen && !trabajoDetenido(t, pausados));
+  const pendientes = (await almacen.listarTrabajos(semana)).filter((t) => ["pieza_anuncio", "pieza_imagen", "pieza_historia"].includes(t.tipo) && t.estado === "trabajando" && !t.imagen && !trabajoDetenido(t, pausados));
   if (!pendientes.length || !(await generadorListo(env))) return 0;
   const instrucciones = await leerInstrucciones(env, "disenador");
   const delAnuncio = [instrucciones, await leerInstrucciones(env, "publicidad")].filter(Boolean).join(" ");
@@ -178,7 +185,8 @@ export async function crearPiezasPendientes(env, semana, { max = Infinity } = {}
     if (intentos >= max) break;
     if (!(await bloqueo(env, "generando:" + t.id, 3600))) continue;
     intentos++;
-    const r = await generarConMotores(env, t.tipo === "pieza_anuncio" ? promptAnuncio(t, delAnuncio) : promptPost(t, instrucciones));
+    const delaHistoria = [instrucciones, await leerInstrucciones(env, "historias")].filter(Boolean).join(" ");
+    const r = await generarConMotores(env, t.tipo === "pieza_anuncio" ? promptAnuncio(t, delAnuncio) : t.tipo === "pieza_historia" ? promptHistoria(t, delaHistoria) : promptPost(t, instrucciones));
     if (!r.ok) {
       // El bloqueo queda una hora: así no se reintenta en cada visita.
       await registrarError(env, { origen: "disenador", mensaje: `El Diseñador no pudo crear la pieza «${t.tema}»`, detalle: r.error + " · se reintenta en una hora", ruta: t.id });
@@ -430,7 +438,7 @@ export async function verificarGemini(clave) {
 // Prueba real de generación de imagen con Gemini. Elige un modelo de
 // imagen de los que lista la cuenta (primero los «flash-image», más
 // baratos). La imagen vuelve al panel y no se guarda en ninguna parte.
-export const PROMPT_PRUEBA_IMAGEN = "Pieza vertical para Instagram de Solvatek, empresa chilena de desarrollo web y sistemas de gestión para pymes. Ilustración plana y moderna de un notebook y un celular mostrando una tienda en línea. Fondo negro, acentos naranjo #FF5C00 y blanco. Sin texto, sin letras y sin logos en la imagen.";
+export const PROMPT_PRUEBA_IMAGEN = "Pieza vertical 4:5 para Instagram de Solvatek, empresa chilena de desarrollo web y sistemas de gestión para pymes. Ilustración plana y moderna de un notebook y un celular mostrando una tienda en línea. Fondo negro #171310, acentos naranjo #FF5C00 y texto blanco. Texto dentro de la imagen, en español y bien escrito: titular grande «Tu tienda abierta las 24 horas», debajo en naranjo «Páginas web para pymes» y abajo pequeño «solvatek.cl». Ningún otro texto ni logos de otras marcas.";
 const MODELO_IMAGEN_RESPALDO = "gemini-2.5-flash-image";
 
 export async function elegirModeloImagen(clave) {
@@ -597,7 +605,7 @@ async function limpiarImagenesPost(env, almacen, post) {
   // se copian al repositorio y recién ahí se borran de Cloudflare.
   if (await claveConector(env, "github")) return;
   const e = getEstado(env);
-  const piezas = e.trabajos.filter((t) => t.semana === post.semana && t.tema === post.tema && t.tipo === "pieza_imagen" && esImagenGenerada(t.imagen));
+  const piezas = e.trabajos.filter((t) => t.semana === post.semana && t.tema === post.tema && (t.tipo === "pieza_imagen" || t.tipo === "pieza_historia") && esImagenGenerada(t.imagen));
   if (!piezas.length) return;
   const ids = piezas.map((t) => t.id);
   await almacen.quitarImagenes(ids);
@@ -675,6 +683,60 @@ export async function ejecutarPublicacion(env, { soloId = null, ahora = new Date
   return { ok: true, resumen };
 }
 
+// --- Historias: el Publicador sube las historias listas ---
+// Orgánico (regla B.1): no esperan aprobación. Una al día como máximo,
+// en los días y el horario de Configuración, y con 4 h desde la anterior.
+export async function ejecutarHistorias(env, { ahora = new Date(), fetchFn = fetch, baseUrl = urlPublica(env) } = {}) {
+  const e = getEstado(env);
+  if (e.pausado || e.inicioFresco) return { ok: true, omitido: e.pausado ? "sistema en pausa" : "inicio fresco" };
+  const pausados = await agentesPausados(env);
+  if (pausados.includes("publicador") || pausados.includes("historias")) return { ok: true, omitido: "Publicador o Historias en pausa" };
+  const almacen = crearAlmacen(env);
+  const trabajos = await almacen.listarTrabajos(e.semana);
+  const listas = trabajos.filter((t) => t.tipo === "publicacion_historia" && t.estado === "aprobado");
+  if (!listas.length) return { ok: true, sinPendientes: true };
+  const ig = e.conectores.find((c) => c.id === "instagram");
+  const token = ig && ig.desconectado ? null : await tokenMeta(env);
+  if (!token) return { ok: false, error: FALTA_TOKEN };
+  const cfg = validarConfig((await leerKV(env, "config", null)) || {}).config;
+  const reglas = { ...cfg, publicacion: { ...cfg.publicacion, maxPostsDia: 1, maxPostsSemana: 7, minHorasEntrePosts: 4 } };
+  const fechas = await leerKV(env, "historias:fechas", []);
+  const publicados = await almacen.hashesPublicados();
+  let historial = await leerKV(env, "metricas:historial", []);
+  const resumen = { publicadas: 0, enEspera: 0 };
+  for (const t of listas) {
+    const puerta = puedePublicar(reglas, fechas, ahora);
+    if (!puerta.ok) {
+      if (t.esperaIntervalo !== puerta.motivo) await almacen.guardarPublicacion({ ...t, esperaIntervalo: puerta.motivo }, "aprobado");
+      resumen.enEspera++;
+      continue;
+    }
+    if (publicados.includes(t.hash)) continue;
+    const pieza = trabajos.find((x) => x.tema === t.tema && x.tipo === "pieza_historia") || {};
+    if (!pieza.imagen) continue;
+    try {
+      const r = await publicarHistoriaEnMeta({ imagenUrl: baseUrl.replace(/\/$/, "") + "/" + String(pieza.imagen).replace(/^\//, "") }, { token, fetchFn });
+      const guardado = { ...t, estado: "publicado", publicacionId: r.id, link: r.link, publicadoEn: ahora.toISOString() };
+      delete guardado.esperaIntervalo;
+      await almacen.guardarPublicacion(guardado, "aprobado");
+      fechas.push(ahora.toISOString());
+      const temaPlan = temaDeHistoria(t.tema) || {};
+      historial = registrarEnHistorial(historial, { trabajoId: t.id, fechaISO: guardado.publicadoEn, tema: temaPlan.tema || t.tema, eje: temaPlan.eje || "", formato: "historia", mediaId: r.id, link: null, linkFacebook: null, metricas: null });
+      await registrarLog(env, { tipo: "publicacion", origen: "publicador", accion: `Historia publicada en Instagram: «${t.tema.replace(PREFIJO_HISTORIA, "")}»`, detalle: { trabajo: t.id, instagram: r.link, publicadoEn: guardado.publicadoEn } });
+      await limpiarImagenesPost(env, almacen, guardado);
+      resumen.publicadas++;
+    } catch (err) {
+      await registrarError(env, { origen: "publicador", mensaje: `No se pudo publicar la historia «${t.tema}»: ${String((err && err.message) || err)}` });
+    }
+  }
+  if (env && env.CONTROL) {
+    await env.CONTROL.put("historias:fechas", JSON.stringify(fechas.slice(-50)));
+    if (resumen.publicadas) await env.CONTROL.put("metricas:historial", JSON.stringify(historial));
+  }
+  e.trabajos = await almacen.listarTrabajos(e.semana);
+  return { ok: true, resumen };
+}
+
 // --- Prospector: búsqueda real en Google Maps ---
 export async function ejecutarProspeccion(env, { fetchFn = fetch } = {}) {
   const clave = await claveConector(env, "google-maps");
@@ -712,7 +774,8 @@ export async function ejecutarComentarios(env, { fetchFn = fetch } = {}) {
   try {
     const propios = await leerMediaPropios({ token, fetchFn, limite: 10 });
     const historial = await leerKV(env, "metricas:historial", []);
-    const mediaIds = [...new Set([...propios.map((m) => m.id), ...historial.map((x) => x.mediaId).filter(Boolean)])];
+    const borradas = new Set(historial.filter((x) => x.noExiste || x.formato === "historia").map((x) => x.mediaId));
+    const mediaIds = [...new Set([...propios.map((m) => m.id), ...historial.map((x) => x.mediaId).filter(Boolean)])].filter((id) => !borradas.has(id));
     if (!mediaIds.length) return { ok: true, sinMedios: true };
     const { resumen, registro, respondidos } = await procesarComentarios({
       token, fetchFn, mediaIds,
@@ -725,7 +788,10 @@ export async function ejecutarComentarios(env, { fetchFn = fetch } = {}) {
     if (env && env.CONTROL) {
       await env.CONTROL.put("comentarios:registro", JSON.stringify(registro));
       await env.CONTROL.put("comentarios:respondidos", JSON.stringify(respondidos));
+      // Las publicaciones borradas de Instagram quedan marcadas y no se piden más.
+      if (resumen.noExisten.length) await env.CONTROL.put("metricas:historial", JSON.stringify(historial.map((x) => (resumen.noExisten.includes(x.mediaId) ? { ...x, noExiste: true } : x))));
     }
+    if (resumen.noExisten.length) await registrarLog(env, { tipo: "sistema", origen: "interaccion", accion: `Publicaciones que ya no existen en Instagram (no se leen más sus comentarios): ${resumen.noExisten.join(", ")}` });
     for (const m of resumen.errores) await registrarError(env, { origen: "interaccion", mensaje: m });
     return { ok: true, resumen };
   } catch (err) {
@@ -1076,7 +1142,13 @@ const worker = {
         trabajos: e.trabajos.filter((t) => ["recoleccion_prospectos", "analisis_prospectos"].includes(t.tipo)),
         prospectos: [], // se llena cuando la búsqueda en Google Maps esté activa
       };
-      return json({ semana: e.semana, porAgente, publicaciones, aprobaciones, captacion });
+      // Publicaciones reales con su link (historial de Métricas).
+      const reales = (await leerKV(env, "metricas:historial", [])).slice(-50).reverse().map((x) => ({
+        tema: x.tema, fechaISO: x.fechaISO || null, formato: x.formato || "post",
+        link: esLinkDePost(x.link) ? x.link : null, linkFacebook: x.linkFacebook || null, noExiste: !!x.noExiste,
+        alcance: x.metricas ? x.metricas.alcance : null, interacciones: x.metricas ? x.metricas.interacciones : null,
+      }));
+      return json({ semana: e.semana, porAgente, publicaciones, aprobaciones, captacion, reales });
     }
     if (ruta === "/api/gemini/probar-imagen" && request.method === "POST") {
       // Genera una imagen de prueba con la API pegada en Conectores. Tiene
@@ -1350,6 +1422,7 @@ const worker = {
       if (lunes) await paso("El informe del lunes", () => informeDelLunes(env));
       await paso("El Diseñador", () => crearPiezasPendientes(env, e.semana));
       await paso("El Publicador", () => ejecutarPublicacion(env));
+      await paso("Las historias", () => ejecutarHistorias(env));
       await paso("Las respuestas a comentarios", () => ejecutarComentarios(env));
       await paso("Métricas", () => ejecutarMetricas(env));
       await paso("El archivo de imágenes", () => ejecutarArchivo(env));
@@ -1402,7 +1475,7 @@ export async function informeDelLunes(env, { fetchFn = fetch } = {}) {
       }
     } catch {}
     try {
-      radar = await leerCompetencia({ token, fetchFn, cuentas: CUENTAS_COMPETENCIA });
+      radar = await leerCompetencia({ token, fetchFn, cuentas: validarConfig((await leerKV(env, "config", null)) || {}).config.crecimiento.competidores });
       if (env && env.CONTROL) await env.CONTROL.put("radar", JSON.stringify(radar));
     } catch (err) {
       await registrarError(env, { origen: "metricas", mensaje: "El radar de competencia falló: " + String((err && err.message) || err) });

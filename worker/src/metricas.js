@@ -9,13 +9,20 @@ export function registrarEnHistorial(historial, entrada) {
   if (h.some((x) => x.mediaId === entrada.mediaId)) return h;
   return [...h, entrada].slice(-200);
 }
+// Un link de Instagram es de la publicación si apunta a /p/ o /reel/;
+// los antiguos guardaban el link del perfil.
+export const esLinkDePost = (link) => /instagram\.com\/(?:[^/]+\/)?(?:p|reel|tv)\/[^/]+/.test(String(link || ""));
 export function actualizarHistorial(historial, mediciones) {
   const h = Array.isArray(historial) ? historial : [];
   return h.map((x) => {
     const m = mediciones[x.mediaId];
     if (!m) return x;
+    if (m.noExiste) return { ...x, noExiste: true };
+    if (m.soloLink) return { ...x, link: m.permalink };
+    if (m.permalink) x = { ...x, link: m.permalink };
+    const { permalink, ...resto } = m;
     const interacciones = (m.likes || 0) + (m.comentarios || 0) + (m.compartidos || 0) + (m.guardados || 0);
-    return { ...x, metricas: { ...m, interacciones, medidoEn: (new Date()).toISOString() } };
+    return { ...x, metricas: { ...resto, interacciones, medidoEn: (new Date()).toISOString() } };
   });
 }
 export function resumenRendimiento(historial) {
@@ -43,10 +50,20 @@ export async function getGraph(fetchFn, ruta) {
   if (!r.ok || d.error) throw new Error(d.error && d.error.message || `HTTP ${r.status}`);
   return d;
 }
+// Meta responde esto cuando la publicación fue borrada o no es de la cuenta.
+export const NO_EXISTE = /does not exist|cannot be loaded|Unsupported get request/i;
 export async function leerMetricasDePublicaciones(historial, { token, fetchFn }) {
   const mediciones = {};
   for (const x of historial || []) {
-    if (!x.mediaId) continue;
+    if (!x.mediaId || x.noExiste) continue;
+    let permalink = null;
+    if (!esLinkDePost(x.link)) {
+      try {
+        permalink = (await getGraph(fetchFn, `${x.mediaId}?fields=permalink&access_token=${encodeURIComponent(token)}`)).permalink || null;
+      } catch (e) {
+        if (NO_EXISTE.test(e.message)) { mediciones[x.mediaId] = { noExiste: true }; continue; }
+      }
+    }
     try {
       const d = await getGraph(fetchFn, `${x.mediaId}/insights?metric=reach,likes,comments,shares,saved&access_token=${encodeURIComponent(token)}`);
       const v = {};
@@ -56,9 +73,12 @@ export async function leerMetricasDePublicaciones(historial, { token, fetchFn })
         likes: v.likes ?? 0,
         comentarios: v.comments ?? 0,
         compartidos: v.shares ?? 0,
-        guardados: v.saved ?? 0
+        guardados: v.saved ?? 0,
+        ...(permalink ? { permalink } : {})
       };
-    } catch {
+    } catch (e) {
+      if (NO_EXISTE.test(e.message)) mediciones[x.mediaId] = { noExiste: true };
+      else if (permalink) mediciones[x.mediaId] = { soloLink: true, permalink };
     }
   }
   return mediciones;

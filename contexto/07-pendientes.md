@@ -24,7 +24,10 @@ Desplegadas el 2026-12-05 en la versión `41e55113`, con el sistema y los 20 age
 |---|---|---|
 | Confirmar si la facturación de Gemini quedó activa o a medias | 2026-12-04 | HECHO 2026-12-05: Carlos generó una imagen de prueba con Gemini desde el panel en producción (Log 06:26:01 UTC, respuesta 200). La facturación de imágenes está activa |
 | Verificar la primera publicación real (desde las 09:00 del 2026-12-04) | 2026-12-04 | HECHO parcial: 2 posts reales (12:00:53 y 16:00:55 UTC), ambos del tema «Páginas web que venden» (tema repetido el mismo día: revisar anti-duplicados); falta verificarlos a la vista en Instagram |
-| Confirmar las cuentas del radar de competencia (defontana, buk, chipax, kibernum, sonda.latam) | 2026-12-04 | por confirmar con Carlos |
+| Confirmar las cuentas del radar de competencia (defontana, buk, chipax, kibernum, sonda.latam) | 2026-12-04 | ahora se editan en Configuración → Crecimiento; por confirmar con Carlos |
+| Responder comentarios: error «(#100) Missing Permission» | 2026-12-04 | Causa: al token de Meta le falta el permiso `instagram_manage_comments`. Carlos genera un token nuevo que lo incluya y lo pega en Conectores. El sistema ahora se detiene al primer error de permiso por ronda |
+| Comentarios de la publicación 18291658516295825 | 2026-12-04 | Meta responde que no existe: el post fue borrado de Instagram o no es de la cuenta. Ahora queda marcada y no se vuelve a pedir |
+| Agregar «historias» a `agentes_pausados` al desplegar | 2026-12-05 | el agente nuevo no está en la lista de pausados de producción; con `pausado`=1 no trabaja igual |
 | Método de pago de la cuenta publicitaria «Solvatek.cl» | 2026-12-04 | lo agrega Carlos cuando decida publicar ads |
 | Revalidar el token de Meta Ads | 2026-12-04 | hacia 2027-02-02 (~60 días) |
 | Renovar el acceso a datos de Meta | 2026-12-04 | hacia marzo de 2027 |
