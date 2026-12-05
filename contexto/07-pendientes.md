@@ -22,7 +22,7 @@ Desplegadas el 2026-12-05 en la versión `41e55113`, con el sistema y los 20 age
 
 | Pendiente | Desde | Estado |
 |---|---|---|
-| Confirmar si la facturación de Gemini quedó activa o a medias | 2026-12-04 | sin verificar |
+| Confirmar si la facturación de Gemini quedó activa o a medias | 2026-12-04 | HECHO 2026-12-05: Carlos generó una imagen de prueba con Gemini desde el panel en producción (Log 06:26:01 UTC, respuesta 200). La facturación de imágenes está activa |
 | Verificar la primera publicación real (desde las 09:00 del 2026-12-04) | 2026-12-04 | HECHO parcial: 2 posts reales (12:00:53 y 16:00:55 UTC), ambos del tema «Páginas web que venden» (tema repetido el mismo día: revisar anti-duplicados); falta verificarlos a la vista en Instagram |
 | Confirmar las cuentas del radar de competencia (defontana, buk, chipax, kibernum, sonda.latam) | 2026-12-04 | por confirmar con Carlos |
 | Método de pago de la cuenta publicitaria «Solvatek.cl» | 2026-12-04 | lo agrega Carlos cuando decida publicar ads |
