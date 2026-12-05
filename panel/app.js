@@ -1175,6 +1175,69 @@ $("#btn-log-descargar").addEventListener("click", () => {
   URL.revokeObjectURL(a.href);
 });
 
+/* ---------- Log: descargar en zip y recién después borrar ---------- */
+// Zip sin compresión (método «store»), armado en el navegador.
+const TABLA_CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(bytes) { let c = 0xffffffff; for (const b of bytes) c = TABLA_CRC[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+function armarZip(archivos) {
+  const enc = new TextEncoder(), partes = [], central = [];
+  let offset = 0;
+  const ahora = new Date();
+  const hora = (ahora.getHours() << 11) | (ahora.getMinutes() << 5) | (ahora.getSeconds() >> 1);
+  const fecha = ((ahora.getFullYear() - 1980) << 9) | ((ahora.getMonth() + 1) << 5) | ahora.getDate();
+  for (const { nombre, texto } of archivos) {
+    const n = enc.encode(nombre), datos = enc.encode(texto), crc = crc32(datos);
+    const local = new DataView(new ArrayBuffer(30));
+    [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [8, 0, 2], [10, hora, 2], [12, fecha, 2], [14, crc, 4], [18, datos.length, 4], [22, datos.length, 4], [26, n.length, 2], [28, 0, 2]]
+      .forEach(([o, v, l]) => (l === 4 ? local.setUint32(o, v, true) : local.setUint16(o, v, true)));
+    const cab = new DataView(new ArrayBuffer(46));
+    [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x0800, 2], [10, 0, 2], [12, hora, 2], [14, fecha, 2], [16, crc, 4], [20, datos.length, 4], [24, datos.length, 4], [28, n.length, 2], [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4], [42, offset, 4]]
+      .forEach(([o, v, l]) => (l === 4 ? cab.setUint32(o, v, true) : cab.setUint16(o, v, true)));
+    partes.push(new Uint8Array(local.buffer), n, datos);
+    central.push(new Uint8Array(cab.buffer), n);
+    offset += 30 + n.length + datos.length;
+  }
+  const tamCentral = central.reduce((s, p) => s + p.length, 0);
+  const fin = new DataView(new ArrayBuffer(22));
+  [[0, 0x06054b50, 4], [4, 0, 2], [6, 0, 2], [8, archivos.length, 2], [10, archivos.length, 2], [12, tamCentral, 4], [16, offset, 4], [20, 0, 2]]
+    .forEach(([o, v, l]) => (l === 4 ? fin.setUint32(o, v, true) : fin.setUint16(o, v, true)));
+  return new Blob([...partes, ...central, new Uint8Array(fin.buffer)], { type: "application/zip" });
+}
+const csvLog = (filas) => {
+  const campos = ["id", "fecha", "tipo", "origen", "accion", "detalle", "estado"];
+  const celda = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  return [campos.join(","), ...filas.map((f) => campos.map((c) => celda(f[c])).join(","))].join("\r\n");
+};
+$("#btn-log-borrar").addEventListener("click", async () => {
+  const caja = $("#resultado-log"), btn = $("#btn-log-borrar");
+  btn.disabled = true;
+  try {
+    const d = await api("/api/log/exportar");
+    if (!d.registros.length) { caja.textContent = "El log está vacío: no hay nada que borrar."; return; }
+    if (!confirm(`Se descargará un zip con los ${d.registros.length} registros del log (JSON y CSV) y después se borrarán para siempre de Cloudflare. No se puede deshacer. ¿Continuar?`)) return;
+    const dia = new Date().toISOString().slice(0, 10);
+    const zip = armarZip([
+      { nombre: `log-solvatek-${dia}.json`, texto: JSON.stringify(d.registros, null, 2) },
+      { nombre: `log-solvatek-${dia}.csv`, texto: "\ufeff" + csvLog(d.registros) },
+    ]);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(zip);
+    a.download = `log-solvatek-${dia}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    // El zip ya se entregó al navegador: recién ahora se borra lo descargado.
+    const r = await api("/api/log/borrar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ hastaId: d.hastaId }) });
+    caja.textContent = `Descargado log-solvatek-${dia}.zip y borrados ${r.borrados} registros.`;
+    await cargarLog();
+  } catch (err) {
+    caja.textContent = "No se pudo: " + err.message + ". No se borró nada que no se haya descargado.";
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 /* ---------- Pestaña Agentes: prompts, instrucciones y pausa ---------- */
 let prompts = null;
 let agenteElegido = null;

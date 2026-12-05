@@ -5,7 +5,7 @@
 // La memoria del Worker solo arma la vista de cada petición.
 
 import { trabajoDetenido, AGENTES, promptBaseAgente } from "./cola.js";
-import { registrarLog, listarLog, ACCIONES_PANEL, SIN_LOG } from "./log.js";
+import { registrarLog, listarLog, exportarLog, borrarLog, ACCIONES_PANEL, SIN_LOG } from "./log.js";
 import { archivarImagenes, ARCHIVO } from "./archivo.js";
 import { estadoInicial, sincronizarAgentes, crearPlanSemanal, avanzarCola, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, inicioSemana, temaAnuncio, PREFIJO_ANUNCIO, calcularTurnos } from "./cola.js";
 import { crearAlmacen } from "./almacen.js";
@@ -1462,6 +1462,13 @@ const worker = {
       await crearAlmacen(env).borrarTrabajos(validos);
       e.trabajos = e.trabajos.filter((t) => !validos.includes(t.id));
       return json({ ok: true, borrados: validos.length });
+    }
+    // Descargar todo el log (zip en el panel) y recién después borrarlo.
+    if (ruta === "/api/log/exportar" && request.method === "GET") return json({ ok: true, ...(await exportarLog(env)) });
+    if (ruta === "/api/log/borrar" && request.method === "POST") {
+      const { hastaId } = await request.json().catch(() => ({}));
+      if (!Number.isInteger(hastaId) || hastaId < 1) return json({ ok: false, error: "primero descarga el log: falta hastaId" }, 400);
+      return json({ ok: true, borrados: await borrarLog(env, hastaId) });
     }
     if (ruta === "/api/log" && request.method === "GET") {
       return json({ ok: true, registros: await listarLog(env, { tipo: url.searchParams.get("tipo"), limite: url.searchParams.get("limite") }) });

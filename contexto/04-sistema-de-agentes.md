@@ -304,6 +304,13 @@ Mensajes completos del formulario de solvatek.cl (solo país CL; KV
   por `tacharSecretos`. No se registran `/api/web/visita` ni `/api/errores`.
 - Ruta: `GET /api/log?tipo=&limite=` (límite máximo 2.000).
 
+- «Descargar zip y borrar todo» (2026-12-05): el panel pide todo el log
+  (`GET /api/log/exportar`, del más antiguo al más nuevo), confirma, arma en
+  el navegador un zip con `log-solvatek-<fecha>.json` y `.csv` y lo
+  descarga; recién después llama a `POST /api/log/borrar` con `hastaId`, que
+  borra solo lo descargado (lo que entró después se conserva). El borrado
+  queda anotado en el propio log.
+
 ## Errores
 
 - Tabla `errores` en D1 (pestaña Errores con contador en el menú).
