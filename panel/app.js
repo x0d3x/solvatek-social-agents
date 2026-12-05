@@ -423,7 +423,10 @@ function tarjetaPost(tema, trabajos) {
       <h3>${tema}</h3>
       <div class="progreso-post"><span style="width:${piezas.length ? (aprobadas / piezas.length) * 100 : 0}%"></span></div>
       <p class="ayuda">${aprobadas} de ${piezas.length} piezas aprobadas${post && post.estado === "en_cola" ? ` · ${esAnuncio(tema) ? "la campaña" : "el post"} se habilita al aprobar las ` + piezas.length : ""}</p>
-      ${pendientes.length > 1 ? `<button class="btn-aprobar btn-todo" data-aprobar-todo="${pendientes.map((t) => t.id).join(",")}">Aprobar las ${pendientes.length} piezas pendientes</button>` : ""}
+      <div class="acciones-post">
+        ${pendientes.length > 1 ? `<button class="btn-aprobar btn-todo" data-aprobar-todo="${pendientes.map((t) => t.id).join(",")}">Aprobar las ${pendientes.length} piezas pendientes</button>` : ""}
+        ${trabajos.some((t) => t.estado !== "publicado") ? `<button class="btn-conector btn-peligro" data-borrar-post="${escaparHtml(tema)}">🗑 Borrar ${esAnuncio(tema) ? "el anuncio" : "el post"} completo</button>` : ""}
+      </div>
       <ol class="pasos">
         ${pasos.map((t) => `<li class="paso-post est-${t.estado}">
           <div class="paso-cab"><span class="avatar mini" style="--zc:${colorZona((estado.agentes.find((a) => a.id === t.agente) || {}).zona)}">${iniciales(nombre(t.agente))}</span>
@@ -526,6 +529,22 @@ function pintarAprobaciones() {
     b.addEventListener("click", async () => {
       const motivo = prompt("Motivo del rechazo (queda registrado):") || "";
       await decidir("/api/rechazar", b.dataset.rechazar, motivo);
+    }));
+  // Borra de una vez todo el trabajo de un post (de todos los agentes),
+  // sin rechazar pieza por pieza. Lo ya publicado no se toca.
+  document.querySelectorAll("[data-borrar-post]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const tema = b.dataset.borrarPost;
+      const ids = estado.trabajos.filter((t) => t.tema === tema && t.estado !== "publicado").map((t) => t.id);
+      if (!ids.length) return;
+      if (!confirm(`Se borrarán de la cola los ${ids.length} trabajos de «${tema}» (lo de cada agente: ${esAnuncio(tema) ? "encargo, imagen, texto, revisión y campaña" : "imagen, texto, keyword, revisión y publicación"}). No se puede deshacer. ¿Borrar?`)) return;
+      b.disabled = true;
+      try {
+        const r = await api("/api/trabajos/borrar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids }) });
+        if (!r.ok) alert("No se pudo borrar: " + r.error);
+      } catch (err) { if (err.message !== "401") alert("No se pudo borrar: " + err.message); }
+      await cargar();
+      cambiarVista("aprobaciones");
     }));
   document.querySelectorAll("[data-aprobar-todo]").forEach((b) =>
     b.addEventListener("click", async () => {
