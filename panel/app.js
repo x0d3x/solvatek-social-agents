@@ -1623,10 +1623,13 @@ function pintarSimulador() {
   const d = simulacion;
   if (!d) {
     $("#info-simulador").textContent = "Aún no hay simulaciones. Pulsa «Simular producción».";
-    for (const id of ["#sim-posts", "#sim-historias", "#sim-anuncio", "#sim-respuestas"]) $(id).innerHTML = "";
+    for (const id of ["#sim-agentes", "#sim-posts", "#sim-historias", "#sim-anuncio", "#sim-respuestas"]) $(id).innerHTML = "";
     return;
   }
-  $("#info-simulador").textContent = `Simulación n.º ${d.numero || "—"} · semana simulada del ${d.semana} · hecha ${fechaCorta(d.fecha)}${d.pausado ? " · el sistema está en pausa: en producción hoy no saldría nada" : ""}${d.vigia ? " · Vigía: " + ((NIVEL_VIGIA[d.vigia.nivel] || [])[1] || d.vigia.nivel) : ""}`;
+  $("#info-simulador").textContent = `Simulación n.º ${d.numero || "—"} · semana simulada del ${d.semana} · hecha ${fechaCorta(d.fecha)}${!d.agentes && d.pausado ? " · el sistema está en pausa: en producción hoy no saldría nada" : ""}${d.vigia ? " · Vigía: " + ((NIVEL_VIGIA[d.vigia.nivel] || [])[1] || d.vigia.nivel) : ""}`;
+  // Agentes que la simulación activó (solo para ella) y cómo están en producción.
+  $("#sim-agentes").innerHTML = d.agentes ? `<div class="sim-agentes"><p><strong>Agentes activados para esta simulación:</strong> ${d.agentes.map((a) => `<span class="chip">${escaparHtml(a.nombre)}${a.enPausa ? " · en pausa en producción" : ""}</span>`).join("")}</p>
+    <p>${d.produccionHoy ? "En producción hoy no saldría nada: " + escaparHtml(d.produccionHoy) + ". La simulación muestra lo que se publicaría con estos agentes andando." : "En producción estos agentes están activos: lo que ves es lo que saldría."}${d.vigiaNota ? " " + escaparHtml(d.vigiaNota.charAt(0).toUpperCase() + d.vigiaNota.slice(1)) + "." : ""}</p></div>` : "";
   $("#sim-posts").innerHTML = d.posts.map((p) => `
     <article class="sim-tarjeta" data-sim="${escaparHtml(p.clave)}">
       <div class="sim-ig"><div class="sim-ig-cab"><span class="vp-logo">S</span><strong>solvatek.cl</strong></div>
@@ -1669,7 +1672,7 @@ async function cargarSimulador() {
 }
 async function correrSimulacion() {
   if (simulando) return;
-  if (!confirm("Se arma una semana nueva con el plan de producción y el Diseñador genera sus imágenes de verdad con Gemini (cada imagen tiene costo; normalmente entre 4 y 7). Nada se publica ni se envía a Meta. ¿Simular?")) return;
+  if (!confirm("Se arma una semana nueva con el plan de producción y el Diseñador genera sus imágenes de verdad con Gemini (cada imagen tiene costo; normalmente entre 4 y 7). Para la simulación se activan los agentes de una semana real (en producción siguen como están). Nada se publica ni se envía a Meta. ¿Simular?")) return;
   const btn = $("#btn-simular");
   simulando = true;
   btn.disabled = true;
@@ -1686,7 +1689,8 @@ async function correrSimulacion() {
       try {
         const ri = await fetch("/api/simulador/imagen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clave: pendientes[i].clave }) });
         const di = await ri.json().catch(() => ({}));
-        if (di.pieza) reemplazarPiezaSim(di.pieza);
+        if (di.simulacion) simulacion = di.simulacion;
+        else if (di.pieza) reemplazarPiezaSim(di.pieza);
       } catch (err) { reportarError("Simulador: no se pudo generar una imagen", String(err && err.message), "/api/simulador/imagen"); }
       pintarSimulador();
     }

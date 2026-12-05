@@ -199,11 +199,12 @@
 
   <section id="vista-simulador" class="oculto">
     <h2>Simulador de producción</h2>
-    <p class="pista">Cada vez que pulsas el botón se arma una semana nueva con el plan de producción (otros temas, textos, hashtags, historias y anuncio) y el Diseñador genera sus imágenes de verdad con Gemini. Todo pasa por los mismos agentes y revisiones que en producción. Los comentarios son casos inventados, distintos en cada simulación. Nada se publica ni se envía a Meta. Entrar a la pestaña solo muestra la última simulación.</p>
+    <p class="pista">Cada vez que pulsas el botón se arma una semana nueva con el plan de producción (otros temas, textos, hashtags, historias y anuncio) y el Diseñador genera sus imágenes de verdad con Gemini. La simulación activa, solo para ella, a los agentes que trabajan en una semana real (Orquestador, Diseñador, Redactor, SEO, Guardián, Publicador, Historias, Publicidad, Vigía e Interacción): cada pieza pasa por la misma cadena que en producción y ves lo que se publicaría. En producción siguen en pausa los que tengas en pausa. El Vigía solo lee la cuenta. Los comentarios son casos inventados, distintos en cada simulación. Nada se publica ni se envía a Meta. Entrar a la pestaña solo muestra la última simulación.</p>
     <div class="barra-cola">
       <button id="btn-simular" class="btn-verificar">Simular producción</button>
       <span id="info-simulador" class="ayuda"></span>
     </div>
+    <div id="sim-agentes"></div>
     <h3>Posts</h3>
     <div id="sim-posts" class="sim-grilla"></div>
     <h3>Historias</h3>

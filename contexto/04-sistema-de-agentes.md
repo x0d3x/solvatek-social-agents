@@ -167,6 +167,19 @@ orgánico es automático y que Interacción responde comentarios sola.
   prueba al azar (`POOL_COMENTARIOS`). Nada se publica ni se envía a Meta.
   Rutas: `GET /api/simulador`, `POST /api/simulador/nueva`,
   `POST /api/simulador/imagen`.
+  **Agentes activos en la simulación** (pedido de Carlos, 2026-12-05): la
+  simulación activa, solo para ella, a los agentes de una semana real
+  (`AGENTES_SIMULACION`: Orquestador, Diseñador, Redactor, SEO, Guardián,
+  Publicador, Historias, Publicidad, Vigía, Interacción). La cola simulada
+  corre la misma cadena de producción (`avanzarCola`, sin pausas) y vuelve a
+  correr después de cada imagen: cada pieza muestra «Cadena de agentes» y
+  «Se publicaría» (solo la frenan el Vigía, el Guardián, el Publicador, la
+  repetición o una imagen que no se generó). Las pausas reales (KV `pausado`
+  y `agentes_pausados`) no se tocan; el panel muestra qué agentes se
+  activaron y qué frena hoy a producción. El Vigía solo lee la cuenta, y
+  solo si su informe tiene más de 2 h y hay token de Meta. La simulación
+  guarda su cola (`trabajos`); una simulación anterior a este cambio pide
+  simular de nuevo.
 - Las piezas de historia se generan en 9:16 (antes Gemini recibía 4:5 para
   todo).
 - Se quitó la lista «Cuentas para seguir» de Analíticas y su generación

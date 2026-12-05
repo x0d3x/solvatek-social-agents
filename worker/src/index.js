@@ -768,23 +768,70 @@ export async function ejecutarPublicacion(env, { soloId = null, ahora = new Date
 // Pasa un plan por los mismos pasos que producción (Diseñador, Redactor,
 // SEO, Guardián, Publicador). Sin `trabajos`, usa la cola de esta semana.
 // No publica ni envía nada a Meta.
-export async function simularProduccion(env, { ahora = new Date(), baseUrl = "", trabajos: dados = null, semana: semanaDada = null, comentarios } = {}) {
+// Agentes que trabajan en una semana de producción. Con `agentesActivos`
+// el simulador los activa solo dentro de la simulación: las pausas reales
+// no se tocan y en producción todo sigue como esté.
+export const AGENTES_SIMULACION = ["orquestador", "disenador", "redactor", "seo", "guardian", "publicador", "historias", "publicidad", "vigia", "interaccion"];
+const ESTADO_EN_CADENA = { en_cola: "en cola", trabajando: "trabajando", esperando_aprobacion: "espera tu aprobación", aprobado: "listo", bloqueado: "bloqueado", rechazado: "rechazado", publicado: "publicado" };
+// La misma cadena de producción (avanzarCola) sobre una copia de la cola,
+// con esos agentes activos, hasta que ninguno tenga nada más que hacer.
+function correrCadenaSimulada(trabajos, publicados) {
+  const cola = trabajos.map((t) => ({ ...t }));
+  for (let vuelta = 0; vuelta < 10; vuelta++) {
+    const cambios = avanzarCola(cola, publicados, { generadorImagen: true, fuentes: {}, pausados: [] });
+    if (!cambios.length) break;
+    for (const { desde, ...c } of cambios) {
+      const i = cola.findIndex((t) => t.id === c.id);
+      if (i >= 0) cola[i] = c;
+    }
+  }
+  return cola;
+}
+export async function simularProduccion(env, { ahora = new Date(), baseUrl = "", trabajos: dados = null, semana: semanaDada = null, comentarios, agentesActivos = false } = {}) {
   const e = getEstado(env);
   const semanaSim = semanaDada || e.semana;
-  const trabajos = dados || (e.trabajos && e.trabajos.length ? e.trabajos : crearPlanSemanal(e.semana));
-  const pausados = await agentesPausados(env);
+  const pausadosReales = await agentesPausados(env);
+  const pausados = agentesActivos ? pausadosReales.filter((id) => !AGENTES_SIMULACION.includes(id)) : pausadosReales;
   const config = validarConfig((await leerKV(env, "config", null)) || {}).config;
   const historial = await leerKV(env, "metricas:historial", []);
   const cuentaCache = await leerKV(env, "vigia:captions", null);
   const control = { historial, posts: cuentaCache && cuentaCache.posts ? cuentaCache.posts : null };
   const publicados = await crearAlmacen(env).hashesPublicados();
+  const base0 = dados || (e.trabajos && e.trabajos.length ? e.trabajos : crearPlanSemanal(e.semana));
+  const trabajos = agentesActivos ? correrCadenaSimulada(base0, publicados) : base0;
   const insDis = await leerInstrucciones(env, "disenador");
-  const imagen = (t) => (t && t.imagen ? (/^https?:/.test(t.imagen) ? t.imagen : "/" + String(t.imagen).replace(/^\//, "").replace(/^api\/imagen\//, "media/")) : null);
+  // Las mismas instrucciones que usa el Diseñador en producción para cada tipo de pieza.
+  const insHistoria = [insDis, await leerInstrucciones(env, "historias")].filter(Boolean).join(" ");
+  const insAnuncio = [insDis, await leerInstrucciones(env, "publicidad")].filter(Boolean).join(" ");
+  const imagen =(t) => (t && t.imagen ? (/^https?:/.test(t.imagen) ? t.imagen : "/" + String(t.imagen).replace(/^\//, "").replace(/^api\/imagen\//, "media/")) : null);
   const fechasPosts = historial.filter((x) => (x.formato || "post") !== "historia").map((x) => x.fechaISO).filter(Boolean);
   const fechasHistorias = await leerKV(env, "historias:fechas", []);
   const informe = await leerKV(env, "vigia:informe", null);
   const riesgo = informe && informe.nivel === "riesgo" && ahora - new Date(informe.fecha) < VIGIA_VIGENTE_MS;
-  const bloqueoGeneral = e.pausado ? "el sistema está en pausa" : pausados.includes("publicador") ? "el Publicador está en pausa" : riesgo ? "el Vigía ve riesgo de bloqueo" : null;
+  const bloqueoProduccion = e.pausado ? "el sistema está en pausa" : pausadosReales.includes("publicador") ? "el Publicador está en pausa" : riesgo ? "el Vigía ve riesgo de bloqueo" : null;
+  // Con los agentes activos solo frena lo que frenaría a producción andando: el Vigía.
+  const bloqueoGeneral = agentesActivos ? (riesgo ? "el Vigía ve riesgo de bloqueo" : null) : bloqueoProduccion;
+  // Cadena de agentes de un tema: qué hizo cada uno y si el cierre la recibió.
+  const nombreAgente = (id) => (AGENTES.find((a) => a.id === id) || {}).nombre || id;
+  const pasoCadena = (g, cierre, recibe) => {
+    const piezas = g.filter((t) => t !== cierre && ["disenador", "redactor", "seo", "guardian", "historias", "publicidad"].includes(t.agente));
+    const texto = piezas.map((t) => `${nombreAgente(t.agente)}: ${t.errorImagen ? "no pudo generar la imagen" : ESTADO_EN_CADENA[t.estado] || t.estado}`).join(" · ");
+    const listo = cierre && ["aprobado", "esperando_aprobacion"].includes(cierre.estado);
+    const trabado = piezas.find((t) => t.errorImagen || t.estado === "bloqueado" || t.estado === "rechazado");
+    return ["Cadena de agentes", texto + (listo ? " → " + recibe : trabado ? " → no avanza" + (trabado.motivoRechazo ? ": " + trabado.motivoRechazo : "") : ""), listo ? true : trabado ? false : null];
+  };
+  // Qué pasaría con la pieza con los agentes activos.
+  const pasoResultado = (cierre, motivos, horario, siLista) => {
+    const no = motivos.find(Boolean);
+    if (no) return ["Se publicaría", "no: " + no, false];
+    if (!cierre || !["aprobado", "esperando_aprobacion"].includes(cierre.estado)) return ["Se publicaría", "cuando la cadena de agentes termine", null];
+    return ["Se publicaría", siLista || (horario.ok ? "sí, ahora mismo" : "sí, en su ventana (" + horario.motivo + ")"), true];
+  };
+  const pasoDisenador = (nombre, pieza) => {
+    if (pieza.errorImagen) return [nombre, "no pudo generarla: " + pieza.errorImagen, false];
+    if (pieza.motor) return [nombre, `generada con ${pieza.motor}${pieza.segundos ? " en " + pieza.segundos + " s" : ""}`, true];
+    return [nombre, imagen(pieza) ? "lista" : "la generaría Gemini con el prompt de abajo", !!imagen(pieza) || null];
+  };
   const grupos = new Map();
   for (const t of trabajos) { if (!grupos.has(t.tema)) grupos.set(t.tema, []); grupos.get(t.tema).push(t); }
   // Una cola creada antes de que existiera Historias no tiene historias:
@@ -828,11 +875,12 @@ export async function simularProduccion(env, { ahora = new Date(), baseUrl = "",
     const rep = repetidoEnCuenta(ficha, control, "post");
     const horario = puedePublicar(config, fechasPosts, ahora);
     posts.push({
-      clave: "post" + posts.length, tema, estado: post.estado, imagen: imagen(pieza), titular: pieza.detalle, copy: copy.detalle, hashtags: copy.hashtags || [], keyword: seo.detalle, caption: construirCaption(ficha),
-      prompt: imagen(pieza) ? null : promptPost(pieza, insDis),
+      clave: "post" + posts.length, id: pieza.id, tema, estado: post.estado, imagen: imagen(pieza), titular: pieza.detalle, copy: copy.detalle, hashtags: copy.hashtags || [], keyword: seo.detalle, caption: construirCaption(ficha),
+      prompt: imagen(pieza) ? null : promptPost(pieza, insDis), errorImagen: pieza.errorImagen, motor: pieza.motor,
       pasos: [
         ...[pasoPublicado(post, tema, "post")].filter(Boolean),
-        ["Diseñador: imagen", imagen(pieza) ? "lista" : "la generaría Gemini con el prompt de abajo", !!imagen(pieza) || null],
+        ...(agentesActivos ? [pasoCadena(g, post, "Publicador")] : []),
+        pasoDisenador("Diseñador: imagen", pieza),
         ["Redactor: texto", copy.detalle ? "listo" : "falta", !!copy.detalle],
         ["SEO: keyword", seo.detalle || "falta", !!seo.detalle],
         ["Guardián", qa.resumen + (imagen(pieza) ? "" : " (la imagen se revisa cuando exista)"), qa.ok],
@@ -840,7 +888,9 @@ export async function simularProduccion(env, { ahora = new Date(), baseUrl = "",
         ["Publicador: repetido", rep ? rep.texto : control.posts ? "no está en la cuenta ni salió esta semana" : "no está en el historial (los textos de la cuenta se leen cuando corre el Vigía)", !rep],
         await pasoFormato(pieza),
         ["Publicador: horario y topes", horario.ok ? "podría salir ahora" : horario.motivo, horario.ok],
-        ["Sale de verdad", bloqueoGeneral ? "no: " + bloqueoGeneral : "sí, en su ventana", !bloqueoGeneral],
+        agentesActivos
+          ? pasoResultado(post, [bloqueoGeneral, pieza.errorImagen && "el Diseñador no generó la imagen", imagen(pieza) && !qa.ok && "el Guardián lo frena", imagen(pieza) && !ver.aprobado && "el Publicador lo rechaza", rep && "es repetido"], horario)
+          : ["Sale de verdad", bloqueoGeneral ? "no: " + bloqueoGeneral : "sí, en su ventana", !bloqueoGeneral],
       ],
     });
   }
@@ -855,17 +905,21 @@ export async function simularProduccion(env, { ahora = new Date(), baseUrl = "",
     const reglas = { ...config, publicacion: { ...config.publicacion, maxPostsDia: 1, maxPostsSemana: 7, minHorasEntrePosts: 4 } };
     const horario = puedePublicar(reglas, fechasHistorias, ahora);
     const bloqueo = bloqueoGeneral || (pausados.includes("historias") ? "Historias está en pausa" : null);
+    const cierre = g.find((t) => t.tipo === "publicacion_historia");
     historias.push({
-      clave: "historia" + historias.length, tema: plan.tema || tema, estado: (g.find((t) => t.tipo === "publicacion_historia") || {}).estado, imagen: imagen(pieza), frase: pieza.detalle,
-      encargo: (g.find((t) => t.tipo === "encargo_historia") || {}).detalle, prompt: imagen(pieza) ? null : promptHistoria(pieza, insDis),
+      clave: "historia" + historias.length, id: pieza.id, tema: plan.tema || tema, estado: (cierre || {}).estado, imagen: imagen(pieza), frase: pieza.detalle,
+      encargo: (g.find((t) => t.tipo === "encargo_historia") || {}).detalle, prompt: imagen(pieza) ? null : promptHistoria(pieza, insHistoria), errorImagen: pieza.errorImagen, motor: pieza.motor,
       pasos: [
+        ...(agentesActivos ? [pasoCadena(g, cierre, "Publicador")] : []),
         ["Historias: encargo", "listo", true],
-        ["Diseñador: pieza 9:16", imagen(pieza) ? "lista" : "la generaría Gemini con el prompt de abajo", !!imagen(pieza) || null],
+        pasoDisenador("Diseñador: pieza 9:16", pieza),
         ["Guardián", qa.resumen + (imagen(pieza) ? "" : " (la imagen se revisa cuando exista)"), qa.ok],
         ["Publicador: repetida", rep ? rep.texto : "no salió esta semana", !rep],
         await pasoFormato(pieza),
         ["Publicador: horario (1 al día)", horario.ok ? "podría salir ahora" : horario.motivo, horario.ok],
-        ["Sale de verdad", bloqueo ? "no: " + bloqueo : "sí, en su ventana", !bloqueo],
+        agentesActivos
+          ? pasoResultado(cierre, [bloqueo, pieza.errorImagen && "el Diseñador no generó la imagen", imagen(pieza) && !qa.ok && "el Guardián la frena", rep && "es repetida"], horario)
+          : ["Sale de verdad", bloqueo ? "no: " + bloqueo : "sí, en su ventana", !bloqueo],
       ],
     });
   }
@@ -875,9 +929,12 @@ export async function simularProduccion(env, { ahora = new Date(), baseUrl = "",
     if (!g.some((t) => t.tipo === "campana")) continue;
     const pieza = g.find((t) => t.tipo === "pieza_anuncio") || {}, copy = g.find((t) => t.tipo === "copy_anuncio") || {};
     const qa = revisarAnuncio(g.map((t) => (t.tipo === "pieza_anuncio" && !t.imagen ? { ...t, imagen: "pendiente" } : t)), ((TEMAS_SEMANALES.find((x) => PREFIJO_ANUNCIO + x.tema === tema) || {}).anuncio || {}).contexto || []);
-    anuncio = { clave: "anuncio", tema, imagen: imagen(pieza), titular: pieza.detalle, texto: copy.detalle, prompt: imagen(pieza) ? null : promptAnuncio(pieza, insDis),
+    // La revisión del Guardián del anuncio termina en tu aprobación (regla B.1).
+    const revision = g.find((t) => t.tipo === "revision_anuncio");
+    anuncio = { clave: "anuncio", id: pieza.id, tema, imagen: imagen(pieza), titular: pieza.detalle, texto: copy.detalle, prompt: imagen(pieza) ? null : promptAnuncio(pieza, insAnuncio), errorImagen: pieza.errorImagen, motor: pieza.motor,
       pasos: [
-        ["Diseñador: pieza del anuncio", imagen(pieza) ? "lista" : "la generaría Gemini con el prompt de abajo", !!imagen(pieza) || null],
+        ...(agentesActivos ? [pasoCadena(g.filter((t) => t.tipo !== "campana"), revision && revision.estado === "esperando_aprobacion" ? { estado: revision.estado } : null, "Publicidad te pide aprobarlo")] : []),
+        pasoDisenador("Diseñador: pieza del anuncio", pieza),
         ["Redactor: texto del anuncio", copy.detalle ? "listo" : "falta", !!copy.detalle],
         ["Guardián", qa.resumen + (imagen(pieza) ? "" : " (la imagen se revisa cuando exista)"), qa.ok],
         await pasoFormato(pieza),
@@ -885,11 +942,18 @@ export async function simularProduccion(env, { ahora = new Date(), baseUrl = "",
       ] };
   }
 
-  return {
+  const d = {
     ok: true, semana: semanaSim, fecha: ahora.toISOString(), pausado: !!e.pausado, vigia: informe, historiasDelPlan,
     posts, historias, anuncio,
     respuestas: simularRespuestas(comentarios, { tope: Math.min(TOPE_COMENTARIOS_DIA, config.interaccion.maxComentariosDia) }),
   };
+  if (agentesActivos) {
+    // Qué agentes se activaron para la simulación y cómo están en producción.
+    d.agentes = AGENTES_SIMULACION.map((id) => ({ id, nombre: nombreAgente(id), enPausa: !!e.pausado || pausadosReales.includes(id) }));
+    d.produccionHoy = bloqueoProduccion;
+    for (const p of [...posts, ...historias, ...(anuncio ? [anuncio] : [])]) if (!p.imagen && p.prompt && !p.errorImagen) p.imagenPendiente = true;
+  }
+  return d;
 }
 
 // Cada simulación (solo al pulsar el botón) arma la semana siguiente a la
@@ -907,15 +971,33 @@ async function guardarSimulacion(env, sim) {
   if (env && env.CONTROL) await env.CONTROL.put("simulacion:actual", JSON.stringify(sim), { expirationTtl: DIAS_SIMULACION * 86400 });
   else simulacionLocal = structuredClone(sim);
 }
-export async function nuevaSimulacion(env, { ahora = new Date() } = {}) {
+// La simulación activa, solo para ella, a los agentes que trabajan en una
+// semana real (AGENTES_SIMULACION): la cola simulada corre la misma cadena
+// que producción y el Vigía lee la cuenta (solo lectura) si su informe es
+// viejo. Las pausas reales no se tocan.
+async function rehacerSimulacion(env, sim, { ahora = new Date() } = {}) {
+  const nueva = await simularProduccion(env, { ahora, trabajos: sim.trabajos, semana: sim.semana, agentesActivos: true });
+  return { ...nueva, id: sim.id, numero: sim.numero, fecha: sim.fecha, trabajos: sim.trabajos, respuestas: sim.respuestas, vigiaNota: sim.vigiaNota };
+}
+export async function nuevaSimulacion(env, { ahora = new Date(), fetchFn = fetch } = {}) {
   const e = getEstado(env);
   const n = Number(await leerKV(env, "simulador:n", simulacionLocal ? simulacionLocal.numero : 0)) + 1;
   const semana = sumarSemanas(e.semana, n);
   const plan = crearPlanSemanal(semana, { temasGanadores: await ganadores(env) });
-  const sim = await simularProduccion(env, { ahora, trabajos: plan, semana, comentarios: comentariosAlAzar() });
+  // Vigía: con token de Meta, revisa la cuenta si su último informe ya no está vigente.
+  let vigiaNota = null;
+  const informe = await leerKV(env, "vigia:informe", null);
+  if (!(informe && ahora - new Date(informe.fecha) < VIGIA_VIGENTE_MS)) {
+    if (await tokenMeta(env)) {
+      const r = await ejecutarVigia(env, { fetchFn, ahora, forzar: true }).catch((err) => ({ ok: false, error: String((err && err.message) || err) }));
+      vigiaNota = r && r.ok ? "el Vigía revisó la cuenta para esta simulación" : "el Vigía no pudo revisar la cuenta: " + ((r && r.error) || "sin respuesta");
+    } else vigiaNota = "el Vigía no revisó la cuenta: falta el token de Meta en Conectores";
+  }
+  const sim = await simularProduccion(env, { ahora, trabajos: plan, semana, comentarios: comentariosAlAzar(), agentesActivos: true });
   sim.id = `${n}-${ahora.getTime().toString(36)}`;
   sim.numero = n;
-  for (const p of piezasDeSimulacion(sim)) if (!p.imagen && p.prompt) p.imagenPendiente = true;
+  sim.trabajos = plan;
+  sim.vigiaNota = vigiaNota;
   // Las imágenes de la simulación anterior ya no se usan.
   const anterior = await leerSimulacion(env);
   for (const p of anterior ? piezasDeSimulacion(anterior) : []) {
@@ -929,36 +1011,26 @@ export async function nuevaSimulacion(env, { ahora = new Date() } = {}) {
   return sim;
 }
 // Genera la imagen de una pieza de la simulación con los mismos motores y
-// prompts que producción, y actualiza sus pasos.
+// prompts que producción; después la cadena de agentes vuelve a correr
+// (el Guardián la revisa y el Publicador la recibe o no).
 export async function imagenSimulacion(env, clave) {
   const sim = await leerSimulacion(env);
   if (!sim) return { ok: false, status: 404, error: "No hay simulación: pulsa «Simular producción»" };
   const p = piezasDeSimulacion(sim).find((x) => x.clave === clave);
   if (!p) return { ok: false, status: 404, error: "esa pieza no está en la simulación" };
-  if (!p.imagenPendiente) return { ok: true, pieza: p };
+  if (!p.imagenPendiente) return { ok: true, pieza: p, simulacion: sim };
+  const t = (sim.trabajos || []).find((x) => x.id === p.id);
+  if (!t) return { ok: false, status: 409, error: "esta simulación es de una versión anterior: pulsa «Simular producción» de nuevo" };
   const r = await generarConMotores(env, p.prompt, { aspecto: clave.startsWith("historia") ? "9:16" : "4:5" });
-  const paso = (prefijo, texto, ok) => {
-    const i = p.pasos.findIndex(([q]) => q.startsWith(prefijo));
-    if (i >= 0) p.pasos[i] = [p.pasos[i][0], texto, ok];
-  };
-  delete p.imagenPendiente;
-  if (!r.ok) {
-    p.errorImagen = r.error;
-    paso("Diseñador", "no pudo generarla: " + r.error, false);
-  } else {
+  if (!r.ok) t.errorImagen = r.error;
+  else {
     const id = `sim-${sim.id}-${clave}`;
     await guardarImagen(env, id, r, DIAS_SIMULACION);
-    p.imagen = "/media/" + encodeURIComponent(id);
-    p.motor = r.motor;
-    paso("Diseñador", `generada con ${r.motor}${r.segundos ? " en " + r.segundos + " s" : ""}`, true);
-    const g = p.pasos.find(([q]) => q === "Guardián");
-    if (g) g[1] = String(g[1]).replace(" (la imagen se revisa cuando exista)", "");
-    const formato = detectarFormato(deBase64(r.imagen));
-    const nombre = NOMBRE_FORMATO[formato] || "formato desconocido";
-    paso("Publicador: formato", formato === FORMATO_META ? "JPEG, sale tal cual" : env && env.IMAGES ? `${nombre}: se convierte a JPEG al publicar` : `${nombre}: falta Cloudflare Images para convertirla a JPEG`, formato === FORMATO_META || !!(env && env.IMAGES));
+    Object.assign(t, { imagen: "media/" + encodeURIComponent(id), motor: r.motor, segundos: r.segundos });
   }
-  await guardarSimulacion(env, sim);
-  return { ok: true, pieza: p };
+  const nueva = await rehacerSimulacion(env, sim);
+  await guardarSimulacion(env, nueva);
+  return { ok: true, pieza: piezasDeSimulacion(nueva).find((x) => x.clave === clave), simulacion: nueva };
 }
 
 // --- Vigía: cuenta lo publicado y avisa el riesgo de bloqueo ---
