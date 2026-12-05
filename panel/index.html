@@ -16,6 +16,8 @@
     <button data-vista="cola">Cola y calendario</button>
     <button data-vista="analiticas">Analíticas</button>
     <button data-vista="contactos">Contactos <span id="badge-contactos" class="badge"></span></button>
+    <button data-vista="simulador">Simulador</button>
+    <button data-vista="prospectos">Prospectos <span id="badge-prospectos" class="badge"></span></button>
     <button data-vista="conectores">Conectores</button>
     <button data-vista="configuracion">Configuración</button>
     <button data-vista="log">Log</button>
@@ -78,6 +80,10 @@
 
   <section id="vista-aprobaciones" class="oculto">
     <h2>Esperando tu aprobación</h2>
+    <div class="barra-cola">
+      <span class="ayuda">Vaciar borra de la cola lo que espera aprobación ahora (con todo su post o anuncio), para que aquí solo aparezcan los trabajos nuevos. El historial de decisiones se conserva.</span>
+      <button id="btn-vaciar-aprob" class="btn-conector peligro" disabled>Vaciar aprobaciones</button>
+    </div>
     <div id="lista-aprobaciones"></div>
   </section>
 
@@ -94,6 +100,9 @@
   <section id="vista-analiticas" class="oculto">
     <h2>Analíticas</h2>
     <div class="tarjetas" id="tarjetas-metricas"></div>
+    <h3>Vigía — riesgo de bloqueo</h3>
+    <div class="barra-cola"><button id="btn-vigia" class="btn-conector">Revisar la cuenta ahora</button><span id="resultado-vigia" class="ayuda" role="status"></span></div>
+    <div id="vigia"></div>
     <h3>Informe semanal</h3>
     <div id="informe-semanal"></div>
     <h3>Qué rinde mejor (memoria de Métricas)</h3>
@@ -107,9 +116,6 @@
     <div id="resultado-prospeccion" class="ayuda"></div>
     <div id="detalle-captacion"></div>
     <div id="lista-prospectos"></div>
-    <h3>Cuentas para seguir — lista manual de Crecimiento</h3>
-    <p class="ayuda">Meta no permite seguir cuentas por API: esta lista es el entregable. Sigue a mano, en tandas de 10 (máximo 50 al día).</p>
-    <div id="lista-seguir"></div>
     <h3>Publicaciones</h3>
     <div id="detalle-publicaciones"></div>
     <h3>Historial de aprobaciones</h3>
@@ -189,10 +195,56 @@
     <div class="tabla-scroll analitica-scroll"><table id="tabla-log"></table></div>
   </section>
 
+  <section id="vista-simulador" class="oculto">
+    <h2>Simulador de producción</h2>
+    <p class="pista">Lo que saldría esta semana si todo estuviera activo, paso a paso por cada agente. Posts, historias y anuncio usan lo mismo que producción: titulares, textos, hashtags, prompts e imágenes ya generadas. Los comentarios son casos inventados para probar las respuestas. Nada se publica ni se envía a Meta.</p>
+    <div class="barra-cola">
+      <button id="btn-simular" class="btn-verificar">Simular de nuevo</button>
+      <span id="info-simulador" class="ayuda"></span>
+    </div>
+    <h3>Posts</h3>
+    <div id="sim-posts" class="sim-grilla"></div>
+    <h3>Historias</h3>
+    <div id="sim-historias" class="sim-grilla"></div>
+    <h3>Anuncio de la semana</h3>
+    <div id="sim-anuncio" class="sim-grilla"></div>
+    <h3>Respuestas a comentarios (casos de prueba)</h3>
+    <div id="sim-respuestas"></div>
+  </section>
+
+  <section id="vista-prospectos" class="oculto">
+    <h2>Prospectos — seguidores de la competencia</h2>
+    <p class="pista">Aquí se juntan las cuentas que siguen a empresas del rubro (informática, desarrollo de software, páginas web, soluciones informáticas) para que las sigas tú, a mano. La API de Meta no entrega la lista de seguidores de ninguna cuenta, y copiarlos de forma automática va contra las condiciones de Instagram y Facebook: por eso el sistema no los recolecta solo. Pega aquí las cuentas que encuentres; el panel las ordena, quita repetidas y te avisa si pasas los topes de Configuración.</p>
+    <form id="form-seguidores" class="form-seguidores">
+      <div class="fila-instrucciones">
+        <label>Red <select id="seg-red"><option value="instagram">Instagram</option><option value="facebook">Facebook</option></select></label>
+        <label>Competidor de donde salen <input id="seg-origen" maxlength="80" placeholder="ej.: @agenciaweb.cl"></label>
+      </div>
+      <textarea id="seg-texto" rows="8" placeholder="Una cuenta por línea: @usuario, usuario o el link del perfil. Las líneas con nombres (con espacios) se ignoran."></textarea>
+      <div class="fila-instrucciones">
+        <button type="submit" class="btn-conector">Agregar a la lista</button>
+        <span id="resultado-seguidores" class="ayuda" role="status"></span>
+      </div>
+    </form>
+    <div id="topes-seguidores" class="nota-config"></div>
+    <h3>Competencia del rubro</h3>
+    <p class="ayuda">Abre el perfil, entra a «seguidores» y copia las cuentas que te sirvan. La lista de competidores se edita en Configuración.</p>
+    <div id="competidores-prospectos" class="competidores-prospectos"></div>
+    <div class="barra-cola">
+      <label class="ayuda">Mostrar <select id="seg-filtro"><option value="pendiente">Pendientes</option><option value="seguido">Seguidas</option><option value="descartado">Descartadas</option><option value="">Todas</option></select></label>
+      <span id="info-seguidores" class="ayuda"></span>
+      <button id="seg-marcar-seguido" class="btn-conector" disabled>Marcar como seguidas</button>
+      <button id="seg-marcar-descartado" class="btn-conector" disabled>Descartar</button>
+      <button id="seg-marcar-pendiente" class="btn-conector" disabled>Volver a pendiente</button>
+      <button id="seg-borrar" class="btn-conector peligro" disabled>Borrar de la lista</button>
+    </div>
+    <div class="tabla-scroll cola-scroll"><table id="tabla-seguidores"></table></div>
+  </section>
+
   <section id="vista-configuracion" class="oculto">
     <h2>Configuración de tiempos e intervalos</h2>
-    <p class="pista">Ritmos que el Publicador y Crecimiento deben respetar para que la cuenta no sea bloqueada. Vienen con los valores recomendados; bajo ellos el riesgo es mínimo. El sistema no acepta valores fuera de los topes seguros.</p>
-    <p class="nota-config">La publicación real en Meta aún no está conectada: estos límites quedan guardados y el Publicador los aplicará en cuanto se conecte.</p>
+    <p class="pista">Ritmos que el Publicador, las respuestas a comentarios y tu seguimiento manual deben respetar para que la cuenta no sea bloqueada. Vienen con los valores recomendados; bajo ellos el riesgo es mínimo. El sistema no acepta valores fuera de los topes seguros.</p>
+
     <form id="form-config" class="form-config">
       <fieldset>
         <legend>Publicación (Instagram y Facebook)</legend>
@@ -200,7 +252,18 @@
         <div class="dias-config"><span>Días de publicación</span><div id="dias-config"></div></div>
       </fieldset>
       <fieldset>
-        <legend>Interacción (Crecimiento)</legend>
+        <legend>Crecimiento — competencia y seguimiento a mano</legend>
+        <p class="nota-config">Crecimiento trabaja así: tú defines aquí la competencia del rubro; en la pestaña <strong>Prospectos</strong> abres el perfil de cada competidor, revisas sus seguidores en Instagram o Facebook, pegas las cuentas y las sigues a mano en tandas. Meta no permite hacerlo por API y copiar seguidores con un programa arriesga que bloqueen @solvatek.cl.</p>
+        <div class="campos-crecimiento">
+          <label>Cuentas de Instagram de la competencia (una por línea o separadas por coma)
+            <textarea id="cfg-competidores" rows="5" placeholder="@agenciaweb.cl"></textarea>
+            <small>Se usan en Prospectos y en el radar de competencia de los lunes (que solo lee datos públicos: seguidores totales y sus mejores posts). Máximo 30.</small></label>
+          <label>Rubros (uno por línea)
+            <textarea id="cfg-rubros" rows="5"></textarea>
+            <small>Para buscar más competidores: Prospectos arma búsquedas con estos rubros.</small></label>
+        </div>
+        <p class="nota-config">Los topes de cuentas seguidas son para tu seguimiento a mano: Prospectos te avisa si los pasas. Las respuestas automáticas a comentarios sí las aplica el sistema en @solvatek.cl, con su tope y nunca más de 30 al día.</p>
+        <h4>Topes</h4>
         <div class="campos-config" id="campos-interaccion"></div>
       </fieldset>
       <div class="acciones-config">

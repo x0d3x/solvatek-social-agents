@@ -171,15 +171,23 @@ export function decidirTrasVeredicto(trabajo, veredicto) {
   if ((trabajo.generaciones || 0) >= LIMITES.maxGeneraciones) return "bloquear";
   return "regenerar";
 }
-export function promptPiezaMarca({ titular, tema, eje }) {
+// Formatos de las piezas: post y anuncio 4:5 (1080x1350), historia 9:16 (1080x1920).
+export const FORMATOS_PIEZA = {
+  post: "Instagram feed post, vertical 4:5 portrait format (1080x1350)",
+  anuncio: "paid Instagram and Facebook ad, vertical 4:5 portrait format (1080x1350), more striking than a regular post, designed to stop the scroll",
+  historia: "Instagram story, full-screen vertical 9:16 format (1080x1920); keep the top 250 px and bottom 300 px free of text (safe zones for the app interface)",
+};
+// Prompt de imagen con la marca: la pieza lleva texto descriptivo dentro
+// (titular, una bajada corta y el sitio), la paleta de solvatek.cl
+// (negro #171310, naranjo #FF5C00, blanco) y el rubro de Solvatek.
+export function promptPiezaMarca({ titular, tema, eje, escena, formato = "post" }) {
   return [
-    "Social media advertising poster for a software company, vertical portrait format.",
-    "Style matching the brand's published Instagram posts: bold flat-design poster, deep black background #171310,",
-    "vivid orange #FF5C00 geometric shapes and accents, clean white space, one simple flat vector illustration",
-    `about: ${tema || "a small business growing with custom software"}${eje ? ` (theme: ${eje})` : ""}.`,
-    `Large bold white sans-serif headline text in Spanish, rendered inside the image, reading exactly: "${titular}".`,
-    "The headline is the main element of the poster, big and perfectly legible, no other text, no letters besides the headline,",
-    "no watermark, no logo, professional advertising design, high contrast."
+    `Design for Solvatek, a Chilean company that builds custom websites, management systems (ERP/CRM) and apps for small businesses. Format: ${FORMATOS_PIEZA[formato] || FORMATOS_PIEZA.post}.`,
+    "Brand style matching solvatek.cl: bold flat-design poster, deep black background #171310, vivid orange #FF5C00 geometric shapes and accents, white text, clean white space, high contrast, professional advertising design.",
+    `Main visual: one simple, modern illustration ${escena ? "showing " + escena : `about ${tema || "a small business growing with custom software"}`}${eje ? ` (theme: ${eje})` : ""}, related to web development, software and technology for businesses.`,
+    `Text rendered inside the image, in Spanish, spelled exactly as written and perfectly legible: a large bold white sans-serif headline reading "${titular}"` +
+      (eje ? `; below it a smaller orange line reading "${eje}"` : "") + '; and at the bottom a small white line reading "solvatek.cl".',
+    "No other text, no misspelled or invented words, no watermark, no logos of other brands."
   ].join(" ");
 }
 export function errorMeta(datos, paso) {
@@ -262,6 +270,25 @@ export async function publicarEnMeta(pieza, { token, fetchFn, esperaMs = 3e3 }) 
   }
   fbLink = `https://www.facebook.com/${fbId}`;
   return { instagram: { id: mediaId, link: igLink }, facebook: { id: fbId, link: fbLink } };
+}
+// Historia de Instagram: contenedor con media_type=STORIES y publicación.
+// Las historias no llevan texto aparte (todo va dentro de la imagen).
+export async function publicarHistoriaEnMeta({ imagenUrl }, { token, fetchFn, esperaMs = 3e3 }) {
+  if (!imagenUrl) throw new Error("la historia no tiene imagen para publicar");
+  const c = await postGraph(fetchFn, `${META.igId}/media`, { image_url: imagenUrl, media_type: "STORIES" }, token);
+  const dormir = (ms) => ms > 0 ? new Promise((res) => setTimeout(res, ms)) : Promise.resolve();
+  let ultimoError = null;
+  for (let intento = 0; intento < 4; intento++) {
+    try {
+      const pub = await postGraph(fetchFn, `${META.igId}/media_publish`, { creation_id: c.id }, token);
+      return { id: pub.id, link: "https://www.instagram.com/stories/solvatek.cl/" };
+    } catch (e) {
+      ultimoError = e;
+      if (e.esLimite) throw e;
+      await dormir(esperaMs);
+    }
+  }
+  throw ultimoError || new Error("Instagram no confirmó la historia");
 }
 export async function procesarColaPublicacion(ctx) {
   const { estado: estado2, ahora = new Date() } = ctx;

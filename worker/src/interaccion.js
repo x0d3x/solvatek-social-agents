@@ -3,6 +3,7 @@
 // Viene de la versión que estaba en producción (2026-12-04).
 
 import { META, FRASES_PROHIBIDAS, MARCAS_GENERADO_PUB } from "./publicacion.js";
+import { NO_EXISTE } from "./metricas.js";
 
 export const WHATSAPP_SOLVATEK = "+56 9 2065 6862";
 export const TOPE_COMENTARIOS_DIA = 30;
@@ -70,7 +71,7 @@ export async function leerComentariosDeMedia(mediaId, { token, fetchFn }) {
   const d = await getGraph(fetchFn, `${mediaId}/comments?fields=id,text,username,timestamp&access_token=${encodeURIComponent(token)}`);
   return (d.data || []).map((c) => ({ id: c.id, texto: c.text || "", usuario: c.username || "", fecha: c.timestamp || null, mediaId }));
 }
-export async function procesarComentarios({ token, fetchFn, mediaIds, respondidos = [], registro, fechaHoy }) {
+export async function procesarComentarios({ token, fetchFn, mediaIds, respondidos = [], registro, fechaHoy, tope = TOPE_COMENTARIOS_DIA }) {
   const reg = { fecha: fechaHoy, cantidad: 0, ...registro || {} };
   if (reg.fecha !== fechaHoy) {
     reg.fecha = fechaHoy;
@@ -78,12 +79,17 @@ export async function procesarComentarios({ token, fetchFn, mediaIds, respondido
   }
   const yaRespondidos = new Set(respondidos);
   const nuevosRespondidos = [];
-  const resumen = { respondidos: 0, omitidosSpam: 0, omitidosPropios: 0, topeAlcanzado: false, errores: [] };
+  const resumen = { respondidos: 0, omitidosSpam: 0, omitidosPropios: 0, topeAlcanzado: false, sinPermiso: false, noExisten: [], errores: [] };
   for (const mediaId of mediaIds || []) {
     let comentarios = [];
     try {
       comentarios = await leerComentariosDeMedia(mediaId, { token, fetchFn });
     } catch (e) {
+      if (NO_EXISTE.test(e.message)) {
+        // La publicación ya no existe en Instagram (borrada): no se vuelve a pedir.
+        resumen.noExisten.push(mediaId);
+        continue;
+      }
       resumen.errores.push(`No se pudieron leer comentarios de ${mediaId}: ${e.message}`);
       continue;
     }
@@ -106,7 +112,7 @@ export async function procesarComentarios({ token, fetchFn, mediaIds, respondido
         resumen.errores.push(`Respuesta bloqueada por el Guardián para el comentario ${c.id}`);
         continue;
       }
-      if (reg.cantidad >= TOPE_COMENTARIOS_DIA) {
+      if (reg.cantidad >= tope) {
         resumen.topeAlcanzado = true;
         break;
       }
@@ -117,10 +123,16 @@ export async function procesarComentarios({ token, fetchFn, mediaIds, respondido
         yaRespondidos.add(c.id);
         nuevosRespondidos.push(c.id);
       } catch (e) {
+        if (/Missing Permission|\(#10\)|\(#200\)/i.test(e.message)) {
+          // Al token le falta un permiso: no sirve seguir intentando en esta ronda.
+          resumen.sinPermiso = true;
+          resumen.errores.push(`No se pudo responder el comentario ${c.id}: ${e.message}. Al token de Meta le falta el permiso «instagram_manage_comments» (responder comentarios): genera un token nuevo que lo incluya y pégalo en Conectores.`);
+          break;
+        }
         resumen.errores.push(`No se pudo responder el comentario ${c.id}: ${e.message}`);
       }
     }
-    if (resumen.topeAlcanzado) break;
+    if (resumen.topeAlcanzado || resumen.sinPermiso) break;
   }
   return { resumen, registro: reg, respondidos: [...yaRespondidos].slice(-500), nuevosRespondidos };
 }

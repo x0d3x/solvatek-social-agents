@@ -68,7 +68,11 @@ function almacenD1(db) {
     async guardarPublicacion(t, desde) {
       const pasos = [db.prepare("UPDATE trabajos SET estado = ?, imagen = ?, motivo_rechazo = ?, extra = ?, actualizado_en = datetime('now') WHERE id = ? AND estado = ?")
         .bind(t.estado, t.imagen ?? null, t.motivoRechazo ?? null, extraDe(t), t.id, desde)];
-      if (t.estado === "publicado") pasos.push(db.prepare("INSERT OR IGNORE INTO publicaciones (trabajo_id, hash, plataforma, url_publicada) VALUES (?, ?, 'instagram', ?)").bind(t.id, t.hash, t.link ?? null));
+      if (t.estado === "publicado") {
+        pasos.push(db.prepare("INSERT OR IGNORE INTO publicaciones (trabajo_id, hash, plataforma, url_publicada) VALUES (?, ?, 'instagram', ?)").bind(t.id, t.hash, t.link ?? null));
+        // Si el registro ya existía (se crea al aprobar), se le agrega el link.
+        if (t.link) pasos.push(db.prepare("UPDATE publicaciones SET url_publicada = ? WHERE hash = ? AND url_publicada IS NULL").bind(t.link, t.hash));
+      }
       await db.batch(pasos);
     },
 
@@ -161,8 +165,10 @@ export const almacenMemoria = {
     const i = memoria.trabajos.findIndex((x) => x.id === t.id);
     if (i === -1 || memoria.trabajos[i].estado !== desde) return;
     memoria.trabajos[i] = structuredClone(t);
-    if (t.estado === "publicado" && !memoria.publicaciones.some((p) => p.hash === t.hash))
+    const previa = memoria.publicaciones.find((p) => p.hash === t.hash);
+    if (t.estado === "publicado" && !previa)
       memoria.publicaciones.push({ trabajo_id: t.id, hash: t.hash, plataforma: "instagram", url_publicada: t.link ?? null, publicada_en: new Date().toISOString() });
+    else if (t.estado === "publicado" && t.link && !previa.url_publicada) previa.url_publicada = t.link;
   },
   async ponerImagen(id, imagen) {
     const g = memoria.trabajos.find((x) => x.id === id);
@@ -189,7 +195,7 @@ export const almacenMemoria = {
   async historial(limite = 50) {
     const de = (id) => memoria.trabajos.find((t) => t.id === id) || {};
     return {
-      publicaciones: memoria.publicaciones.slice(-limite).reverse().map((p) => ({ trabajo_id: p.trabajo_id, plataforma: p.plataforma, url_publicada: null, publicada_en: p.publicada_en, tema: de(p.trabajo_id).tema ?? null, detalle: de(p.trabajo_id).detalle ?? null, agente: de(p.trabajo_id).agente ?? null })),
+      publicaciones: memoria.publicaciones.slice(-limite).reverse().map((p) => ({ trabajo_id: p.trabajo_id, plataforma: p.plataforma, url_publicada: p.url_publicada ?? null, publicada_en: p.publicada_en, tema: de(p.trabajo_id).tema ?? null, detalle: de(p.trabajo_id).detalle ?? null, agente: de(p.trabajo_id).agente ?? null })),
       aprobaciones: memoria.aprobaciones.slice(-limite).reverse().map((a) => ({ ...a, tema: de(a.trabajo_id).tema ?? null, tipo: de(a.trabajo_id).tipo ?? null, agente: de(a.trabajo_id).agente ?? null })),
     };
   },

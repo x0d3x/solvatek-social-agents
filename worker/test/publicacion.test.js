@@ -5,6 +5,7 @@ import { almacenMemoria, _vaciarMemoria } from "../src/almacen.js";
 import { listarErrores, _vaciarErrores } from "../src/errores.js";
 import { TEMAS_SEMANALES } from "../src/cola.js";
 import { veredictoPublicador, PALETA_MARCA } from "../src/publicacion.js";
+import { detectarFormato } from "../src/formato-imagen.js";
 
 beforeEach(() => { _vaciarMemoria(); _vaciarErrores(); });
 
@@ -37,7 +38,8 @@ async function postAprobado(env) {
   await api(env, "/api/pausa", { pausar: false });
   const sinImagen = (await api(env, "/api/trabajos")).datos.filter((t) => t.tipo === "pieza_imagen" && !t.imagen);
   await almacenMemoria.guardarTrabajos(sinImagen.map((t) => ({ ...t, estado: "trabajando", imagen: "media/" + t.id, motivoRechazo: undefined })), { reemplazar: true });
-  for (const t of sinImagen) await env.CONTROL.put("imagen:" + t.id, JSON.stringify({ mime: "image/jpeg", data: "AAAA" }));
+  // Bytes con la firma de un JPEG real (FF D8 FF E0).
+  for (const t of sinImagen) await env.CONTROL.put("imagen:" + t.id, JSON.stringify({ mime: "image/jpeg", data: "/9j/4AAQ" }));
   const trabajos = (await api(env, "/api/trabajos")).datos;
   const tema = (sinImagen[0] || trabajos.find((x) => x.tipo === "pieza_imagen")).tema;
   // Solo queda un post en la cola del Publicador para la prueba.
@@ -70,7 +72,7 @@ test("con token, el Publicador publica en Instagram y Facebook, guarda el link y
   const { llamadas, fetchFn } = metaFalsa();
   const espera = await ejecutarPublicacion(env, { ahora: NOCHE_SANTIAGO, fetchFn, baseUrl: "https://panel.test" });
   assert.equal(espera.resumen.enEspera, 1, JSON.stringify(espera) + JSON.stringify(await listarErrores({})));
-  assert.equal(llamadas.length, 0);
+  assert.equal(llamadas.filter((l) => l.body).length, 0, "de noche no envía nada a Meta (solo lee la cuenta)");
   assert.match((await api(env, "/api/trabajos")).datos.find((x) => x.id === post.id).esperaIntervalo, /ventana/);
 
   const r = await ejecutarPublicacion(env, { ahora: MEDIODIA_SANTIAGO, fetchFn, baseUrl: "https://panel.test" });
@@ -103,7 +105,7 @@ test("en pausa el Publicador no publica nada", async () => {
   const { llamadas, fetchFn } = metaFalsa();
   const r = await ejecutarPublicacion(env, { ahora: MEDIODIA_SANTIAGO, fetchFn });
   assert.equal(r.omitido, "sistema en pausa");
-  assert.equal(llamadas.length, 0);
+  assert.equal(llamadas.filter((l) => l.body).length, 0, "de noche no envía nada a Meta (solo lee la cuenta)");
 });
 
 test("las imágenes de las piezas se sirven públicas en /media (Meta las descarga)", async () => {
@@ -179,4 +181,62 @@ test("los 15 temas del plan pasan el veredicto del Publicador", () => {
     const v = veredictoPublicador({ titular: t.titular, copy: t.copy, hashtags: t.hashtags, imagenUrl: "https://x/y", textoEnImagen: t.titular, paleta: PALETA_MARCA });
     assert.equal(v.aprobado, true, t.tema + ": " + v.motivos.map((m) => m.texto).join("; "));
   }
+});
+
+// --- Formato de la imagen: Instagram solo publica JPEG ---
+const PNG_B64 = "iVBORw0KGgoAAAAN"; // firma de un PNG real
+const imagesFalso = (convertidas) => ({
+  input: () => ({ output: async (o) => { convertidas.push(o.format); return { response: () => new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])) }; } }),
+});
+async function postConPng(env) {
+  const post = await postAprobado(env);
+  const pieza = (await api(env, "/api/trabajos")).datos.find((x) => x.tema === post.tema && x.tipo === "pieza_imagen");
+  await env.CONTROL.put("imagen:" + pieza.id, JSON.stringify({ mime: "image/jpeg", data: PNG_B64 }));
+  await env.CONTROL.put("clave:instagram", "EAA-token-de-prueba-123456");
+  return post;
+}
+
+test("formato: reconoce la imagen por sus primeros bytes, no por lo que dice el generador", () => {
+  const b = (...x) => new Uint8Array(x);
+  assert.equal(detectarFormato(b(0xff, 0xd8, 0xff, 0xe0)), "image/jpeg");
+  assert.equal(detectarFormato(b(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)), "image/png");
+  assert.equal(detectarFormato(b(0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50)), "image/webp");
+  assert.equal(detectarFormato(b(0x47, 0x49, 0x46, 0x38)), "image/gif");
+  assert.equal(detectarFormato(b(1, 2, 3)), null);
+});
+
+test("Publicador: una imagen PNG se convierte a JPEG antes de subirla a Instagram y Facebook", async () => {
+  const env = kvDe();
+  const convertidas = [];
+  env.IMAGES = imagesFalso(convertidas);
+  const post = await postConPng(env);
+  const { llamadas, fetchFn } = metaFalsa();
+  const r = await ejecutarPublicacion(env, { ahora: MEDIODIA_SANTIAGO, fetchFn, baseUrl: "https://panel.test" });
+  assert.equal(r.resumen.publicados, 1, JSON.stringify(await listarErrores({})));
+  assert.deepEqual(convertidas, ["image/jpeg"]);
+  const jpg = "https://panel.test/media/" + encodeURIComponent("jpg-" + post.id);
+  const ig = llamadas.find((l) => l.url.endsWith("/media") && l.body);
+  assert.match(decodeURIComponent(ig.body), new RegExp("image_url=" + jpg.replace(/[.?/]/g, "\$&")));
+  const fb = llamadas.find((l) => l.url.endsWith("/photos") && l.body);
+  assert.ok(decodeURIComponent(fb.body).includes(jpg), "Facebook recibe el mismo JPEG");
+  assert.equal(env.kv.has("imagen:jpg-" + post.id), false, "la copia en JPEG se borra tras publicar");
+});
+
+test("Publicador: la copia en JPEG se sirve como image/jpeg en /media", async () => {
+  const env = kvDe({ "imagen:jpg-x": JSON.stringify({ mime: "image/jpeg", data: "/9j/4AAQ" }), "imagen:mal": JSON.stringify({ mime: "image/jpeg", data: PNG_B64 }) });
+  assert.equal((await worker.fetch(new Request("http://local/media/jpg-x"), env)).headers.get("content-type"), "image/jpeg");
+  assert.equal((await worker.fetch(new Request("http://local/media/mal"), env)).headers.get("content-type"), "image/png", "dice el formato real");
+});
+
+test("Publicador: si un PNG no se puede convertir, el post espera y avisa (no sube un formato que Instagram rechaza)", async () => {
+  const env = kvDe();
+  const post = await postConPng(env);
+  const { llamadas, fetchFn } = metaFalsa();
+  const r = await ejecutarPublicacion(env, { ahora: MEDIODIA_SANTIAGO, fetchFn, baseUrl: "https://panel.test" });
+  assert.equal(r.resumen.publicados, 0);
+  assert.equal(llamadas.filter((l) => l.body).length, 0, "no se envió nada a Meta");
+  const t = (await api(env, "/api/trabajos")).datos.find((x) => x.id === post.id);
+  assert.equal(t.estado, "aprobado");
+  assert.match(t.esperaIntervalo, /está en PNG, Instagram solo acepta JPEG/);
+  assert.ok((await listarErrores({})).some((e) => /PNG/.test(e.mensaje)));
 });

@@ -81,12 +81,13 @@ test("el Diseñador genera la pieza del anuncio con Gemini, queda servida y pasa
   try {
     // Una pieza por visita: se visita hasta que no quedan piezas sin imagen.
     let e;
-    for (let i = 0; i < 6; i++) e = await (await worker.fetch(new Request("http://local/api/estado"), env)).json();
+    for (let i = 0; i < 10; i++) e = await (await worker.fetch(new Request("http://local/api/estado"), env)).json();
     const pieza = e.trabajos.find((t) => t.tipo === "pieza_anuncio");
-    const generadas = e.trabajos.filter((t) => ["pieza_anuncio", "pieza_imagen"].includes(t.tipo) && String(t.imagen || "").startsWith("media/"));
+    const generadas = e.trabajos.filter((t) => ["pieza_anuncio", "pieza_imagen", "pieza_historia"].includes(t.tipo) && String(t.imagen || "").startsWith("media/"));
     assert.equal(prompts.length, generadas.length);
-    const delAd = prompts.find((p) => /Sin texto/.test(p));
-    assert.ok(delAd, "el prompt del anuncio pide la imagen sin texto");
+    const delAd = prompts.find((p) => /paid Instagram and Facebook ad/.test(p));
+    assert.ok(delAd, "el prompt del anuncio usa el formato de anuncio");
+    assert.match(delAd, /headline reading/, "el anuncio lleva su titular dentro de la imagen");
     assert.match(delAd, /usar mucho naranjo/);
     // Los posts sin imagen propia llevan el titular dentro de la pieza.
     for (const t of generadas.filter((x) => x.tipo === "pieza_imagen")) assert.ok(prompts.some((p) => p.includes(t.detalle)), t.tema);
@@ -115,9 +116,9 @@ test("si Gemini falla, la pieza sigue en trabajo, queda en Errores y no se reint
   };
   try {
     let e;
-    for (let i = 0; i < 6; i++) e = await (await worker.fetch(new Request("http://local/api/estado"), env)).json();
+    for (let i = 0; i < 10; i++) e = await (await worker.fetch(new Request("http://local/api/estado"), env)).json();
     // Cada pieza se intenta una sola vez: el reintento espera una hora.
-    const piezas = e.trabajos.filter((t) => ["pieza_anuncio", "pieza_imagen"].includes(t.tipo) && t.estado === "trabajando" && !t.imagen);
+    const piezas = e.trabajos.filter((t) => ["pieza_anuncio", "pieza_imagen", "pieza_historia"].includes(t.tipo) && t.estado === "trabajando" && !t.imagen);
     assert.ok(piezas.length >= 1);
     assert.equal(generaciones, piezas.length);
     assert.equal(e.trabajos.find((t) => t.tipo === "pieza_anuncio").estado, "trabajando");
@@ -128,8 +129,11 @@ test("si Gemini falla, la pieza sigue en trabajo, queda en Errores y no se reint
   }
 });
 
-test("el prompt del anuncio pide una pieza llamativa del servicio, sin texto", () => {
+test("el prompt del anuncio pide una pieza llamativa del servicio, con su texto y la paleta de marca", () => {
   const p = promptAnuncio({ tema: PREFIJO_ANUNCIO + TEMAS_SEMANALES[1].tema, semana: "2026-12-07" });
-  assert.match(p, /detener el scroll/);
+  assert.match(p, /stop the scroll/);
   assert.match(p, /planillas/);
+  assert.match(p, new RegExp(TEMAS_SEMANALES[1].anuncio.titular));
+  assert.match(p, /#171310.*#FF5C00/);
+  assert.match(p, /solvatek\.cl/);
 });

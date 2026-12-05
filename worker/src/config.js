@@ -25,7 +25,16 @@ export const CONFIG_RECOMENDADA = {
     minutosEntreTandas: 60,    // pausa entre tandas
     maxComentariosDia: 20,     // comentarios hechos por la cuenta al día
   },
+  // Crecimiento: competencia del rubro cuyos seguidores se revisan a mano
+  // (pestaña Prospectos) y que mide el radar los lunes.
+  crecimiento: {
+    competidores: ["defontana", "buk", "chipax", "kibernum", "sonda.latam"],
+    rubros: ["informática", "desarrollo de software", "creación de páginas web", "soluciones informáticas"],
+  },
 };
+export const MAX_COMPETIDORES = 30;
+export const MAX_RUBROS = 10;
+const USUARIO_IG = /^[a-z0-9._]{1,30}$/;
 
 // Topes duros: fuera de estos rangos el valor se rechaza. [mínimo, máximo]
 export const LIMITES = {
@@ -78,6 +87,21 @@ export function validarConfig(entrada = {}) {
     const dias = Array.isArray(p.dias) ? [...new Set(p.dias.map(Number))].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort() : [];
     if (!dias.length) errores.push("dias: elige al menos un día de publicación");
     else config.publicacion.dias = dias;
+  }
+  const cr = (entrada && entrada.crecimiento) || {};
+  if (cr.competidores !== undefined) {
+    const lista = (Array.isArray(cr.competidores) ? cr.competidores : String(cr.competidores).split(/[\s,;]+/))
+      .map((u) => String(u).trim().replace(/^@/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/\/.*$/, "").toLowerCase()).filter(Boolean);
+    const malas = lista.filter((u) => !USUARIO_IG.test(u));
+    if (malas.length) errores.push(`competidores: no parecen cuentas de Instagram: ${malas.slice(0, 5).join(", ")}`);
+    else if (new Set(lista).size > MAX_COMPETIDORES) errores.push(`competidores: máximo ${MAX_COMPETIDORES}`);
+    else config.crecimiento.competidores = [...new Set(lista)];
+  }
+  if (cr.rubros !== undefined) {
+    const lista = (Array.isArray(cr.rubros) ? cr.rubros : String(cr.rubros).split(/[\n,;]+/)).map((r) => String(r).trim().slice(0, 60)).filter(Boolean);
+    if (!lista.length) errores.push("rubros: escribe al menos uno");
+    else if (lista.length > MAX_RUBROS) errores.push(`rubros: máximo ${MAX_RUBROS}`);
+    else config.crecimiento.rubros = [...new Set(lista)];
   }
   const c = config.publicacion, i = config.interaccion;
   if (aMinutos(c.horaFin) <= aMinutos(c.horaInicio)) errores.push("horaFin: debe ser posterior a horaInicio");
