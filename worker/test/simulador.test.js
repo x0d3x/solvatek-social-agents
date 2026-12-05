@@ -130,3 +130,26 @@ test("Simulador: con todo en pausa activa los agentes solo en la simulación y m
   assert.equal(kv.get("pausado"), "1");
   assert.deepEqual(JSON.parse(kv.get("agentes_pausados")), todos);
 });
+
+test("Simulador: con token de Meta activa lo necesario pero no publica nada (solo lecturas) ni toca la cola real", async () => {
+  const { CONTROL, kv } = kvDe({ pausado: "1", "clave:instagram": "token-de-prueba" });
+  const env = { CONTROL, AI: { run: async () => ({ image: "/9j/4AAQ" }) } };
+  const original = globalThis.fetch;
+  const llamadas = [];
+  globalThis.fetch = async (url, o = {}) => { llamadas.push({ url: String(url), metodo: (o.method || "GET").toUpperCase() }); return new Response("{}"); };
+  try {
+    const semana = (await (await worker.fetch(new Request("http://local/api/estado"), env)).json()).semana;
+    const antes = JSON.stringify(await almacenMemoria.listarTrabajos(semana));
+    const s = (await (await worker.fetch(new Request("http://local/api/simulador/nueva", { method: "POST" }), env)).json()).simulacion;
+    for (const p of [...s.posts, ...s.historias, s.anuncio].filter((x) => x.imagenPendiente))
+      await worker.fetch(new Request("http://local/api/simulador/imagen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clave: p.clave }) }), env);
+    const meta = llamadas.filter((l) => l.url.includes("graph.facebook.com"));
+    assert.ok(meta.length > 0, "el Vigía leyó la cuenta");
+    assert.ok(meta.every((l) => l.metodo === "GET"), "a Meta solo se le leen datos: " + JSON.stringify(meta.filter((l) => l.metodo !== "GET")));
+    assert.ok(!meta.some((l) => /media_publish|\/photos|\/feed|\/campaigns|\/ads\b/.test(l.url)), "ninguna ruta de publicación ni de anuncios");
+    assert.equal(JSON.stringify(await almacenMemoria.listarTrabajos(semana)), antes, "la cola real queda igual");
+    assert.equal(kv.get("pausado"), "1");
+  } finally {
+    globalThis.fetch = original;
+  }
+});
