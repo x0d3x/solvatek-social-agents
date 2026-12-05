@@ -350,6 +350,7 @@ export function estadoInicial(fechaISO = inicioSemana()) {
       { id: "gmail", nombre: "Gmail", estado: "por_conectar", via: "Gmail API — sin credenciales: los avisos e informes por correo todavía no funcionan" },
       { id: "calendar", nombre: "Google Calendar", estado: "por_conectar", via: "Calendar API" },
       { id: "google-maps", nombre: "Google Maps (búsqueda de negocios)", estado: "por_conectar", via: "Google Maps Places API: para que Crecimiento encuentre negocios sin web o con web desactualizada. Se crea en Google Cloud Console con la «Places API (New)» activada." },
+      { id: "github", nombre: "GitHub (archivo de imágenes)", estado: "por_conectar", via: "Cada 3 días las imágenes ya publicadas o rechazadas se guardan en el repositorio x0d3x/solvatek-social-agents (rama archivo-imagenes) y se borran de Cloudflare. Pega aquí un token de GitHub con permiso de escribir contenido (Contents: Read and write) en ese repositorio." },
       { id: "gemini", nombre: "Gemini (imágenes y textos)", estado: "por_conectar", via: "Gemini API de Google: para que el Diseñador genere las piezas (también las de los anuncios que encarga Publicidad), Carruseles sus láminas y el Redactor los textos. La API se crea en Google AI Studio y se pega en el campo de la derecha." },
     ],
   };

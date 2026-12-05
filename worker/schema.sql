@@ -62,4 +62,16 @@ CREATE TABLE IF NOT EXISTS errores (
   ruta TEXT
 );
 
+-- Registro de la pestaña Log (el Worker también la crea solo si falta).
+-- Guarda los últimos 5000; los campos con claves o tokens se ocultan.
+CREATE TABLE IF NOT EXISTS registro_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  fecha TEXT DEFAULT (datetime('now')),
+  tipo TEXT NOT NULL,            -- cambio | error | publicacion | sistema | sesion
+  origen TEXT,
+  accion TEXT NOT NULL,
+  detalle TEXT,
+  estado INTEGER
+);
+
 -- Migración 2026-12-04 (bases creadas antes): ALTER TABLE trabajos ADD COLUMN extra TEXT;

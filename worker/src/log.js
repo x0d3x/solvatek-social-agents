@@ -106,6 +106,7 @@ export const ACCIONES_PANEL = {
   "/api/ads/analizar": "Análisis de Ads",
   "/api/ads/simular": "Simulación de Ads",
   "/api/web/contacto": "Mensaje recibido del formulario de solvatek.cl",
+  "/api/archivo/imagenes": "Archivo de imágenes en GitHub pedido desde el panel",
 };
 
 // Rutas que no se registran: ruido o ya quedan en Errores.
