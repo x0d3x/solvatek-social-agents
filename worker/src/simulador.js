@@ -6,6 +6,30 @@
 
 import { respuestaParaComentario, respuestaSegura, clasificarComentario } from "./interaccion.js";
 
+// Comentarios inventados para probar Interacción (nunca se publican).
+export const POOL_COMENTARIOS = [
+  { usuario: "panaderia.lucia", texto: "¿Cuánto sale una página para mi panadería?" },
+  { usuario: "ferreteria.sur", texto: "¿Hacen sistemas de inventario para ferreterías?" },
+  { usuario: "maria.emprende", texto: "Me encanta, felicitaciones por el contenido" },
+  { usuario: "promo.rapida", texto: "Gana dinero desde casa, entra a www.ejemplo-spam.com" },
+  { usuario: "clinica.dental.vina", texto: "Necesito una web con reservas, ¿cotizan?" },
+  { usuario: "jorge.transportes", texto: "¿Cómo funciona lo de vender fuera de Chile?" },
+  { usuario: "tienda.mascotas", texto: "Buen dato 👏" },
+  { usuario: "cafe.del.puerto", texto: "¿Trabajan en Valparaíso?" },
+  { usuario: "seguidor.random", texto: "Sígueme y te sigo" },
+  { usuario: "contadora.pyme", texto: "Quiero una app para mis clientes, ¿qué precio tiene?" },
+  { usuario: "almacen.don.pepe", texto: "Interesante" },
+  { usuario: "solvatek.cl", texto: "Gracias a todos por comentar" },
+  { usuario: "boutique.ana", texto: "Genial, justo lo que buscaba" },
+  { usuario: "taller.mecanico", texto: "¿Hacen sistemas para agendar horas?" },
+];
+// Una muestra distinta en cada simulación, con ids nuevos.
+export function comentariosAlAzar(n = 7, azar = Math.random) {
+  const pool = [...POOL_COMENTARIOS];
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(azar() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  return pool.slice(0, n).map((c) => ({ ...c, id: "sim-" + Math.floor(azar() * 1e9).toString(36) }));
+}
+
 export const COMENTARIOS_DE_PRUEBA = [
   { usuario: "cliente.prueba1", texto: "¿Cuánto cuesta una página web para mi tienda?" },
   { usuario: "cliente.prueba2", texto: "Excelente trabajo, me encanta el diseño" },
