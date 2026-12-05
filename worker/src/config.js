@@ -4,8 +4,10 @@
 
 // Valores por defecto recomendados para una cuenta de empresa pequeña en
 // Instagram/Facebook: pocos posts, separados y en horario humano, con
-// interacción en tandas cortas. Mantenerse bajo estos números evita los
-// bloqueos por actividad automatizada.
+// interacción en tandas cortas. Meta no publica un número de posts o
+// comentarios que cause bloqueo: su política de spam habla de frecuencias
+// «muy altas» y de contenido repetido. Estos números son un ritmo prudente,
+// no un límite oficial (análisis del 2026-12-05 en contexto/04).
 export const CONFIG_RECOMENDADA = {
   zonaHoraria: "America/Santiago",
   publicacion: {
@@ -24,6 +26,16 @@ export const CONFIG_RECOMENDADA = {
     tamanoTanda: 10,           // cuentas por tanda confirmada
     minutosEntreTandas: 60,    // pausa entre tandas
     maxComentariosDia: 20,     // comentarios hechos por la cuenta al día
+  },
+  // Vigía: umbrales del aviso de riesgo de bloqueo. Lo único con número
+  // oficial es el cupo de la API de publicación (Meta lo informa en vivo:
+  // hoy 50 en 24 h, y las historias cuentan en el mismo cupo) y el máximo
+  // de 5 hashtags por post de Instagram (desde diciembre de 2025).
+  vigia: {
+    cupoAtencionPct: 50,       // % del cupo de la API usado en 24 h que da «atención»
+    cupoRiesgoPct: 80,         // % del cupo que da «riesgo»
+    maxHashtags: 5,            // hashtags por post en Instagram (tope de Instagram)
+    diasRepeticion: 7,         // días en que un texto repetido cuenta como spam
   },
   // Crecimiento: competencia del rubro cuyos seguidores se revisan a mano
   // (pestaña Prospectos) y que mide el radar los lunes.
@@ -52,10 +64,16 @@ export const LIMITES = {
     minutosEntreTandas: [30, 720],
     maxComentariosDia: [0, 50],
   },
+  vigia: {
+    cupoAtencionPct: [10, 90],
+    cupoRiesgoPct: [20, 95],
+    maxHashtags: [1, 5],
+    diasRepeticion: [1, 30],
+  },
 };
 
 // Campos donde un número mayor es más riesgoso (los demás: menor es más riesgoso).
-const MAS_ES_RIESGO = new Set(["maxPostsDia", "maxPostsSemana", "maxSeguirDia", "maxSeguirHora", "tamanoTanda", "maxComentariosDia"]);
+const MAS_ES_RIESGO = new Set(["maxPostsDia", "maxPostsSemana", "maxSeguirDia", "maxSeguirHora", "tamanoTanda", "maxComentariosDia", "cupoAtencionPct", "cupoRiesgoPct", "maxHashtags"]);
 
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 const aMinutos = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
@@ -66,7 +84,7 @@ const copia = (o) => JSON.parse(JSON.stringify(o));
 export function validarConfig(entrada = {}) {
   const config = copia(CONFIG_RECOMENDADA);
   const errores = [], avisos = [];
-  for (const seccion of ["publicacion", "interaccion"]) {
+  for (const seccion of ["publicacion", "interaccion", "vigia"]) {
     const dada = (entrada && entrada[seccion]) || {};
     for (const [campo, [min, max]] of Object.entries(LIMITES[seccion])) {
       if (dada[campo] === undefined) continue;
@@ -111,6 +129,7 @@ export function validarConfig(entrada = {}) {
       avisos.push(`con ${c.minHorasEntrePosts} h de separación no caben ${c.maxPostsDia} posts entre ${c.horaInicio} y ${c.horaFin}: se publicarán menos`);
   }
   if (c.maxPostsDia > c.maxPostsSemana) errores.push("maxPostsDia: no puede superar a maxPostsSemana");
+  if (config.vigia.cupoAtencionPct >= config.vigia.cupoRiesgoPct) errores.push("cupoAtencionPct: debe ser menor que cupoRiesgoPct");
   if (i.maxSeguirHora > i.maxSeguirDia) errores.push("maxSeguirHora: no puede superar a maxSeguirDia");
   if (i.tamanoTanda > Math.max(1, i.maxSeguirHora)) errores.push("tamanoTanda: no puede superar a maxSeguirHora");
   return { ok: errores.length === 0, config, errores, avisos };
