@@ -1,18 +1,18 @@
 # Pendientes
 
-Última actualización: 2026-12-05 (PR #26).
+Última actualización: 2026-12-05 (PR #26 desplegado como `41e55113`; TODO EN PAUSA).
 
 ## Decisiones de Carlos frente al código (DISCREPANCIAS)
 
 Las D1, D2, D4, D6 y D7 quedaron resueltas en `main` el 2026-12-05 (PR #26).
-Rigen en producción desde el próximo despliegue, que necesita el «sí» de Carlos.
+Desplegadas el 2026-12-05 en la versión `41e55113`, con el sistema y los 20 agentes EN PAUSA por orden de Carlos.
 
 | # | Tema | Detalle | Estado |
 |---|---|---|---|
-| D1 | Publicación orgánica | Regla B.1: automática sin aprobación; solo los ADS se aprueban. | HECHO en `main`: lo orgánico pasa solo al Publicador (inspector final); el anuncio y su campaña siguen esperando aprobación. Falta desplegar |
-| D2 | Roster | Regla: 21 agentes, con Correo y WhatsApp deshabilitados. | HECHO en `main`: 20 agentes (vuelven Casos de éxito, Correo y WhatsApp; estos dos «deshabilitado»). Licitaciones salió por pedido de Carlos (PR #15). Falta desplegar |
+| D1 | Publicación orgánica | Regla B.1: automática sin aprobación; solo los ADS se aprueban. | HECHO en `main`: lo orgánico pasa solo al Publicador (inspector final); el anuncio y su campaña siguen esperando aprobación. Desplegado en `41e55113` (en pausa) |
+| D2 | Roster | Regla: 21 agentes, con Correo y WhatsApp deshabilitados. | HECHO en `main`: 20 agentes (vuelven Casos de éxito, Correo y WhatsApp; estos dos «deshabilitado»). Licitaciones salió por pedido de Carlos (PR #15). Desplegado en `41e55113` (en pausa) |
 | D3 | Qué código manda | Regla C.2. | CERRADO: manda `main`; todo despliegue sale de ahí con el «sí» de Carlos |
-| D4 | Google Calendar | Excluido (regla B.10). | HECHO en `main`: conector y menciones quitados del código y los documentos. Falta desplegar |
+| D4 | Google Calendar | Excluido (regla B.10). | HECHO en `main`: conector y menciones quitados del código y los documentos. Desplegado en `41e55113` (en pausa) |
 | D5 | Errores en el menú | Regla C.5. | CERRADO: «Errores» es pestaña propia del menú |
 | D6 | Textos de agentes | «Qué aplica» del panel. | HECHO en `main`: Orquestador, Publicador, Interacción, SEO y Guardián actualizados |
 | D7 | Menciones prohibidas | `docs/04-conectores-y-apis.md` nombraba a un asistente en la columna Estado (regla A.4). | HECHO: corregido |
@@ -38,8 +38,9 @@ Rigen en producción desde el próximo despliegue, que necesita el «sí» de Ca
 | Descripción antigua del sistema con 13 agentes | 2026-12-04 | no se encontró en este PC ni en el repo |
 | HECHO 2026-12-05: desplegados PR #19, #20, #22 y #23 (versión `6a61a5b0`), tabla `registro_log` creada en D1 y Publicidad en pausa (KV `agentes_pausados`) | 2026-12-05 | cerrado |
 | HECHO 2026-12-05: desplegada `cd5d32b7` (= `main` en PR #25, prompts guardados por agente) | 2026-12-05 | cerrado |
-| Gemini como motor principal de imágenes | 2026-12-05 | HECHO en `main` (PR #26): Gemini primero y FLUX de respaldo. Necesita la API de Gemini en Conectores CON facturación activa (sin ella, Gemini responde 429 y se usa FLUX). Falta desplegar |
-| Desplegar PR #26 (reglas B.1, B.8, B.10 y Gemini) | 2026-12-05 | espera el «sí» de Carlos |
+| Gemini como motor principal de imágenes | 2026-12-05 | HECHO en `main` (PR #26): Gemini primero y FLUX de respaldo. Necesita la API de Gemini en Conectores CON facturación activa (sin ella, Gemini responde 429 y se usa FLUX). Desplegado en `41e55113` (en pausa) |
+| HECHO 2026-12-05: desplegado PR #26 (versión `41e55113`) con el «sí» de Carlos. Antes del despliegue se pausó TODO por su orden: KV `pausado` = 1 y `agentes_pausados` = los 20 agentes | 2026-12-05 | cerrado |
+| Reanudar el sistema y los agentes | 2026-12-05 | solo por orden de Carlos. Al reanudar, lo orgánico se publica SOLO (regla B.1); conviene reanudar primero el sistema y después agente por agente |
 | Token de GitHub para el archivo de imágenes | 2026-12-05 | Carlos crea un token fine-grained con «Contents: Read and write» solo en `x0d3x/solvatek-social-agents` y lo pega en Conectores → «GitHub (archivo de imágenes)». Sin él, las imágenes se siguen borrando al publicar sin archivo |
 | Que los agentes usen el prompt en uso | 2026-12-05 | ya se elige cuál prompt está en uso (KV `prompts:<id>`), pero hoy ningún agente lo lee al trabajar; Diseñador y Publicidad usan su prompt fijo más las instrucciones |
 | Worker antiguo `solvatek-website` | 2026-12-04 | sin uso conocido; no tocar sin orden |

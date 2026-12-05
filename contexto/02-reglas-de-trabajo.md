@@ -31,8 +31,8 @@ registrado en `07-pendientes.md`; la regla no se modifica por eso.
    aprobación. Lo ÚNICO que requiere aprobación expresa de Carlos son los ADS
    (publicidad pagada).
    - ESTADO (2026-12-05): cumplida en `main` (PR #26): lo orgánico pasa solo
-     al Publicador y solo el anuncio espera aprobación. Rige en producción
-     desde el próximo despliegue (la versión desplegada aún pide aprobación).
+     al Publicador y solo el anuncio espera aprobación. Desplegada el
+     2026-12-05 (`41e55113`).
 2. Los intervalos se respetan SIEMPRE: máximo 2 posts al día, mínimo 4 horas
    entre posts, ventana de publicación 09:00–21:00. Si Meta devuelve un error
    de límite, el sistema se pausa solo por 24 horas.
@@ -63,7 +63,7 @@ registrado en `07-pendientes.md`; la regla no se modifica por eso.
    envían nada. Solo se activan por orden expresa de Carlos.
    - ESTADO (2026-12-05): cumplida en `main` (PR #26): Correo y WhatsApp
      están de vuelta como «deshabilitado» (20 agentes con Casos de éxito;
-     Licitaciones salió por pedido de Carlos). Rige desde el próximo despliegue.
+     Licitaciones salió por pedido de Carlos). Desplegada (`41e55113`).
 9. La Interacción responde comentarios automáticamente, sin entregar cifras, y
    deriva a WhatsApp cuando corresponde.
 10. Google Calendar quedó EXCLUIDO del sistema por decisión expresa de Carlos:
@@ -90,7 +90,7 @@ registrado en `07-pendientes.md`; la regla no se modifica por eso.
      bundle desplegado; no hay otro repo con él en este PC.
    - ESTADO al 2026-12-05: el código que MANDA es `main` de
      `x0d3x/solvatek-social-agents`; desde la fusión todos los despliegues
-     salen de `main` con el «sí» de Carlos (6a61a5b0, cd5d32b7). Sigue
+     salen de `main` con el «sí» de Carlos (6a61a5b0, cd5d32b7, 41e55113). Sigue
      vigente: no desplegar sin su «sí».
 3. Los Workers del proyecto «Clips Ultravirales» NO se tocan jamás, por ningún
    motivo.
