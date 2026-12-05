@@ -36,5 +36,5 @@
 | Descripción antigua del sistema con 13 agentes | 2026-12-04 | no se encontró en este PC ni en el repo |
 | HECHO 2026-12-05: desplegados PR #19, #20, #22 y #23 (versión `6a61a5b0`), tabla `registro_log` creada en D1 y Publicidad en pausa (KV `agentes_pausados`) | 2026-12-05 | cerrado |
 | Token de GitHub para el archivo de imágenes | 2026-12-05 | Carlos crea un token fine-grained con «Contents: Read and write» solo en `x0d3x/solvatek-social-agents` y lo pega en Conectores → «GitHub (archivo de imágenes)». Sin él, las imágenes se siguen borrando al publicar sin archivo |
-| Que los agentes usen el prompt editado | 2026-12-04 | el prompt se guarda (KV `prompt:<id>`) pero hoy ningún agente lo lee al trabajar; Diseñador y Publicidad usan su prompt fijo más las instrucciones |
+| Que los agentes usen el prompt en uso | 2026-12-05 | ya se elige cuál prompt está en uso (KV `prompts:<id>`), pero hoy ningún agente lo lee al trabajar; Diseñador y Publicidad usan su prompt fijo más las instrucciones |
 | Worker antiguo `solvatek-website` | 2026-12-04 | sin uso conocido; no tocar sin orden |

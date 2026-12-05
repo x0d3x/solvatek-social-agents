@@ -1131,6 +1131,39 @@ async function cargarPrompts() {
   try { prompts = await api("/api/agentes/prompts"); } catch { return; }
   pintarPrompts();
 }
+// Prompts del agente: el original y los guardados; uno está en uso.
+function opcionesPrompt(a) {
+  const opciones = [{ id: "original", nombre: "Original", texto: a.promptBase, creado: null }, ...a.versiones];
+  const enUso = opciones.find((o) => o.id === a.promptActivo) || opciones[0];
+  return `
+    <h4>Prompt de instrucción en uso: <span class="chip ${enUso.id === "original" ? "sin_tareas" : "aprobado"}">${escaparHtml(enUso.nombre)}</span></h4>
+    <p class="ayuda">Elige qué prompt usa este agente. Los prompts nuevos se guardan aquí como una opción más y no se activan hasta que pulses «Usar este».</p>
+    <div class="opciones-prompt">${opciones.map((o) => `
+      <details class="opcion-prompt ${o.id === enUso.id ? "en-uso" : ""}">
+        <summary><strong>${escaparHtml(o.nombre)}</strong>
+          ${o.id === enUso.id ? '<span class="chip aprobado">en uso</span>' : ""}
+          <span class="via">${o.creado ? "guardado " + fechaCorta(o.creado) + " · " : ""}${o.texto.length} caracteres</span></summary>
+        <pre class="prompt-agente">${escaparHtml(o.texto)}</pre>
+        <div class="fila-instrucciones">
+          ${o.id === enUso.id ? "" : `<button class="btn-conector" data-usar-prompt="${o.id}" data-agente="${a.id}">Usar este</button>`}
+          <button class="btn-conector" data-partir-prompt="${o.id}">Escribir uno nuevo a partir de este</button>
+          ${o.id === "original" || o.id === enUso.id ? "" : `<button class="btn-conector" data-borrar-prompt="${o.id}" data-agente="${a.id}">Borrar</button>`}
+        </div>
+      </details>`).join("")}
+    </div>
+    <span id="resultado-uso-prompt" role="status" class="ayuda"></span>
+    <h4>Prompt nuevo</h4>
+    <input id="nombre-prompt" class="campo-nombre-prompt" maxlength="60" placeholder="Nombre (ej.: Tono más cercano)">
+    <textarea id="prompt-editable" class="prompt-agente" maxlength="${prompts.maxPrompt}" rows="12" placeholder="Escribe el prompt o parte de uno de arriba con «Escribir uno nuevo a partir de este».">${escaparHtml(textoBorrador[a.id] ?? enUso.texto)}</textarea>
+    <div class="fila-instrucciones">
+      <button class="btn-conector" data-guardar-prompt-base="${a.id}">Guardar prompt nuevo</button>
+      <span id="resultado-prompt-base" role="status" class="ayuda"></span>
+    </div>`;
+}
+const textoBorrador = {};
+// Lo que se está escribiendo no se pierde al repintar la ficha.
+document.addEventListener("input", (e) => { if (e.target.id === "prompt-editable" && agenteElegido) textoBorrador[agenteElegido] = e.target.value; });
+
 function pintarPrompts() {
   if (!prompts) return;
   $("#lista-agentes-prompts").innerHTML = prompts.agentes.map((a) => `
@@ -1154,13 +1187,7 @@ function pintarPrompts() {
     ${ag.vuelve ? `<p><strong>Vuelve a trabajar:</strong> ${escaparHtml(ag.vuelve.texto)}</p>` : ""}
     ${ag.enEspera ? `<p class="aviso-espera">⏸ ${escaparHtml(ag.enEspera)}</p>` : ""}
     ${trabajaCon(ag)}
-    <h4>Prompt de instrucción ${a.promptPersonalizado ? '<span class="chip aprobado">modificado</span>' : '<span class="chip sin_tareas">original</span>'}</h4>
-    <textarea id="prompt-editable" class="prompt-agente" maxlength="${prompts.maxPrompt}" rows="14">${escaparHtml(a.promptPersonalizado || a.promptBase)}</textarea>
-    <div class="fila-instrucciones">
-      <button class="btn-conector" data-guardar-prompt-base="${a.id}">Guardar prompt</button>
-      ${a.promptPersonalizado ? `<button class="btn-conector" data-restaurar-prompt="${a.id}">Volver al original</button>` : ""}
-      <span id="resultado-prompt-base" role="status" class="ayuda"></span>
-    </div>
+    ${opcionesPrompt(a)}
     ${a.promptReal ? `<h4>Prompt real que envía al generador de imágenes (ejemplo con un tema de la semana)</h4><pre class="prompt-agente">${escaparHtml(a.promptReal)}</pre>` : ""}
     <h4>Tus instrucciones para este agente</h4>
     <textarea id="instrucciones-prompt" maxlength="${prompts.maxInstrucciones}" rows="6" placeholder="Ej.: más directo, ejemplos de pymes de Concón, evitar tecnicismos…">${escaparHtml(a.instrucciones)}</textarea>
@@ -1179,16 +1206,42 @@ document.addEventListener("click", async (e) => {
     if (window.matchMedia("(max-width: 760px)").matches) $("#ficha-agente").scrollIntoView({ behavior: "smooth", block: "start" });
     return;
   }
-  const pb = e.target.closest("[data-guardar-prompt-base], [data-restaurar-prompt]");
+  const enviarPrompt = async (ruta, cuerpo) => {
+    const r = await fetch(ruta, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "no se pudo");
+    return d;
+  };
+  const pb = e.target.closest("[data-guardar-prompt-base]");
   if (pb) {
-    const id = pb.dataset.guardarPromptBase || pb.dataset.restaurarPrompt;
-    const texto = pb.dataset.restaurarPrompt ? "" : $("#prompt-editable").value;
+    const id = pb.dataset.guardarPromptBase;
     $("#resultado-prompt-base").textContent = "Guardando…";
     try {
-      await api("/api/agente/prompt", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, texto }) });
+      await enviarPrompt("/api/agente/prompt", { id, texto: $("#prompt-editable").value, nombre: $("#nombre-prompt").value });
+      delete textoBorrador[id];
       await cargarPrompts();
-      $("#resultado-prompt-base").textContent = pb.dataset.restaurarPrompt ? "Volvió al original." : "Guardado.";
-    } catch { $("#resultado-prompt-base").textContent = "No se pudo guardar."; }
+      $("#resultado-uso-prompt").textContent = "Prompt nuevo guardado. No está en uso: ábrelo arriba y pulsa «Usar este» para activarlo.";
+    } catch (err) { $("#resultado-prompt-base").textContent = "No se guardó: " + err.message + "."; }
+    return;
+  }
+  const usar = e.target.closest("[data-usar-prompt], [data-borrar-prompt]");
+  if (usar) {
+    const borrar = !!usar.dataset.borrarPrompt;
+    const version = usar.dataset.usarPrompt || usar.dataset.borrarPrompt;
+    if (borrar && !confirm("¿Borrar este prompt guardado? No se puede recuperar.")) return;
+    try {
+      await enviarPrompt(borrar ? "/api/agente/prompt/borrar" : "/api/agente/prompt/usar", { id: usar.dataset.agente, version });
+      await cargarPrompts();
+      $("#resultado-uso-prompt").textContent = borrar ? "Prompt borrado." : "Listo: ese es ahora el prompt en uso.";
+    } catch (err) { $("#resultado-uso-prompt").textContent = "No se pudo: " + err.message + "."; }
+    return;
+  }
+  const partir = e.target.closest("[data-partir-prompt]");
+  if (partir) {
+    const a = prompts.agentes.find((x) => x.id === agenteElegido);
+    const o = partir.dataset.partirPrompt === "original" ? { texto: a.promptBase } : a.versiones.find((x) => x.id === partir.dataset.partirPrompt);
+    $("#prompt-editable").value = o.texto;
+    $("#prompt-editable").focus();
     return;
   }
   const g = e.target.closest("[data-guardar-prompt]");

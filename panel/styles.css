@@ -104,6 +104,12 @@ h3 { color: var(--negro); }
 .ficha-agente { background: #fff; border: 2px solid #e7e1da; border-radius: 12px; padding: 14px 18px; min-height: 200px; }
 .ficha-agente h4 { margin: 16px 0 6px; }
 .ficha-agente textarea { width: 100%; box-sizing: border-box; }
+.opciones-prompt { display: grid; gap: 6px; margin-bottom: 6px; }
+.opcion-prompt { border: 1px solid var(--borde, #e2e2e2); border-radius: 10px; padding: 8px 10px; background: #fff; }
+.opcion-prompt.en-uso { border-color: #1f9d55; box-shadow: inset 3px 0 0 #1f9d55; }
+.opcion-prompt summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.opcion-prompt .via { margin-left: auto; }
+.campo-nombre-prompt { width: 100%; box-sizing: border-box; margin-bottom: 6px; padding: 8px; border: 1px solid var(--borde, #e2e2e2); border-radius: 8px; font: inherit; }
 textarea.prompt-agente { width: 100%; box-sizing: border-box; max-height: none; font-family: ui-monospace, Consolas, monospace; border: 0; resize: vertical; }
 .prompt-agente { white-space: pre-wrap; background: #171310; color: #FFF6E9; border-radius: 8px; padding: 12px; font-size: .85rem; max-height: 320px; overflow-y: auto; }
 @media (max-width: 760px) { .agentes-layout { grid-template-columns: 1fr; } .lista-agentes-prompts { max-height: none; } }
