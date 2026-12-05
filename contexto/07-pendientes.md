@@ -34,7 +34,7 @@
 | Claves KV desconocidas `img:prueba`, `img:prueba:mime`, `trabajo_prueba` | 2026-12-04 | no borrar sin preguntar |
 | Código fuente del sitio y `build/make_en.py` fuera de GitHub | 2026-12-04 | solo existe la versión desplegada; la copia del Escritorio es de 2026-09-29 |
 | Descripción antigua del sistema con 13 agentes | 2026-12-04 | no se encontró en este PC ni en el repo |
-| Desplegar la pausa por agente, la pestaña Agentes (PR #19 y #20), el prompt editable y la pestaña Log (PR #22) y dejar Publicidad en pausa | 2026-12-04 | código en `main`; despliegue pendiente del «sí» de Carlos |
+| HECHO 2026-12-05: desplegados PR #19, #20, #22 y #23 (versión `6a61a5b0`), tabla `registro_log` creada en D1 y Publicidad en pausa (KV `agentes_pausados`) | 2026-12-05 | cerrado |
 | Token de GitHub para el archivo de imágenes | 2026-12-05 | Carlos crea un token fine-grained con «Contents: Read and write» solo en `x0d3x/solvatek-social-agents` y lo pega en Conectores → «GitHub (archivo de imágenes)». Sin él, las imágenes se siguen borrando al publicar sin archivo |
 | Que los agentes usen el prompt editado | 2026-12-04 | el prompt se guarda (KV `prompt:<id>`) pero hoy ningún agente lo lee al trabajar; Diseñador y Publicidad usan su prompt fijo más las instrucciones |
 | Worker antiguo `solvatek-website` | 2026-12-04 | sin uso conocido; no tocar sin orden |

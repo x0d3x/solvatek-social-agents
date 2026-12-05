@@ -7,7 +7,7 @@ API de Cloudflare, no de memoria.
 
 | Copia | Dónde | Estado al 2026-12-04 23:05 UTC |
 |---|---|---|
-| Repo `x0d3x/solvatek-social-agents`, rama `main` | GitHub (fuente durable) | **Manda.** Commit `68db83e` = versión desplegada `7b2db732`. |
+| Repo `x0d3x/solvatek-social-agents`, rama `main` | GitHub (fuente durable) | **Manda.** Commit `b9753e7` (PR #23) = versión desplegada `6a61a5b0` (2026-12-05 03:00 UTC); antes `68db83e` = `7b2db732`. |
 | Checkout local del repo | Carpeta de trabajo de la sesión en este PC (temporal: se borra con la sesión) | Igual a `main`. Usar GitHub como fuente. |
 | Versión `4f9501e8` («repo principal» de la regla C.2) | Solo existía dentro del bundle desplegado; se extrajo a una carpeta temporal para la fusión | Reemplazada en producción a las 22:40 UTC; su funcionalidad está fusionada en `main` salvo lo listado en `07-pendientes.md`. |
 
