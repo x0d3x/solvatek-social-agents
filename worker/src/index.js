@@ -18,6 +18,7 @@ import { leerCuenta, evaluarRiesgo, yaPublicadoEnCuenta } from "./vigia.js";
 import { construirCaption, veredictoPublicador } from "./publicacion.js";
 import { revisarTema, revisarAnuncio, revisarHistoria, CADENA_HISTORIA } from "./cola.js";
 import { simularRespuestas } from "./simulador.js";
+import { detectarFormato, convertirAJpeg, deBase64, aBase64, FORMATO_META, NOMBRE_FORMATO } from "./formato-imagen.js";
 import { buscarProspectos, fijarEstadoProspecto, seguimientosPendientes, fusionarProspectos } from "./prospector.js";
 import { esLinkDePost, registrarEnHistorial, actualizarHistorial, resumenRendimiento, temasGanadores, leerMetricasDePublicaciones, leerSeguidores, leerMediaPropios, leerCompetencia, armarInformeSemanal } from "./metricas.js";
 import { procesarComentarios, TOPE_COMENTARIOS_DIA } from "./interaccion.js";
@@ -169,9 +170,9 @@ export function promptPost(trabajo, instrucciones = "") {
   return promptPiezaMarca({ titular: trabajo.detalle, tema: trabajo.tema, eje: tema.eje }) + (instrucciones ? " Brand notes: " + instrucciones : "");
 }
 
-async function guardarImagen(env, id, r) {
+async function guardarImagen(env, id, r, dias = DIAS_IMAGEN) {
   const guardada = JSON.stringify({ mime: r.mime, data: r.imagen });
-  if (env && env.CONTROL) await env.CONTROL.put("imagen:" + id, guardada, { expirationTtl: DIAS_IMAGEN * 86400 });
+  if (env && env.CONTROL) await env.CONTROL.put("imagen:" + id, guardada, { expirationTtl: dias * 86400 });
   else imagenesLocal.set(id, guardada);
 }
 
@@ -604,6 +605,9 @@ async function guardarDesconectados(env) {
 // del panel (assets/…) no se tocan porque las reutilizan otros posts.
 export const esImagenGenerada = (ruta) => !!ruta && !String(ruta).startsWith("assets/");
 async function limpiarImagenesPost(env, almacen, post) {
+  // La copia en JPEG que se armó para Meta ya no hace falta.
+  if (env && env.CONTROL) await env.CONTROL.delete("imagen:" + ID_JPEG + post.id);
+  else imagenesLocal.delete(ID_JPEG + post.id);
   // Con GitHub conectado, las imágenes esperan al archivo de cada 3 días:
   // se copian al repositorio y recién ahí se borran de Cloudflare.
   if (await claveConector(env, "github")) return;
@@ -621,6 +625,42 @@ async function limpiarImagenesPost(env, almacen, post) {
 // con el veredicto de calidad, la ventana 09:00–21:00 y los topes de
 // Meta. Sin token de Meta en Conectores, el post espera con el motivo.
 const FALTA_TOKEN = "falta el token de la Página de Meta en Conectores (Instagram o Facebook)";
+
+// --- Formato de la imagen antes de subirla a Meta ---
+// Instagram solo publica JPEG (Facebook acepta más formatos, pero el mismo
+// archivo sale a las dos redes). El Publicador lee la imagen, reconoce su
+// formato real y, si no es JPEG, guarda una copia convertida (7 días) que
+// se sirve en /media/jpg-<id del trabajo>. Si no puede leer la imagen la
+// deja como está (Meta dirá si le falta algo).
+const ID_JPEG = "jpg-";
+async function bytesDeImagen(env, url, baseUrl) {
+  const base = String(baseUrl || "").replace(/\/$/, "");
+  if (!base || !String(url).startsWith(base + "/")) return null;
+  const ruta = String(url).slice(base.length + 1);
+  const media = ruta.match(/^media\/([^/?#]+)$/);
+  if (media) {
+    const d = await leerImagen(env, decodeURIComponent(media[1]));
+    return d ? deBase64(d.data) : null;
+  }
+  if (!(env && env.ASSETS)) return null;
+  const r = await env.ASSETS.fetch(new Request(url));
+  return r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+}
+export async function imagenParaMeta(env, { url, id, baseUrl }) {
+  if (!url || url === "pendiente") return { ok: true, url };
+  const bytes = await bytesDeImagen(env, url, baseUrl).catch(() => null);
+  if (!bytes) return { ok: true, url, formato: null };
+  const formato = detectarFormato(bytes);
+  if (formato === FORMATO_META) return { ok: true, url, formato };
+  const nombre = NOMBRE_FORMATO[formato] || "formato desconocido";
+  try {
+    const jpeg = await convertirAJpeg(env, bytes);
+    await guardarImagen(env, ID_JPEG + id, { mime: FORMATO_META, imagen: aBase64(jpeg) }, 7);
+    return { ok: true, url: String(baseUrl).replace(/\/$/, "") + "/media/" + encodeURIComponent(ID_JPEG + id), formato, convertida: nombre };
+  } catch (err) {
+    return { ok: false, formato, error: `la imagen está en ${nombre}, Instagram solo acepta JPEG y no se pudo convertir (${String((err && err.message) || err)})` };
+  }
+}
 export async function ejecutarPublicacion(env, { soloId = null, ahora = new Date(), fetchFn = fetch, baseUrl = urlPublica(env) } = {}) {
   const e = getEstado(env);
   if (e.pausado || e.inicioFresco) return { ok: true, omitido: e.pausado ? "sistema en pausa" : "inicio fresco" };
@@ -650,6 +690,24 @@ export async function ejecutarPublicacion(env, { soloId = null, ahora = new Date
       } else if (original.esperaIntervalo !== motivo.texto) await almacen.guardarPublicacion({ ...original, esperaIntervalo: motivo.texto }, "aprobado");
     }
     fichas.splice(0, fichas.length, ...salen);
+    // Formato: lo que no sea JPEG se convierte; si no se puede, el post espera.
+    const listas = [];
+    for (const f of fichas) {
+      const original = posts.find((p) => p.id === f.id);
+      const url = f.imagen ? baseUrl.replace(/\/$/, "") + "/" + String(f.imagen).replace(/^\//, "") : null;
+      const img = await imagenParaMeta(env, { url, id: f.id, baseUrl });
+      if (img.ok) {
+        if (img.convertida) {
+          f.imagenUrl = img.url;
+          await registrarLog(env, { tipo: "publicacion", origen: "publicador", accion: `Imagen de «${f.tema}» convertida de ${img.convertida} a JPEG para Instagram`, detalle: { trabajo: f.id } });
+        }
+        listas.push(f);
+      } else if (original.esperaIntervalo !== img.error) {
+        await almacen.guardarPublicacion({ ...original, esperaIntervalo: img.error }, "aprobado");
+        await registrarError(env, { origen: "publicador", mensaje: `«${f.tema}» espera: ${img.error}` });
+      }
+    }
+    fichas.splice(0, fichas.length, ...listas);
     if (!fichas.length) { e.trabajos = await almacen.listarTrabajos(e.semana); return { ok: true, resumen: { publicados: 0, enEspera: posts.length } }; }
   }
   if (!token) {
@@ -670,7 +728,9 @@ export async function ejecutarPublicacion(env, { soloId = null, ahora = new Date
       const r = await generarConMotores(env, promptPiezaMarca({ titular: t.titular, tema: t.tema, eje: (TEMAS_SEMANALES.find((x) => x.tema === t.tema) || {}).eje }));
       if (!r.ok) return null;
       await guardarImagen(env, t.id, r);
-      return { imagenUrl: baseUrl + "/media/" + encodeURIComponent(t.id), textoEnImagen: t.titular, paleta: [...PALETA_MARCA] };
+      const img = await imagenParaMeta(env, { url: baseUrl + "/media/" + encodeURIComponent(t.id), id: t.id, baseUrl });
+      if (!img.ok) return null;
+      return { imagenUrl: img.url, textoEnImagen: t.titular, paleta: [...PALETA_MARCA] };
     },
   };
   const resumen = await procesarColaPublicacion(ctx);
@@ -724,6 +784,18 @@ export async function simularProduccion(env, { ahora = new Date(), baseUrl = "" 
   const bloqueoGeneral = e.pausado ? "el sistema está en pausa" : pausados.includes("publicador") ? "el Publicador está en pausa" : riesgo ? "el Vigía ve riesgo de bloqueo" : null;
   const grupos = new Map();
   for (const t of trabajos) { if (!grupos.has(t.tema)) grupos.set(t.tema, []); grupos.get(t.tema).push(t); }
+  // Formato de la imagen: Instagram solo publica JPEG; lo demás se convierte al publicar.
+  const pasoFormato = async (pieza) => {
+    const src = imagen(pieza);
+    if (!src) return ["Publicador: formato", "se revisa cuando exista la imagen", null];
+    const base = urlPublica(env) || "https://panel.local";
+    const bytes = await bytesDeImagen(env, /^https?:/.test(src) ? src : base + src, base).catch(() => null);
+    const formato = bytes ? detectarFormato(bytes) : null;
+    if (!formato) return ["Publicador: formato", "no se pudo leer la imagen", null];
+    if (formato === FORMATO_META) return ["Publicador: formato", "JPEG, sale tal cual", true];
+    const nombre = NOMBRE_FORMATO[formato] || formato;
+    return ["Publicador: formato", env && env.IMAGES ? `${nombre}: se convierte a JPEG al publicar` : `${nombre}: falta Cloudflare Images para convertirla a JPEG`, !!(env && env.IMAGES)];
+  };
 
   const posts = [];
   for (const [tema, g] of grupos) {
@@ -745,6 +817,7 @@ export async function simularProduccion(env, { ahora = new Date(), baseUrl = "" 
         ["Guardián", qa.resumen + (imagen(pieza) ? "" : " (la imagen se revisa cuando exista)"), qa.ok],
         ["Publicador: veredicto", ver.aprobado ? "aprobado" : ver.motivos.map((m) => m.texto).join("; "), ver.aprobado],
         ["Publicador: repetido", rep ? rep.texto : control.posts ? "no está en la cuenta ni salió esta semana" : "no está en el historial (los textos de la cuenta se leen cuando corre el Vigía)", !rep],
+        await pasoFormato(pieza),
         ["Publicador: horario y topes", horario.ok ? "podría salir ahora" : horario.motivo, horario.ok],
         ["Sale de verdad", bloqueoGeneral ? "no: " + bloqueoGeneral : "sí, en su ventana", !bloqueoGeneral],
       ],
@@ -769,6 +842,7 @@ export async function simularProduccion(env, { ahora = new Date(), baseUrl = "" 
         ["Diseñador: pieza 9:16", imagen(pieza) ? "lista" : "la generaría Gemini con el prompt de abajo", !!imagen(pieza) || null],
         ["Guardián", qa.resumen + (imagen(pieza) ? "" : " (la imagen se revisa cuando exista)"), qa.ok],
         ["Publicador: repetida", rep ? rep.texto : "no salió esta semana", !rep],
+        await pasoFormato(pieza),
         ["Publicador: horario (1 al día)", horario.ok ? "podría salir ahora" : horario.motivo, horario.ok],
         ["Sale de verdad", bloqueo ? "no: " + bloqueo : "sí, en su ventana", !bloqueo],
       ],
@@ -885,8 +959,18 @@ export async function ejecutarHistorias(env, { ahora = new Date(), fetchFn = fet
     if (publicados.includes(t.hash)) continue;
     const pieza = trabajos.find((x) => x.tema === t.tema && x.tipo === "pieza_historia") || {};
     if (!pieza.imagen) continue;
+    const img = await imagenParaMeta(env, { url: baseUrl.replace(/\/$/, "") + "/" + String(pieza.imagen).replace(/^\//, ""), id: t.id, baseUrl });
+    if (!img.ok) {
+      if (t.esperaIntervalo !== img.error) {
+        await almacen.guardarPublicacion({ ...t, esperaIntervalo: img.error }, "aprobado");
+        await registrarError(env, { origen: "publicador", mensaje: `La historia «${t.tema}» espera: ${img.error}` });
+      }
+      resumen.enEspera++;
+      continue;
+    }
+    if (img.convertida) await registrarLog(env, { tipo: "publicacion", origen: "publicador", accion: `Imagen de la historia «${t.tema.replace(PREFIJO_HISTORIA, "")}» convertida de ${img.convertida} a JPEG para Instagram`, detalle: { trabajo: t.id } });
     try {
-      const r = await publicarHistoriaEnMeta({ imagenUrl: baseUrl.replace(/\/$/, "") + "/" + String(pieza.imagen).replace(/^\//, "") }, { token, fetchFn });
+      const r = await publicarHistoriaEnMeta({ imagenUrl: img.url }, { token, fetchFn });
       const guardado = { ...t, estado: "publicado", publicacionId: r.id, link: r.link, publicadoEn: ahora.toISOString() };
       delete guardado.esperaIntervalo;
       await almacen.guardarPublicacion(guardado, "aprobado");
@@ -1109,8 +1193,8 @@ const worker = {
       const id = decodeURIComponent(media[1]);
       const d = id.includes("..") ? null : await leerImagen(env, id);
       if (!d) return new Response("imagen no encontrada (se borra tras publicar o a los 30 días)", { status: 404 });
-      const bytes = Uint8Array.from(atob(d.data), (c) => c.charCodeAt(0));
-      return new Response(bytes, { headers: { "content-type": d.mime || "image/png", "cache-control": "public, max-age=86400" } });
+      const bytes = deBase64(d.data);
+      return new Response(bytes, { headers: { "content-type": detectarFormato(bytes) || d.mime || "image/png", "cache-control": "public, max-age=86400" } });
     }
     // Sitio solvatek.cl: visitas (solo Chile) y mensajes del formulario.
     if (ruta === "/api/web/visita" && request.method === "POST") {

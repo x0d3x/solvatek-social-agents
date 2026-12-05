@@ -28,7 +28,7 @@ Desplegadas el 2026-12-05 en la versión `41e55113`, con el sistema y los 20 age
 | Responder comentarios: error «(#100) Missing Permission» | 2026-12-04 | Causa: al token de Meta le falta el permiso `instagram_manage_comments`. Carlos genera un token nuevo que lo incluya y lo pega en Conectores. El sistema ahora se detiene al primer error de permiso por ronda |
 | Comentarios de la publicación 18291658516295825 | 2026-12-04 | Meta responde que no existe: el post fue borrado de Instagram o no es de la cuenta. Ahora queda marcada y no se vuelve a pedir |
 | Agregar «historias» y «vigia» a `agentes_pausados` al desplegar | 2026-12-05 | los agentes nuevos no están en la lista de pausados de producción; con `pausado`=1 Historias no trabaja igual. El Vigía solo lee y corre aunque haya pausa |
-| Formato de imagen para publicar | 2026-12-05 | la API de Instagram solo acepta JPEG para publicar imágenes; si Gemini entrega PNG, el post o la historia puede fallar. Revisar en la primera publicación con imagen de Gemini y convertir a JPEG si hace falta |
+| Formato de imagen para publicar | 2026-12-05 | HECHO en el código: el Publicador reconoce el formato real de la imagen y convierte a JPEG lo que no lo sea (Cloudflare Images, binding `IMAGES`, 5.000 conversiones gratis al mes). Al desplegar, verificar que la cuenta acepte el binding de Images; sin él, un post en PNG espera y queda en Errores |
 | Método de pago de la cuenta publicitaria «Solvatek.cl» | 2026-12-04 | lo agrega Carlos cuando decida publicar ads |
 | Revalidar el token de Meta Ads | 2026-12-04 | hacia 2027-02-02 (~60 días) |
 | Renovar el acceso a datos de Meta | 2026-12-04 | hacia marzo de 2027 |

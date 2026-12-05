@@ -128,6 +128,14 @@ orgánico es automático y que Interacción responde comentarios sola.
   ya está en Instagram; lo deja `bloqueado` con el motivo y el link del post
   existente. Si el Vigía vio riesgo hace menos de 2 h, o no puede leer la
   cuenta, el post espera. Historias hace lo mismo con el tema de la historia.
+- Formato de imagen: Instagram solo publica JPEG (Facebook acepta más,
+  pero sale el mismo archivo). El Publicador lee la imagen, reconoce su
+  formato real por sus primeros bytes (`worker/src/formato-imagen.js`) y, si
+  no es JPEG (PNG de Gemini, PNG de `assets/`), guarda una copia convertida
+  con Cloudflare Images (binding `IMAGES`) en KV `imagen:jpg-<id>` (7 días,
+  se borra al publicar) y manda a Meta `/media/jpg-<id>`. Si no se puede
+  convertir, el post o la historia espera y queda en Errores. `/media`
+  responde con el tipo real del archivo.
 - Pestaña **Simulador** (`GET /api/simulador`, `simularProduccion()`): lo que
   saldría esta semana, paso a paso por agente (Diseñador, Redactor, SEO,
   Guardián, Publicador: veredicto, repetido, horario, y si sale de verdad).

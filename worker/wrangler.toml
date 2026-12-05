@@ -25,6 +25,11 @@ crons = ["*/30 * * * *", "0 12 * * 1"]
 [ai]
 binding = "AI"
 
+# Cloudflare Images: el Publicador convierte a JPEG las imágenes que no lo
+# son (Instagram solo publica JPEG). Plan gratis: 5.000 conversiones al mes.
+[images]
+binding = "IMAGES"
+
 [vars]
 # Dirección pública del panel: Meta descarga las imágenes desde /media/<id>.
 URL_PUBLICA = "https://solvatek-social-agents.cferrerbickell.workers.dev"
