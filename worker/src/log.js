@@ -81,6 +81,31 @@ export async function listarLog(env, { limite = 300, tipo = null } = {}) {
   return memoria.filter((x) => !filtro || x.tipo === filtro).slice(0, n);
 }
 
+// Todo el log, del más antiguo al más nuevo, para descargarlo antes de
+// borrarlo. `hastaId`: el último registro incluido.
+export async function exportarLog(env) {
+  let registros;
+  if (env && env.DB) {
+    await asegurarTabla(env.DB);
+    registros = (await env.DB.prepare("SELECT * FROM registro_log ORDER BY id ASC LIMIT ?").bind(MAX_LOG).all()).results;
+  } else registros = [...memoria].reverse();
+  return { registros, hastaId: registros.length ? registros[registros.length - 1].id : 0 };
+}
+// Borra solo lo que ya se descargó (id <= hastaId): lo que entró después
+// de la descarga se conserva.
+export async function borrarLog(env, hastaId) {
+  const tope = Number(hastaId);
+  if (!Number.isInteger(tope) || tope < 1) return 0;
+  if (env && env.DB) {
+    await asegurarTabla(env.DB);
+    const r = await env.DB.prepare("DELETE FROM registro_log WHERE id <= ?").bind(tope).run();
+    return (r.meta && r.meta.changes) || 0;
+  }
+  const antes = memoria.length;
+  for (let i = memoria.length - 1; i >= 0; i--) if (memoria[i].id <= tope) memoria.splice(i, 1);
+  return antes - memoria.length;
+}
+
 // Qué significa cada acción del panel, en palabras.
 export const ACCIONES_PANEL = {
   "/api/login": "Inicio de sesión en el panel",
@@ -94,6 +119,7 @@ export const ACCIONES_PANEL = {
   "/api/rechazar": "Rechazo de un trabajo",
   "/api/trabajos/borrar": "Borrado de trabajos de la cola",
   "/api/errores/borrar": "Borrado del registro de errores",
+  "/api/log/borrar": "Borrado del log (descargado antes en un zip)",
   "/api/gemini/probar-imagen": "Prueba de imagen con Gemini",
   "/api/agente/pausa": "Pausa o reanudación de un agente",
   "/api/agente/reiniciar": "Reinicio del trabajo de un agente",
