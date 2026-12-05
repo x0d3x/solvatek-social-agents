@@ -120,6 +120,22 @@ paso 4 la exige. Ver `07-pendientes.md`.
   errores de la versión anterior (KV `errores`, 2026-12-04 21:30–22:30 UTC)
   muestra piezas bloqueadas con «ningún motor pudo generarla».
 
+## Archivo de imágenes en GitHub
+
+- Las imágenes generadas viven en KV `imagen:<id>` (máx. 30 días).
+- Con el conector «GitHub (archivo de imágenes)» con token, cada 3 días la
+  ronda de cada 30 minutos copia al repositorio `x0d3x/solvatek-social-agents`,
+  rama `archivo-imagenes`, carpeta `imagenes/<semana>/<id>.<ext>`, las
+  imágenes cuyo post ya se publicó o rechazó, y recién después las borra de
+  Cloudflare. Las que esperan aprobación, publicación o la campaña (anuncios)
+  se quedan. Si GitHub falla no se borra nada: va a Errores y se reintenta en
+  6 horas. Código: `worker/src/archivo.js`.
+- Sin token de GitHub sigue la regla anterior: se borran al publicar, sin
+  archivo.
+- `POST /api/archivo/imagenes` lo corre al tiro; «Verificar APIs» prueba que
+  el token pueda escribir en el repositorio.
+- La rama `archivo-imagenes` no tiene código y no se mezcla con `main`.
+
 ## Prospector y CRM
 
 - Google Places (`clave:google-maps`): rubros y zonas rotativos por semana
@@ -154,7 +170,8 @@ Mensajes completos del formulario de solvatek.cl (solo país CL; KV
 
 - Pestaña Log: todo lo que pasa en el sistema, lo más nuevo primero, con
   filtro por tipo, «ver detalle» por registro y botón «Descargar log» (JSON).
-- Tabla `registro_log` en D1 (se crea sola la primera vez). Guarda los
+- Tabla `registro_log` en D1 (creada en producción el 2026-12-05; el Worker
+  también la crea si falta). Guarda los
   últimos 5.000 registros (`MAX_LOG` en `worker/src/log.js`).
 - Tipos: `cambio` (cada POST a `/api/*` hecho desde el panel, con lo pedido y
   el código de respuesta; si falló dice «no se aplicó» y el motivo),

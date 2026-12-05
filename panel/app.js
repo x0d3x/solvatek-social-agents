@@ -1026,7 +1026,7 @@ cargar();
 
 /* ---------- Pestaña Errores ---------- */
 let listaErrores = [];
-const NOMBRE_ORIGEN = { servidor: "Servidor", cron: "Orquestador (lunes)", verificacion: "Verificación de APIs", panel: "Panel", cola: "Cola", gemini: "Gemini" };
+const NOMBRE_ORIGEN = { servidor: "Servidor", cron: "Orquestador (lunes)", verificacion: "Verificación de APIs", panel: "Panel", cola: "Cola", gemini: "Gemini", archivo: "Archivo de imágenes" };
 async function cargarErrores() {
   try { listaErrores = await api("/api/errores"); } catch { $("#lista-errores").innerHTML = "<p>No se pudo cargar el registro de errores.</p>"; return; }
   pintarErrores();

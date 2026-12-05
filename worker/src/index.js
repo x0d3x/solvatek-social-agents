@@ -6,6 +6,7 @@
 
 import { trabajoDetenido, AGENTES, promptBaseAgente } from "./cola.js";
 import { registrarLog, listarLog, ACCIONES_PANEL, SIN_LOG } from "./log.js";
+import { archivarImagenes, ARCHIVO } from "./archivo.js";
 import { estadoInicial, sincronizarAgentes, crearPlanSemanal, avanzarCola, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, inicioSemana, temaAnuncio, PREFIJO_ANUNCIO, calcularTurnos } from "./cola.js";
 import { crearAlmacen } from "./almacen.js";
 import { CONFIG_RECOMENDADA, LIMITES, validarConfig } from "./config.js";
@@ -326,8 +327,10 @@ async function verificarApis(env) {
   }
   const claveGemini = await claveKV("gemini");
   if (claveGemini) resultados.push(await verificarGemini(claveGemini));
+  const claveGitHub = await claveKV("github");
+  if (claveGitHub) resultados.push(await verificarGitHub(claveGitHub));
   for (const c of getEstado(env).conectores) {
-    if (c.claveGuardada && !["google-maps", "gemini", "instagram", "facebook"].includes(c.id)) {
+    if (c.claveGuardada && !["google-maps", "gemini", "instagram", "facebook", "github"].includes(c.id)) {
       resultados.push({ id: c.id, nombre: c.nombre, ok: null, detalle: "Tiene una clave guardada en el panel; este servicio no ofrece una verificación remota simple." });
     }
   }
@@ -353,6 +356,20 @@ async function guardarVerificacion(env, resultados) {
 
 // Gemini: listar los modelos disponibles es gratis y confirma que la API
 // sirve; la clave va en la cabecera, nunca en la URL.
+// GitHub: el token debe poder escribir en el repositorio del archivo.
+export async function verificarGitHub(clave, fetchFn = fetch) {
+  const base = { id: "github", nombre: "GitHub (archivo de imágenes)" };
+  try {
+    const r = await fetchFn(`https://api.github.com/repos/${ARCHIVO.repo}`, { headers: { authorization: "Bearer " + clave, accept: "application/vnd.github+json", "user-agent": "solvatek-social-agents" }, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) return { ...base, ok: false, detalle: `GitHub rechazó el token (${r.status}): revisa que tenga acceso a ${ARCHIVO.repo}.` };
+    const d = await r.json().catch(() => ({}));
+    if (d.permissions && d.permissions.push === false) return { ...base, ok: false, detalle: `El token ve ${ARCHIVO.repo} pero no puede escribir: dale «Contents: Read and write».` };
+    return { ...base, ok: true, detalle: `Token válido: las imágenes se archivan en ${ARCHIVO.repo}, rama ${ARCHIVO.rama}, cada ${ARCHIVO.cadaDias} días.` };
+  } catch {
+    return { ...base, ok: false, detalle: "Sin respuesta de GitHub (red o tiempo agotado)." };
+  }
+}
+
 export async function verificarGemini(clave) {
   const base = { id: "gemini", nombre: "Gemini (imágenes y textos)" };
   try {
@@ -535,6 +552,9 @@ async function guardarDesconectados(env) {
 // del panel (assets/…) no se tocan porque las reutilizan otros posts.
 export const esImagenGenerada = (ruta) => !!ruta && !String(ruta).startsWith("assets/");
 async function limpiarImagenesPost(env, almacen, post) {
+  // Con GitHub conectado, las imágenes esperan al archivo de cada 3 días:
+  // se copian al repositorio y recién ahí se borran de Cloudflare.
+  if (await claveConector(env, "github")) return;
   const e = getEstado(env);
   const piezas = e.trabajos.filter((t) => t.semana === post.semana && t.tema === post.tema && t.tipo === "pieza_imagen" && esImagenGenerada(t.imagen));
   if (!piezas.length) return;
@@ -672,6 +692,25 @@ export async function ejecutarComentarios(env, { fetchFn = fetch } = {}) {
 }
 
 // --- Métricas: mide las publicaciones reales del historial ---
+// Archivo de imágenes (cada 3 días): ver worker/src/archivo.js.
+export async function ejecutarArchivo(env, { fetchFn = fetch, ahora = new Date(), forzar = false } = {}) {
+  const almacen = crearAlmacen(env);
+  const r = await archivarImagenes(env, {
+    token: await claveConector(env, "github"),
+    listarTrabajos: (semana) => almacen.listarTrabajos(semana),
+    quitarImagenes: (ids) => almacen.quitarImagenes(ids),
+    fetchFn, ahora, forzar,
+  });
+  if (r.omitido) return r;
+  if (r.archivadas.length || r.fallidas.length) {
+    await registrarLog(env, { tipo: "sistema", origen: "archivo", accion: `Archivo de imágenes: ${r.archivadas.length} guardadas en GitHub y borradas de Cloudflare, ${r.enUso.length} siguen en uso`, detalle: { repo: r.repo, rama: r.rama, archivadas: r.archivadas, fallidas: r.fallidas } });
+  }
+  if (r.fallidas.length) {
+    await registrarError(env, { origen: "archivo", mensaje: `No se pudieron archivar ${r.fallidas.length} imágenes en GitHub (siguen en Cloudflare)`, detalle: r.fallidas.slice(0, 5).map((f) => f.id + ": " + f.error).join(" · ") });
+  }
+  return r;
+}
+
 export async function ejecutarMetricas(env, { fetchFn = fetch } = {}) {
   if (await agentePausado(env, "metricas")) return { ok: true, omitido: "Métricas en pausa" };
   const historial = await leerKV(env, "metricas:historial", []);
@@ -828,6 +867,9 @@ const worker = {
     }
 
     if (ruta.startsWith("/api/")) await cargarControl(env);
+    if (ruta === "/api/archivo/imagenes" && request.method === "POST") {
+      return json(await ejecutarArchivo(env, { forzar: true }));
+    }
     if (ruta === "/api/verificar" && request.method === "POST") {
       return json({ ok: true, resultados: await verificarApis(env) });
     }
@@ -1181,6 +1223,7 @@ const worker = {
       await paso("El Publicador", () => ejecutarPublicacion(env));
       await paso("Las respuestas a comentarios", () => ejecutarComentarios(env));
       await paso("Métricas", () => ejecutarMetricas(env));
+      await paso("El archivo de imágenes", () => ejecutarArchivo(env));
     })();
     const conLog = trabajo.then(async () => {
       const e = getEstado(env);
