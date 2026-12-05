@@ -2,7 +2,7 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
 import { simularRespuestas, COMENTARIOS_DE_PRUEBA } from "../src/simulador.js";
-import { _vaciarMemoria } from "../src/almacen.js";
+import { _vaciarMemoria, almacenMemoria } from "../src/almacen.js";
 import { _vaciarErrores } from "../src/errores.js";
 import { _vaciarLog } from "../src/log.js";
 
@@ -57,4 +57,32 @@ test("Simulador: arma posts, historias y anuncio de la semana sin llamar a Meta 
   } finally {
     globalThis.fetch = original;
   }
+});
+
+
+test("Simulador: un carrusel ya publicado cuenta como repetido, la cola vieja sin historias usa el plan, y la ruta vieja de imagen funciona", async () => {
+  const { CONTROL, kv } = kvDe();
+  const env = { CONTROL };
+  await worker.fetch(new Request("http://local/api/pausa", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pausar: true }) }), env);
+  const semana = (await (await worker.fetch(new Request("http://local/api/estado"), env)).json()).semana;
+  // Cola como la de producción: sin historias, un post marcado publicado y la pieza del anuncio con la ruta vieja.
+  const todos = await almacenMemoria.listarTrabajos(semana);
+  await almacenMemoria.borrarTrabajos(todos.filter((t) => String(t.tema).startsWith("Historia · ")).map((t) => t.id));
+  const trabajos = await almacenMemoria.listarTrabajos(semana);
+  const post = trabajos.find((t) => t.tipo === "publicacion");
+  const pieza = trabajos.find((t) => t.tipo === "pieza_anuncio");
+  await almacenMemoria.guardarTrabajos(trabajos.map((t) => (t.id === post.id ? { ...t, estado: "publicado" } : t.id === pieza.id ? { ...t, imagen: "api/imagen/" + t.id } : t)), { reemplazar: true });
+  kv.set("imagen:" + pieza.id, JSON.stringify({ mime: "image/jpeg", data: "/9j/4AAQ" }));
+  kv.set("metricas:historial", JSON.stringify([{ trabajoId: "t5", fechaISO: new Date(Date.now() - 864e5).toISOString(), tema: post.tema, formato: "carrusel", mediaId: "1", link: "https://www.instagram.com/solvatek.cl/" }]));
+  const d = await (await worker.fetch(new Request("http://local/api/simulador"), env)).json();
+  const p = d.posts.find((x) => x.tema === post.tema);
+  const paso = (nombre) => p.pasos.find(([q]) => q === nombre);
+  assert.match(paso("Ya publicado")[1], /salió 1 vez/);
+  assert.match(paso("Publicador: repetido")[1], /ya salió/, "el carrusel publicado se detecta como post repetido");
+  assert.equal(d.historiasDelPlan, true);
+  assert.ok(d.historias.length > 0, "se simulan las historias del plan");
+  assert.equal(d.anuncio.imagen, "/media/" + pieza.id);
+  const img = await worker.fetch(new Request("http://local/api/imagen/" + pieza.id), env);
+  assert.equal(img.status, 200);
+  assert.equal(img.headers.get("content-type"), "image/jpeg");
 });
