@@ -12,11 +12,11 @@ trabajos + «Cerebro» programado), adaptado a contenido de marca.
 
 | Agente | Responsabilidad |
 |---|---|
-| Orquestador | Planifica la semana, reparte tareas y pide aprobación humana |
+| Orquestador | Planifica la semana y reparte tareas |
 | Diseñador | Genera las piezas gráficas con la identidad de marca |
 | Redactor | Copys, títulos y hashtags de cada publicación |
 | SEO | Palabras clave, descubribilidad y optimización de perfil |
-| Publicador | Cola y calendario; publica vía API oficial de Meta |
+| Publicador | Inspector final; publica automáticamente vía API oficial de Meta |
 | Crecimiento | Recolecta posibles clientes en Google Maps, la web, Instagram y Facebook |
 | Métricas | Lee insights, rankea resultados y alimenta el plan siguiente |
 | Publicidad | Encarga al Diseñador la pieza llamativa del anuncio semanal y deja la campaña de Meta Ads en pausa |
@@ -27,11 +27,15 @@ trabajos + «Cerebro» programado), adaptado a contenido de marca.
 | Tendencias | Detecta tendencias y temas del rubro en Chile y propone los de la semana |
 | Carruseles | Diseña carruseles educativos lámina por lámina con la identidad de marca |
 | Enriquecedor | Completa la ficha de contacto de cada prospecto viable con datos públicos |
-| Interacción | Calienta cuentas objetivo con comentarios y respuestas en tandas confirmadas |
+| Interacción | Responde comentarios automáticamente, sin cifras, y deriva a WhatsApp |
 | Reputación | Gestiona reseñas de Google y prepara pedidos de reseña a clientes reales |
+| Casos de éxito | Convierte proyectos entregados en casos de éxito reales |
+| Correo | DESHABILITADO: solo se activa por orden expresa de Carlos |
+| WhatsApp | DESHABILITADO: solo se activa por orden expresa de Carlos |
 
-**Regla de oro:** ningún agente publica ni gasta dinero sin aprobación humana
-explícita registrada en el panel.
+**Regla de oro:** la publicación orgánica es automática y pasa por el
+Publicador como inspector final; ningún agente gasta dinero en anuncios sin
+la aprobación expresa de Carlos registrada en el panel.
 
 ## El panel
 
@@ -45,7 +49,7 @@ explícita registrada en el panel.
 ## Conectores (solo APIs oficiales)
 
 Meta Graph API (Instagram + Facebook) · Meta Marketing API (Ads) ·
-Gmail API · Google Calendar API · Google Maps Places API · Gemini API —
+Gmail API · Google Maps Places API · Gemini API —
 ver `docs/04-conectores-y-apis.md`.
 
 Lo que la API oficial no permite (seguir/dejar de seguir automáticamente)
@@ -64,7 +68,7 @@ worker/    Orquestador, cola y publicador (por construir)
 ## Roadmap
 
 1. **Fase 1** — Panel + Orquestador + Diseñador/Redactor/SEO en modo borrador.
-2. **Fase 2** — Publicador oficial con aprobación y anti-duplicados.
+2. **Fase 2** — Publicador oficial automático con inspección final y anti-duplicados.
 3. **Fase 3** — Métricas, Crecimiento semiautomático y Publicidad en pausa.
 
 Detalle en `docs/05-roadmap.md`.

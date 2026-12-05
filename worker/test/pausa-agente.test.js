@@ -22,7 +22,7 @@ test("con Publicidad en pausa, la cadena del anuncio no avanza y los posts sigue
   const antesAd = JSON.stringify(delAnuncio(ts));
   aplicar(ts, avanzarCola(ts, [], { generadorImagen: true, pausados: ["publicidad"] }));
   assert.equal(JSON.stringify(delAnuncio(ts)), antesAd, "nada del anuncio cambia");
-  assert.ok(ts.some((t) => !t.tema.startsWith(PREFIJO_ANUNCIO) && t.estado === "esperando_aprobacion"), "los posts avanzan");
+  assert.ok(ts.some((t) => !t.tema.startsWith(PREFIJO_ANUNCIO) && t.estado === "aprobado"), "los posts avanzan solos");
   // Al reanudar, el encargo sale y el Diseñador toma la pieza.
   aplicar(ts, avanzarCola(ts, [], { generadorImagen: true }));
   assert.equal(delAnuncio(ts).find((t) => t.tipo === "encargo_anuncio").estado, "aprobado");
@@ -72,7 +72,7 @@ test("cada agente dice con qué otros agentes trabaja, y todos existen", async (
   const { AGENTES } = await import("../src/cola.js");
   const ids = new Set(AGENTES.map((a) => a.id));
   for (const a of AGENTES) {
-    assert.ok(a.trabajaCon.length >= 1, a.id);
+    assert.ok(a.deshabilitado || a.trabajaCon.length >= 1, a.id);
     for (const x of a.trabajaCon) assert.ok(ids.has(x.id) && x.id !== a.id && x.para, `${a.id} → ${x.id}`);
   }
   assert.deepEqual(AGENTES.find((a) => a.id === "publicidad").trabajaCon.map((x) => x.id), ["disenador", "redactor", "guardian", "analista-ads"]);
@@ -87,13 +87,13 @@ test("con Publicidad en pausa, el Diseñador, el Redactor y el Guardián siguen 
     assert.notEqual(a.estado, "pausado", id);
     assert.match(a.enEspera, /Sigue trabajando en los posts/, id);
   }
-  assert.ok(e.trabajos.some((t) => t.agente === "redactor" && t.tipo === "copy" && t.estado === "esperando_aprobacion"), "los copys de los posts avanzan");
+  assert.ok(e.trabajos.some((t) => t.agente === "redactor" && t.tipo === "copy" && t.estado === "aprobado"), "los copys de los posts avanzan");
   const p = await (await worker.fetch(new Request("http://local/api/agentes/prompts"), env)).json();
   const dis = p.agentes.find((a) => a.id === "disenador");
   assert.match(dis.promptBase, /Eres Diseñador/);
   assert.ok(dis.promptReal);
   assert.equal(p.agentes.find((a) => a.id === "publicidad").pausado, true);
-  assert.equal(p.agentes.length, 17);
+  assert.equal(p.agentes.length, 20);
 });
 
 test("instrucciones de Publicidad se suman al prompt del anuncio", async () => {

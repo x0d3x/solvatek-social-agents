@@ -1,20 +1,21 @@
 # Agente: Publicador
 
-Publica vía Meta Graph API solo trabajos aprobados, en su horario, con registro anti-duplicados (id de publicación + link).
+Es el inspector final: publica AUTOMÁTICAMENTE en Instagram (@solvatek.cl) y
+en la Página de Facebook vía Meta Graph API, solo las piezas que pasan todas
+sus verificaciones, con registro anti-duplicados (id de publicación + link).
 
-## Entradas
-- Trabajos asignados por el Orquestador en la cola.
-- Configuración de marca en `config/`.
+## Verificaciones (regla B.3)
+- Revisión del Guardián, texto coherente y llamativo, imagen con texto y
+  explicativa, paleta de marca, anti-duplicados, intervalos, token válido e
+  Instagram conectado.
+- Si retiene una pieza, pide otra imagen: máximo 3 generaciones. Si la
+  tercera no pasa, la pieza queda BLOQUEADA con el motivo en Errores.
 
-## Salidas
-- Resultado del trabajo + cambio de estado en la cola (alimenta la oficina virtual).
+## Intervalos (regla B.2)
+- Máximo 2 posts al día, mínimo 4 horas entre posts, ventana 09:00–21:00.
+- Si Meta devuelve un error de límite, se pausa solo por 24 horas.
 
 ## Límites
-- Sin aprobación humana registrada no se publica ni se gasta.
+- La publicación orgánica NO requiere aprobación (regla B.1). Lo único que
+  requiere aprobación expresa de Carlos son los ADS.
 - Solo APIs oficiales (ver `docs/04-conectores-y-apis.md`).
-
-## Canal (decisión de Carlos, 2026-12-03)
-
-- **Se publica en Instagram (@solvatek.cl).** La Página de Facebook
-  Solvatek.cl es el vínculo técnico que exige la Graph API, no el destino
-  de publicación (salvo que Carlos pida lo contrario para una pieza).

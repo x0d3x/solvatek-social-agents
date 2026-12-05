@@ -1,18 +1,21 @@
 # Pendientes
 
-Última actualización: 2026-12-04 23:05 UTC.
+Última actualización: 2026-12-05 (PR #26).
 
-## Decisiones de Carlos que el sistema desplegado no cumple (DISCREPANCIAS)
+## Decisiones de Carlos frente al código (DISCREPANCIAS)
+
+Las D1, D2, D4, D6 y D7 quedaron resueltas en `main` el 2026-12-05 (PR #26).
+Rigen en producción desde el próximo despliegue, que necesita el «sí» de Carlos.
 
 | # | Tema | Detalle | Estado |
 |---|---|---|---|
-| D1 | Publicación orgánica | Regla B.1: automática sin aprobación. La versión `7b2db732` publica solo posts aprobados en el panel. | Decisión pendiente de Carlos: mantener la aprobación o volver a lo automático (cambio de código + despliegue) |
-| D2 | Roster | Regla: 21 agentes, con Correo y WhatsApp deshabilitados. Desplegado: 17. Faltan Casos de éxito, Correo y WhatsApp (Licitaciones salió por pedido de Carlos, PR #15). | Decisión pendiente de Carlos |
-| D3 | Qué código manda | Regla C.2: manda `4f9501e8` y no desplegar el checkout encima sin coordinar. Se desplegó la fusión `7b2db732` el 2026-12-04 22:40 UTC con aprobación de Carlos en la sesión. | Confirmar con Carlos que `main` (fusión) pasa a ser la versión que manda, y actualizar la regla C.2 |
-| D4 | Google Calendar | Excluido (regla B.10), pero el conector «Google Calendar» sigue visible y citado en el código. | Quitarlo del código si Carlos lo confirma |
-| D5 | Errores en el menú | La regla C.5 lo da como problema sin decidir; la versión `7b2db732` ya tiene la pestaña «Errores» propia en el menú. | Confirmar con Carlos y cerrar |
-| D6 | Textos de agentes | Algunos «qué aplica» del panel no reflejan el comportamiento nuevo (p. ej. Interacción). | Pendiente |
-| D7 | Menciones prohibidas | `docs/04-conectores-y-apis.md` dice «Conectado en Muse» (choca con la regla A.4). | Corregir ese documento |
+| D1 | Publicación orgánica | Regla B.1: automática sin aprobación; solo los ADS se aprueban. | HECHO en `main`: lo orgánico pasa solo al Publicador (inspector final); el anuncio y su campaña siguen esperando aprobación. Falta desplegar |
+| D2 | Roster | Regla: 21 agentes, con Correo y WhatsApp deshabilitados. | HECHO en `main`: 20 agentes (vuelven Casos de éxito, Correo y WhatsApp; estos dos «deshabilitado»). Licitaciones salió por pedido de Carlos (PR #15). Falta desplegar |
+| D3 | Qué código manda | Regla C.2. | CERRADO: manda `main`; todo despliegue sale de ahí con el «sí» de Carlos |
+| D4 | Google Calendar | Excluido (regla B.10). | HECHO en `main`: conector y menciones quitados del código y los documentos. Falta desplegar |
+| D5 | Errores en el menú | Regla C.5. | CERRADO: «Errores» es pestaña propia del menú |
+| D6 | Textos de agentes | «Qué aplica» del panel. | HECHO en `main`: Orquestador, Publicador, Interacción, SEO y Guardián actualizados |
+| D7 | Menciones prohibidas | `docs/04-conectores-y-apis.md` nombraba a un asistente en la columna Estado (regla A.4). | HECHO: corregido |
 | D8 | Errores antiguos | Los errores de la versión anterior están en la clave KV `errores` y no se ven en la pestaña Errores (D1). | Decidir si se migran o se descartan |
 
 ## Pendientes operativos
@@ -26,8 +29,7 @@
 | Revalidar el token de Meta Ads | 2026-12-04 | hacia 2027-02-02 (~60 días) |
 | Renovar el acceso a datos de Meta | 2026-12-04 | hacia marzo de 2027 |
 | Cambiar la clave del panel (débil) | registrado al 2026-12-04 | sin cambiar |
-| Botón propio de Errores en el menú del panel | registrado al 2026-12-04 | ver D5 |
-| Credencial de Google Calendar a medias | registrado al 2026-12-04 | excluida; solo se retoma si Carlos lo pide |
+| Credencial de Google Calendar a medias | registrado al 2026-12-04 | excluida (regla B.10); el conector ya no está en `main` |
 | Permiso de Meta para responder comentarios | 2026-12-04 | Interacción recibe «(#100) Missing Permission»: el token necesita el permiso de gestionar comentarios |
 | FLUX en producción | 2026-12-04 | verificar que genere piezas; la versión anterior registró «ningún motor pudo generarla» |
 | Secretos `GEMINI_API_KEY` y `META_PAGE_TOKEN` sin uso en `7b2db732` | 2026-12-04 | decidir con Carlos si se borran |
@@ -35,6 +37,9 @@
 | Código fuente del sitio y `build/make_en.py` fuera de GitHub | 2026-12-04 | solo existe la versión desplegada; la copia del Escritorio es de 2026-09-29 |
 | Descripción antigua del sistema con 13 agentes | 2026-12-04 | no se encontró en este PC ni en el repo |
 | HECHO 2026-12-05: desplegados PR #19, #20, #22 y #23 (versión `6a61a5b0`), tabla `registro_log` creada en D1 y Publicidad en pausa (KV `agentes_pausados`) | 2026-12-05 | cerrado |
+| HECHO 2026-12-05: desplegada `cd5d32b7` (= `main` en PR #25, prompts guardados por agente) | 2026-12-05 | cerrado |
+| Gemini como motor principal de imágenes | 2026-12-05 | HECHO en `main` (PR #26): Gemini primero y FLUX de respaldo. Necesita la API de Gemini en Conectores CON facturación activa (sin ella, Gemini responde 429 y se usa FLUX). Falta desplegar |
+| Desplegar PR #26 (reglas B.1, B.8, B.10 y Gemini) | 2026-12-05 | espera el «sí» de Carlos |
 | Token de GitHub para el archivo de imágenes | 2026-12-05 | Carlos crea un token fine-grained con «Contents: Read and write» solo en `x0d3x/solvatek-social-agents` y lo pega en Conectores → «GitHub (archivo de imágenes)». Sin él, las imágenes se siguen borrando al publicar sin archivo |
 | Que los agentes usen el prompt en uso | 2026-12-05 | ya se elige cuál prompt está en uso (KV `prompts:<id>`), pero hoy ningún agente lo lee al trabajar; Diseñador y Publicidad usan su prompt fijo más las instrucciones |
 | Worker antiguo `solvatek-website` | 2026-12-04 | sin uso conocido; no tocar sin orden |

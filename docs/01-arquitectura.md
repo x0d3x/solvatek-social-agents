@@ -50,8 +50,8 @@ Reglas que se mantienen:
   `CLAVE_PANEL` y, si el sitio lo usa, `WEBHOOK_WEB_SECRET`.
 - Las imágenes generadas se sirven públicas en `/media/<id>` (Meta las
   descarga) y se borran al publicar o a los 30 días.
-- Generador de imágenes: FLUX.1 schnell de Cloudflare (binding `AI`) y, si
-  falla, Gemini.
+- Generador de imágenes: Gemini (API en Conectores) es el motor principal;
+  si falla o no hay API, FLUX.1 schnell de Cloudflare (binding `AI`) de respaldo.
 
 Tareas programadas (`wrangler.toml`):
 

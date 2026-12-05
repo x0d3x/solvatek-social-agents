@@ -72,25 +72,22 @@ test("si Gemini falla, el panel recibe el motivo y queda en Errores sin la clave
   assert.ok(errs.some((e) => e.origen === "gemini" && !/AIza-clave/.test(e.detalle)));
 });
 
-test("limpiar a un agente rehace su trabajo, devuelve el post a aprobación y no toca lo publicado", async () => {
+test("limpiar a un agente rehace su trabajo, devuelve el post al Publicador y no toca lo publicado", async () => {
   await api("/api/reiniciar", {});
   await api("/api/pausa", { pausar: false });
   // Las piezas sin imagen propia se dan por generadas (no hay generador en la prueba).
   const sinImagen = (await api("/api/trabajos")).datos.filter((t) => t.tipo === "pieza_imagen" && !t.imagen);
   await almacenMemoria.guardarTrabajos(sinImagen.map((t) => ({ ...t, estado: "trabajando", imagen: "media/" + t.id, motivoRechazo: undefined })), { reemplazar: true });
-  const pend = (await api("/api/aprobaciones")).datos;
-  const temaA = pend.find((x) => x.tipo === "pieza_imagen").tema;
-  // Tema A: apruebo sus 4 piezas y publico el post.
-  for (const t of pend.filter((x) => x.tema === temaA)) await api("/api/aprobar", { id: t.id });
-  const postA = (await api("/api/aprobaciones")).datos.find((x) => x.tema === temaA && x.tipo === "publicacion");
-  await api("/api/aprobar", { id: postA.id });
+  const listos = (await api("/api/trabajos")).datos;
+  // Tema A: lo orgánico pasa solo al Publicador (regla B.1).
+  const postA = listos.find((x) => x.tipo === "publicacion");
+  const temaA = postA.tema;
+  assert.equal(postA.estado, "aprobado");
   // Sin token de Meta queda aprobado; se simula que el Publicador ya lo publicó.
-  const aprobadoA = (await api("/api/trabajos")).datos.find((t) => t.id === postA.id);
-  assert.equal(aprobadoA.estado, "aprobado");
-  await almacenMemoria.guardarPublicacion({ ...aprobadoA, estado: "publicado", publicacionId: "m1" }, "aprobado");
-  // Tema B: rechazo el copy del Redactor.
-  const copyB = pend.find((x) => x.tema !== temaA && x.tipo === "copy");
-  await api("/api/rechazar", { id: copyB.id, motivo: "muy largo" });
+  await almacenMemoria.guardarPublicacion({ ...postA, estado: "publicado", publicacionId: "m1" }, "aprobado");
+  // Tema B: el copy del Redactor quedó bloqueado.
+  const copyB = listos.find((x) => x.tema !== temaA && x.tipo === "copy" && !x.tema.startsWith("Anuncio"));
+  await almacenMemoria.guardarTrabajos([{ ...copyB, estado: "bloqueado", motivoRechazo: "muy largo" }], { reemplazar: true });
 
   const r = await api("/api/agente/reiniciar", { id: "redactor" });
   assert.equal(r.status, 200);
@@ -98,7 +95,7 @@ test("limpiar a un agente rehace su trabajo, devuelve el post a aprobación y no
   assert.equal(r.datos.conservados, 1);
   const trabajos = (await api("/api/trabajos")).datos;
   const copyBahora = trabajos.find((t) => t.id === copyB.id);
-  assert.equal(copyBahora.estado, "esperando_aprobacion");
+  assert.equal(copyBahora.estado, "aprobado");
   assert.equal(copyBahora.motivoRechazo, undefined);
   assert.equal(trabajos.find((t) => t.id === postA.id).estado, "publicado");
 

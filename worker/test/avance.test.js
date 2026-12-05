@@ -11,14 +11,14 @@ function aplicar(trabajos, cambios) {
 }
 const porTipo = (trabajos, tipo) => trabajos.filter((t) => t.tipo === tipo);
 
-test("todo lo que ya está hecho pasa a aprobación; nada queda en trabajando", () => {
+test("lo orgánico ya hecho pasa solo al Publicador; nada queda en trabajando", () => {
   const trabajos = aplicar(crearPlanSemanal("2026-12-07"), []);
   aplicar(trabajos, avanzarCola(trabajos));
   for (const tipo of ["pieza_imagen", "copy", "keyword", "revision"])
-    assert.ok(porTipo(trabajos, tipo).every((t) => t.estado === "esperando_aprobacion"), tipo);
+    assert.ok(porTipo(trabajos, tipo).every((t) => t.estado === "aprobado"), tipo);
   assert.equal(trabajos.some((t) => t.estado === "trabajando"), false);
-  // El post espera a que apruebes sus piezas.
-  assert.ok(porTipo(trabajos, "publicacion").every((t) => t.estado === "en_cola"));
+  // Regla B.1: el post orgánico no espera tu aprobación; el Publicador lo inspecciona.
+  assert.ok(porTipo(trabajos, "publicacion").every((t) => t.estado === "aprobado"));
   // El QA del Guardián deja el resultado de sus chequeos.
   assert.match(porTipo(trabajos, "revision")[0].detalle, /✓ sin marcas de contenido generado/);
 });
@@ -37,16 +37,20 @@ test("lo que no tiene fuente de datos queda bloqueado con su motivo, no trabajan
   assert.equal(porTipo(trabajos, "analisis_prospectos")[0].agente, "prospector");
 });
 
-test("al aprobar las 4 piezas de un tema, el post pasa a aprobación", () => {
+test("solo el anuncio espera tu aprobación: sus piezas y luego la campaña", () => {
   const trabajos = crearPlanSemanal("2026-12-07");
-  aplicar(trabajos, avanzarCola(trabajos));
-  const tema = trabajos[0].tema;
-  for (const t of trabajos) if (t.tema === tema && t.tipo !== "publicacion") t.estado = "aprobado";
-  aplicar(trabajos, avanzarCola(trabajos));
-  const post = trabajos.find((t) => t.tema === tema && t.tipo === "publicacion");
-  assert.equal(post.estado, "esperando_aprobacion");
-  // Los otros temas siguen esperando sus piezas.
-  assert.ok(trabajos.filter((t) => t.tema !== tema && t.tipo === "publicacion").every((t) => t.estado === "en_cola"));
+  for (let i = 0; i < 3; i++) aplicar(trabajos, avanzarCola(trabajos, [], { generadorImagen: true }));
+  const pieza = porTipo(trabajos, "pieza_anuncio")[0];
+  pieza.imagen = "media/" + pieza.id;
+  for (let i = 0; i < 3; i++) aplicar(trabajos, avanzarCola(trabajos, [], { generadorImagen: true }));
+  const tema = pieza.tema;
+  const delAnuncio = trabajos.filter((t) => t.tema === tema && t.tipo !== "campana");
+  assert.ok(delAnuncio.filter((t) => t.tipo !== "encargo_anuncio").every((t) => t.estado === "esperando_aprobacion"), JSON.stringify(delAnuncio.map((t) => [t.tipo, t.estado])));
+  const campana = trabajos.find((t) => t.tema === tema && t.tipo === "campana");
+  assert.equal(campana.estado, "en_cola");
+  for (const t of delAnuncio) t.estado = "aprobado";
+  aplicar(trabajos, avanzarCola(trabajos, [], { generadorImagen: true }));
+  assert.equal(campana.estado, "esperando_aprobacion");
 });
 
 test("si el post ya fue rechazado, sus piezas pendientes se cierran como rechazadas", () => {

@@ -14,6 +14,7 @@ const TXT_ESTADO = {
   bloqueado: "bloqueado",
   sin_tareas: "sin tareas",
   pausado: "en pausa",
+  deshabilitado: "deshabilitado",
 };
 
 // Color de acento por zona (maqueta Canva aprobada): banda de la tarjeta,
@@ -351,14 +352,14 @@ function verAgente(id) {
       <p class="ayuda">Se aplican a cada pieza nueva del Diseñador en cuanto se conecte la API de imágenes; mientras tanto quedan guardadas.</p>
     </div>` : ""}
     ${(a.apis || []).some((x) => x.id === "gemini") && (a.id === "disenador" || a.id === "carruseles") ? `<p><button class="btn-conector" data-probar-imagen>🖼 Probar imagen con Gemini</button></p>` : ""}
-    <div class="reiniciar-agente">
+    ${a.deshabilitado ? `<p class="ayuda"><strong>Deshabilitado:</strong> no lee ni envía nada. Solo se activa por orden expresa de Carlos.</p>` : `<div class="reiniciar-agente">
       <p><strong>${a.pausado ? "Agente en pausa" : "Pausar este agente"}</strong></p>
       <p class="ayuda">${a.pausado
         ? "No avanza su trabajo hasta que lo reanudes. El resto de los agentes sigue trabajando."
         : `Deja a ${escaparHtml(a.nombre)} sin avanzar su trabajo; el resto sigue normal.${a.id === "publicidad" ? " En pausa, Publicidad no encarga anuncios: el Diseñador, el Redactor y el Guardián no reciben trabajo del anuncio." : ""}`}</p>
       <button class="btn-conector" data-pausar-agente="${a.id}" data-pausar="${a.pausado ? "0" : "1"}">${a.pausado ? "▶ Reanudar agente" : "⏸ Pausar agente"}</button>
       <span id="resultado-pausa-agente" role="status" class="ayuda"></span>
-    </div>
+    </div>`}
     <div class="reiniciar-agente">
       <p><strong>Empezar de nuevo</strong></p>
       <p class="ayuda">Limpia los trabajos de ${escaparHtml(a.nombre)} de esta semana (rechazos, bloqueos y avances) y los vuelve a poner en marcha desde el plan. Lo ya publicado no se toca y el historial de aprobaciones se conserva. Si rehace una pieza de un post, ese post vuelve a esperar tu aprobación.</p>
@@ -1178,7 +1179,7 @@ function pintarPrompts() {
   $("#ficha-agente").innerHTML = `
     <h3>${escaparHtml(a.nombre)} <span class="chip ${a.pausado ? "pausado" : a.estado}">${a.pausado ? "en pausa" : escaparHtml(TXT_ESTADO[a.estado] || a.estado)}</span></h3>
     <div class="fila-instrucciones">
-      <button class="btn-conector" data-pausar-agente="${a.id}" data-pausar="${a.pausado ? "0" : "1"}">${a.pausado ? "▶ Reanudar agente" : "⏸ Pausar agente"}</button>
+      ${a.deshabilitado ? `<span class="ayuda">Deshabilitado: solo se activa por orden expresa de Carlos.</span>` : ""}<button class="btn-conector${a.deshabilitado ? " oculto" : ""}" data-pausar-agente="${a.id}" data-pausar="${a.pausado ? "0" : "1"}">${a.pausado ? "▶ Reanudar agente" : "⏸ Pausar agente"}</button>
       <span id="resultado-pausa-agente" role="status" class="ayuda"></span>
     </div>
     <h4>Cómo trabaja</h4>

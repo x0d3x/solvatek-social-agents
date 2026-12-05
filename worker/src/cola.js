@@ -3,8 +3,8 @@
 // Cloudflare Workers, en Node (servidor local) y en los tests.
 
 export const AGENTES = [
-  { id: "orquestador", nombre: "Orquestador", zona: "Central", rol: "Planifica la semana, reparte tareas y pide aprobación",
-    resumen: "El cerebro del sistema: arma el plan semanal de contenido, crea los trabajos en la cola, los reparte entre los agentes y junta los borradores para pedir tu aprobación. No produce contenido ni publica.",
+  { id: "orquestador", nombre: "Orquestador", zona: "Central", rol: "Planifica la semana y reparte tareas",
+    resumen: "El cerebro del sistema: arma el plan semanal de contenido, crea los trabajos en la cola, los reparte entre los agentes y sigue que cada pieza avance. Solo los anuncios esperan tu aprobación. No produce contenido ni publica.",
     aplica: "Aplica el plan de 3 posts por semana (uno por servicio) y la cadena Diseñador → Redactor → SEO → Guardián por cada tema, un anuncio semanal (Publicidad → Diseñador → Redactor → Guardián), más las tareas semanales de Crecimiento, Prospector, Métricas y Analista de Ads." },
   { id: "disenador", nombre: "Diseñador", zona: "Diseño", rol: "Genera las piezas de imagen con la identidad de marca",
     resumen: "Crea las piezas de imagen de cada post siguiendo la identidad de Solvatek: paleta negro/naranjo/blanco, formatos 1080×1350 y 1080×1080, sin video ni narrador.",
@@ -14,10 +14,10 @@ export const AGENTES = [
     aplica: "Entrega el copy junto a la pieza del Diseñador, con máximo 5 hashtags relevantes y sin repetir textos entre posts (anti-duplicados)." },
   { id: "seo", nombre: "SEO", zona: "Contenido", rol: "Keywords y descubribilidad",
     resumen: "Define la keyword objetivo de cada servicio (desarrollo web, sistemas de gestión, posicionamiento) con alcance Chile y el extranjero, y optimiza bio, nombre y títulos del perfil.",
-    aplica: "Revisa cada borrador contra su keyword antes de que pase a aprobación: que el texto responda lo que los clientes buscan en Google e Instagram." },
+    aplica: "Revisa cada borrador contra su keyword antes de que pase al Publicador: que el texto responda lo que los clientes buscan en Google e Instagram." },
   { id: "publicador", nombre: "Publicador", zona: "Publicación", rol: "Cola y publicación vía API oficial de Meta",
-    resumen: "Publica en Instagram @solvatek.cl solo los trabajos que tú aprobaste, vía la API oficial de Meta, en su horario y con registro de cada publicación.",
-    aplica: "Respeta los topes anti-baneo: máximo 2 posts al día, mínimo 4 horas entre posts, solo entre 09:00 y 21:00, y control anti-duplicados por hash de contenido." },
+    resumen: "Es el inspector final: publica automáticamente en Instagram @solvatek.cl y la Página de Facebook, vía la API oficial de Meta, solo las piezas que pasan todas sus verificaciones, y registra cada publicación.",
+    aplica: "Verifica Guardián, texto, imagen con texto y paleta de marca, anti-duplicados, token e Instagram conectado. Respeta los intervalos: máximo 2 posts al día, mínimo 4 horas entre posts, solo entre 09:00 y 21:00; si Meta marca límite se pausa 24 horas. Si retiene una pieza pide otra imagen, hasta 3 generaciones; si la tercera no pasa queda bloqueada con el motivo en Errores." },
   { id: "crecimiento", nombre: "Crecimiento", zona: "Ventas", rol: "Recolecta posibles clientes en Google Maps, la web, Instagram y Facebook",
     resumen: "Busca negocios y pymes que podrían ser clientes de Solvatek: en Google Maps (con su API oficial), en buscadores web y en perfiles públicos de Instagram y Facebook. Junta nombre, rubro, ubicación, contacto público y su sitio web si lo tiene.",
     aplica: "Entrega cada semana la lista recolectada al Prospector, sin juzgarla. En Instagram y Facebook solo mira perfiles públicos (sus APIs oficiales no permiten búsquedas abiertas) y respeta los límites de interacción de Configuración. No contacta a nadie." },
@@ -37,7 +37,7 @@ export const AGENTES = [
     resumen: "Propone un anuncio por semana de uno de los servicios y le encarga al Diseñador una pieza más llamativa que la de un post normal. Arma la campaña de Meta Ads y la deja siempre EN PAUSA.",
     aplica: "Trabaja en conjunto con el Diseñador: le pasa el encargo (servicio, titular, idea visual) y espera la pieza. Antes de pedirte aprobación, el anuncio pasa por el Redactor (texto) y el Guardián (calidad y contexto). Ninguna campaña se activa ni cambia de presupuesto sin tu aprobación expresa; el Analista de Ads valida el costo–beneficio." },
   { id: "guardian", nombre: "Guardián", zona: "Datos", rol: "QA final de marca y de datos",
-    resumen: "La última revisión antes de que cualquier pieza llegue a tus Aprobaciones: ortografía, tono de marca, y datos duros correctos (precios, teléfono, WhatsApp, URL, paleta y logo).",
+    resumen: "La revisión de calidad antes de que una pieza pase al Publicador (o, si es un anuncio, a tus Aprobaciones): ortografía, tono de marca, y datos duros correctos (precios, teléfono, WhatsApp, URL, paleta y logo).",
     aplica: "Bloquea lo que tenga promesas falsas, servicios que Solvatek no ofrece, datos incorrectos o cualquier marca de contenido generado. También vigila los topes anti-baneo del Publicador y de Crecimiento." },
   { id: "tendencias", nombre: "Tendencias", zona: "Contenido", rol: "Detecta tendencias y temas del rubro",
     resumen: "Vigila qué se está moviendo en el rubro en Chile: formatos, hashtags, temas y preguntas frecuentes de las pymes en Instagram, TikTok y Google, y lo convierte en ideas de contenido.",
@@ -48,21 +48,30 @@ export const AGENTES = [
   { id: "enriquecedor", nombre: "Enriquecedor", zona: "Ventas", rol: "Completa los datos de cada prospecto",
     resumen: "Toma los negocios que el Prospector marca como viables y completa su ficha desde fuentes públicas: teléfono, WhatsApp, Instagram, correo, sitio web y nombre del dueño o encargado.",
     aplica: "Devuelve la ficha lista para contactar, con la fuente de cada dato. Sin datos inventados: lo que no se puede verificar queda vacío y marcado como faltante." },
-  { id: "interaccion", nombre: "Interacción", zona: "Ventas", rol: "Calienta cuentas objetivo con interacción real",
-    resumen: "Interactúa a diario con las cuentas objetivo del Prospector y de Crecimiento — comentarios con valor en sus posts y respuestas a historias — para que el seguimiento no llegue en frío.",
-    aplica: "Trabaja en tandas cortas confirmadas por ti, con textos únicos por cuenta y dentro de los topes anti-baneo del Guardián (comentarios: el tope diario de Configuración, 20 por defecto). Nada de mensajes masivos ni comentarios de relleno." },
+  { id: "interaccion", nombre: "Interacción", zona: "Ventas", rol: "Responde comentarios automáticamente",
+    resumen: "Responde automáticamente los comentarios de los posts de Solvatek en Instagram, con textos revisados en el tono de marca.",
+    aplica: "Nunca entrega cifras ni precios en los comentarios: deriva a WhatsApp cuando corresponde (consultas de precio o de un proyecto). Respeta el tope diario de respuestas y no repite el mismo texto. Nada de mensajes masivos ni comentarios de relleno." },
   { id: "reputacion", nombre: "Reputación", zona: "Datos", rol: "Gestiona reseñas y la ficha de Google",
     resumen: "Cuida la reputación pública de Solvatek: detecta reseñas nuevas en Google, redacta la respuesta en el tono de marca y prepara pedidos de reseña para clientes contentos.",
     aplica: "Deja cada respuesta como borrador en Aprobaciones y avisa de inmediato si aparece una reseña negativa. Prohibido inventar reseñas: solo clientes reales, y nada se responde sin tu aprobación." },
+  { id: "casos-de-exito", nombre: "Casos de éxito", zona: "Contenido", rol: "Convierte proyectos entregados en casos de éxito",
+    resumen: "Toma los proyectos que Solvatek ya entregó y los convierte en casos de éxito: el problema del cliente, lo que se construyó y el resultado, listos para posts y para el sitio.",
+    aplica: "Solo usa clientes y resultados reales, sin cifras inventadas ni promesas falsas, y no nombra al cliente sin su permiso. Le entrega la lista de clientes entregados a Reputación para pedir reseñas." },
+  { id: "correo", nombre: "Correo", zona: "Ventas", rol: "Correo con prospectos y clientes (DESHABILITADO)", deshabilitado: true,
+    resumen: "Agente de correo para el seguimiento de prospectos y clientes. Hoy está DESHABILITADO: no lee ni envía ningún correo.",
+    aplica: "Solo se activa por orden expresa de Carlos. Mientras tanto no recibe trabajo ni se conecta a ninguna cuenta." },
+  { id: "whatsapp", nombre: "WhatsApp", zona: "Ventas", rol: "Mensajes de WhatsApp con prospectos (DESHABILITADO)", deshabilitado: true,
+    resumen: "Agente de WhatsApp para atender y hacer seguimiento a prospectos. Hoy está DESHABILITADO: no lee ni envía ningún mensaje.",
+    aplica: "Solo se activa por orden expresa de Carlos. Mientras tanto los contactos calientes se derivan a tu WhatsApp personal, como siempre." },
 ];
 // APIs que usa cada agente (ids de Conectores) y para qué. `sinConector`
 // nombra lo que necesitaría y todavía no se puede conectar desde el panel.
 const APIS_AGENTE = {
-  orquestador: { apis: [["gmail", "avisos y resumen de la semana"], ["calendar", "calendario de publicaciones"]] },
+  orquestador: { apis: [["gmail", "avisos y resumen de la semana"]] },
   disenador: { apis: [["gemini", "generar las piezas de imagen y las de los anuncios que encarga Publicidad"]] },
   redactor: { apis: [["gemini", "redactar copys, títulos y hashtags"]] },
   seo: { apis: [] },
-  publicador: { apis: [["instagram", "publicar los posts aprobados"], ["facebook", "publicar en la Página"], ["calendar", "agendar las publicaciones"]] },
+  publicador: { apis: [["instagram", "publicar los posts que pasan la inspección final"], ["facebook", "publicar en la Página"]] },
   crecimiento: { apis: [["google-maps", "buscar negocios por rubro y zona"], ["instagram", "revisar perfiles públicos"], ["facebook", "revisar Páginas públicas"]] },
   prospector: { apis: [["google-maps", "datos del negocio y su sitio web"]] },
   atencion: { apis: [["instagram", "leer y responder DMs y comentarios"], ["facebook", "mensajes de la Página"]] },
@@ -75,6 +84,9 @@ const APIS_AGENTE = {
   enriquecedor: { apis: [["google-maps", "teléfono, sitio y dirección del negocio"], ["instagram", "perfil público del negocio"]] },
   interaccion: { apis: [["instagram", "comentar y responder historias"]] },
   reputacion: { apis: [], sinConector: "Google Business Profile (reseñas): necesita autorización de Google y todavía no está en Conectores." },
+  "casos-de-exito": { apis: [] },
+  correo: { apis: [], sinConector: "Deshabilitado por decisión de Carlos: no se conecta a ninguna cuenta de correo." },
+  whatsapp: { apis: [], sinConector: "Deshabilitado por decisión de Carlos: no se conecta a WhatsApp." },
 };
 // Con qué agentes trabaja cada uno y para qué (detalle del panel).
 const TRABAJA_CON = {
@@ -94,7 +106,10 @@ const TRABAJA_CON = {
   carruseles: [["redactor", "escribe el texto de las láminas"], ["guardian", "revisa las láminas"]],
   enriquecedor: [["prospector", "completa las fichas de los prospectos viables"], ["crecimiento", "recibe los Instagram encontrados"]],
   interaccion: [["publicador", "responde comentarios de lo publicado"], ["atencion", "le deriva las consultas"], ["guardian", "usa textos revisados"]],
-  reputacion: [["atencion", "coordina las respuestas públicas"], ["guardian", "revisa sus respuestas"]],
+  reputacion: [["atencion", "coordina las respuestas públicas"], ["guardian", "revisa sus respuestas"], ["casos-de-exito", "recibe la lista de clientes entregados para pedir reseñas"]],
+  "casos-de-exito": [["redactor", "le pasa casos reales para los textos"], ["reputacion", "le entrega la lista de clientes entregados"], ["guardian", "revisa que todo sea real y sin promesas falsas"]],
+  correo: [],
+  whatsapp: [],
 };
 for (const a of AGENTES) {
   a.trabajaCon = (TRABAJA_CON[a.id] || []).map(([id, para]) => ({ id, para }));
@@ -348,7 +363,6 @@ export function estadoInicial(fechaISO = inicioSemana()) {
       { id: "facebook", nombre: "Facebook (Solvatek.cl)", estado: "por_conectar", via: "Meta Graph API — pega el token de la Página Solvatek.cl en el campo API de la derecha" },
       { id: "meta-ads", nombre: "Meta Ads", estado: "sin_verificar", via: "Meta Marketing API — sin verificar: aún no hay una prueba real contra la API de anuncios (el token de la Página normalmente no da acceso a Ads)" },
       { id: "gmail", nombre: "Gmail", estado: "por_conectar", via: "Gmail API — sin credenciales: los avisos e informes por correo todavía no funcionan" },
-      { id: "calendar", nombre: "Google Calendar", estado: "por_conectar", via: "Calendar API" },
       { id: "google-maps", nombre: "Google Maps (búsqueda de negocios)", estado: "por_conectar", via: "Google Maps Places API: para que Crecimiento encuentre negocios sin web o con web desactualizada. Se crea en Google Cloud Console con la «Places API (New)» activada." },
       { id: "github", nombre: "GitHub (archivo de imágenes)", estado: "por_conectar", via: "Cada 3 días las imágenes ya publicadas o rechazadas se guardan en el repositorio x0d3x/solvatek-social-agents (rama archivo-imagenes) y se borran de Cloudflare. Pega aquí un token de GitHub con permiso de escribir contenido (Contents: Read and write) en ese repositorio." },
       { id: "gemini", nombre: "Gemini (imágenes y textos)", estado: "por_conectar", via: "Gemini API de Google: para que el Diseñador genere las piezas (también las de los anuncios que encarga Publicidad), Carruseles sus láminas y el Redactor los textos. La API se crea en Google AI Studio y se pega en el campo de la derecha." },
@@ -397,6 +411,8 @@ export function sincronizarAgentes(estado) {
     agente.tareaActual = (mios.find((t) => t.estado === "trabajando") || mios.find((t) => t.estado === "esperando_aprobacion") || null)?.detalle || null;
     agente.pausado = pausados.includes(agente.id);
     if (agente.pausado) agente.estado = "pausado";
+    // Regla B.8: Correo y WhatsApp existen pero están deshabilitados.
+    if (agente.deshabilitado) { agente.estado = "deshabilitado"; agente.tareaActual = null; }
     // Trabajos suyos que esperan porque otro agente está en pausa (hoy:
     // la cadena del anuncio cuando Publicidad está pausada). Lo demás sigue.
     const enEspera = agente.pausado ? [] : mios.filter((t) => trabajoDetenido(t, pausados) && !["aprobado", "publicado", "rechazado"].includes(t.estado));
@@ -431,6 +447,7 @@ export function calcularTurnos(estado, { ahora = new Date(), reintentos = {} } =
     let v;
     if (estado.inicioFresco) v = { hasta: null, texto: "Vuelve a trabajar cuando presiones Reanudar: ahí nace el plan de la semana." };
     else if (estado.pausado) v = { hasta: null, texto: "En pausa: vuelve a trabajar cuando reanudes el sistema." };
+    else if (a.deshabilitado) v = { hasta: null, texto: "Deshabilitado: no lee ni envía nada. Solo se activa por orden expresa de Carlos." };
     else if ((estado.agentesPausados || []).includes(a.id)) v = { hasta: null, texto: a.id === "publicidad"
       ? "Pausado: no encarga anuncios ni envía trabajo al Diseñador, al Redactor ni al Guardián hasta que lo reanudes."
       : "Pausado: no avanza su trabajo hasta que lo reanudes en su detalle." };
@@ -546,6 +563,10 @@ export function avanzarCola(trabajos, publicados = [], { generadorImagen = false
     if (post && trabajoDetenido(post, pausados) && String(post.tema || "").startsWith(PREFIJO_ANUNCIO)) continue;
     const encargo = piezas.find((t) => t.tipo === "encargo_anuncio");
     const encargado = !!encargo && (encargo.estado === "aprobado" || hecho(encargo));
+    // Regla B.1: lo orgánico no espera aprobación (el Publicador es el
+    // inspector final); solo los ADS esperan la aprobación de Carlos.
+    const esAnuncio = (post && post.tipo === "campana") || piezas.some((t) => CADENA_ANUNCIO.includes(t.tipo));
+    const listo = esAnuncio ? "esperando_aprobacion" : "aprobado";
     for (const t of piezas) {
       if (trabajoDetenido(t, pausados)) continue;
       // Pieza sin imagen (anuncio, o post de un tema sin imagen propia): el
@@ -565,12 +586,14 @@ export function avanzarCola(trabajos, publicados = [], { generadorImagen = false
         const listas = piezas.filter((x) => !REVISIONES.includes(x.tipo)).every((x) => hecho(x) || FINALES.includes(x.estado) || x.estado === "esperando_aprobacion");
         if (!listas) continue;
         const qa = t.tipo === "revision_anuncio" ? revisarAnuncio(piezas, contextoDe(t.tema)) : revisarTema(piezas, publicados);
-        if (qa.ok) cambiar(t, "esperando_aprobacion", { detalle: "QA de marca y datos: " + qa.resumen });
+        if (qa.ok) cambiar(t, listo, { detalle: "QA de marca y datos: " + qa.resumen });
         else cambiar(t, "bloqueado", { detalle: "QA de marca y datos: " + qa.resumen, motivoRechazo: "Bloqueado por el Guardián: " + qa.fallas.join(", ") });
-      } else if (hecho(t)) cambiar(t, "esperando_aprobacion", { motivoRechazo: undefined });
+      } else if (hecho(t)) cambiar(t, listo, { motivoRechazo: undefined });
     }
-    // El post (o la campaña) va a aprobación cuando aprobaste sus piezas.
-    if (post && pendiente(post) && !trabajoDetenido(post, pausados) && piezas.length && piezas.every((t) => t.estado === "aprobado")) cambiar(post, "esperando_aprobacion");
+    // Lo orgánico pasa solo al Publicador cuando sus piezas están listas
+    // (en esta misma vuelta o antes); la campaña va a tu aprobación.
+    const listas = piezas.length && piezas.every((t) => t.estado === "aprobado" || cambios.some((c) => c.id === t.id && c.estado === "aprobado"));
+    if (post && pendiente(post) && !trabajoDetenido(post, pausados) && listas) cambiar(post, esAnuncio ? "esperando_aprobacion" : "aprobado");
   }
   for (const t of trabajos) {
     if (!SIN_FUENTE[t.tipo] || trabajoDetenido(t, pausados)) continue;

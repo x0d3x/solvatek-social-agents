@@ -9,7 +9,7 @@
 
 ## Fase 2 — Publicación
 - [ ] Publicador Meta Graph API con aprobación y anti-duplicados
-- [ ] Calendario de contenido (Google Calendar)
+- [x] ~~Calendario de contenido (Google Calendar)~~: excluido por decisión de Carlos (regla B.10)
 - [ ] Salud de conectores con alertas de vencimiento
 
 ## Fase 3 — Crecimiento y Ads
