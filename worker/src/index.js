@@ -17,7 +17,7 @@ import { puedePublicar } from "./config.js";
 import { leerCuenta, evaluarRiesgo, yaPublicadoEnCuenta } from "./vigia.js";
 import { construirCaption, veredictoPublicador } from "./publicacion.js";
 import { revisarTema, revisarAnuncio, revisarHistoria, CADENA_HISTORIA } from "./cola.js";
-import { simularRespuestas } from "./simulador.js";
+import { simularRespuestas, comentariosAlAzar } from "./simulador.js";
 import { detectarFormato, convertirAJpeg, deBase64, aBase64, FORMATO_META, NOMBRE_FORMATO } from "./formato-imagen.js";
 import { buscarProspectos, fijarEstadoProspecto, seguimientosPendientes, fusionarProspectos } from "./prospector.js";
 import { esLinkDePost, registrarEnHistorial, actualizarHistorial, resumenRendimiento, temasGanadores, leerMetricasDePublicaciones, leerSeguidores, leerMediaPropios, leerCompetencia, armarInformeSemanal } from "./metricas.js";
@@ -77,12 +77,13 @@ async function generadorListo(env) {
 // Motores de imagen: primero Gemini con la API de Conectores (motor
 // principal, por decisión de Carlos) y, si falla o no hay API, FLUX.1
 // schnell de Cloudflare como respaldo.
-export async function generarConMotores(env, prompt) {
+// `aspecto`: 4:5 para posts y anuncios, 9:16 para historias.
+export async function generarConMotores(env, prompt, { aspecto = "4:5" } = {}) {
   const fallas = [];
   const clave = await claveConector(env, "gemini");
   if (clave) {
     try {
-      const r = await generarImagenPrueba(clave, prompt);
+      const r = await generarImagenPrueba(clave, prompt, { aspecto });
       if (r.ok) return { ...r, motor: "Gemini · " + r.modelo };
       fallas.push(r.error);
     } catch (err) {
@@ -191,7 +192,7 @@ export async function crearPiezasPendientes(env, semana, { max = Infinity } = {}
     if (!(await bloqueo(env, "generando:" + t.id, 3600))) continue;
     intentos++;
     const delaHistoria = [instrucciones, await leerInstrucciones(env, "historias")].filter(Boolean).join(" ");
-    const r = await generarConMotores(env, t.tipo === "pieza_anuncio" ? promptAnuncio(t, delAnuncio) : t.tipo === "pieza_historia" ? promptHistoria(t, delaHistoria) : promptPost(t, instrucciones));
+    const r = await generarConMotores(env, t.tipo === "pieza_anuncio" ? promptAnuncio(t, delAnuncio) : t.tipo === "pieza_historia" ? promptHistoria(t, delaHistoria) : promptPost(t, instrucciones), { aspecto: t.tipo === "pieza_historia" ? "9:16" : "4:5" });
     if (!r.ok) {
       // El bloqueo queda una hora: así no se reintenta en cada visita.
       await registrarError(env, { origen: "disenador", mensaje: `El Diseñador no pudo crear la pieza «${t.tema}»`, detalle: r.error + " · se reintenta en una hora", ruta: t.id });
@@ -461,7 +462,7 @@ export async function elegirModeloImagen(clave) {
   }
 }
 
-export async function generarImagenPrueba(clave, prompt) {
+export async function generarImagenPrueba(clave, prompt, { aspecto = "4:5" } = {}) {
   const modelo = await elegirModeloImagen(clave);
   const inicio = Date.now();
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`, {
@@ -469,7 +470,7 @@ export async function generarImagenPrueba(clave, prompt) {
     headers: { "content-type": "application/json", "x-goog-api-key": clave },
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "4:5" } },
+      generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: aspecto } },
     }),
     signal: AbortSignal.timeout(90000),
   });
@@ -764,11 +765,13 @@ export async function ejecutarPublicacion(env, { soloId = null, ahora = new Date
 }
 
 // --- Simulador de producción (pestaña Simulador) ---
-// Lo que saldría esta semana, con lo mismo que usa producción. No publica,
-// no genera imágenes y no envía nada a Meta.
-export async function simularProduccion(env, { ahora = new Date(), baseUrl = "" } = {}) {
+// Pasa un plan por los mismos pasos que producción (Diseñador, Redactor,
+// SEO, Guardián, Publicador). Sin `trabajos`, usa la cola de esta semana.
+// No publica ni envía nada a Meta.
+export async function simularProduccion(env, { ahora = new Date(), baseUrl = "", trabajos: dados = null, semana: semanaDada = null, comentarios } = {}) {
   const e = getEstado(env);
-  const trabajos = e.trabajos && e.trabajos.length ? e.trabajos : crearPlanSemanal(e.semana);
+  const semanaSim = semanaDada || e.semana;
+  const trabajos = dados || (e.trabajos && e.trabajos.length ? e.trabajos : crearPlanSemanal(e.semana));
   const pausados = await agentesPausados(env);
   const config = validarConfig((await leerKV(env, "config", null)) || {}).config;
   const historial = await leerKV(env, "metricas:historial", []);
@@ -788,7 +791,7 @@ export async function simularProduccion(env, { ahora = new Date(), baseUrl = "" 
   // se simulan con el plan que arma producción cada lunes.
   let historiasDelPlan = false;
   if (!trabajos.some((t) => t.tipo === "publicacion_historia")) {
-    for (const t of crearPlanSemanal(e.semana).filter((x) => String(x.tema).startsWith(PREFIJO_HISTORIA))) {
+    for (const t of crearPlanSemanal(semanaSim).filter((x) => String(x.tema).startsWith(PREFIJO_HISTORIA))) {
       if (!grupos.has(t.tema)) grupos.set(t.tema, []);
       grupos.get(t.tema).push(t);
       historiasDelPlan = true;
@@ -825,7 +828,7 @@ export async function simularProduccion(env, { ahora = new Date(), baseUrl = "" 
     const rep = repetidoEnCuenta(ficha, control, "post");
     const horario = puedePublicar(config, fechasPosts, ahora);
     posts.push({
-      tema, estado: post.estado, imagen: imagen(pieza), titular: pieza.detalle, copy: copy.detalle, hashtags: copy.hashtags || [], keyword: seo.detalle, caption: construirCaption(ficha),
+      clave: "post" + posts.length, tema, estado: post.estado, imagen: imagen(pieza), titular: pieza.detalle, copy: copy.detalle, hashtags: copy.hashtags || [], keyword: seo.detalle, caption: construirCaption(ficha),
       prompt: imagen(pieza) ? null : promptPost(pieza, insDis),
       pasos: [
         ...[pasoPublicado(post, tema, "post")].filter(Boolean),
@@ -853,7 +856,7 @@ export async function simularProduccion(env, { ahora = new Date(), baseUrl = "" 
     const horario = puedePublicar(reglas, fechasHistorias, ahora);
     const bloqueo = bloqueoGeneral || (pausados.includes("historias") ? "Historias está en pausa" : null);
     historias.push({
-      tema: plan.tema || tema, estado: (g.find((t) => t.tipo === "publicacion_historia") || {}).estado, imagen: imagen(pieza), frase: pieza.detalle,
+      clave: "historia" + historias.length, tema: plan.tema || tema, estado: (g.find((t) => t.tipo === "publicacion_historia") || {}).estado, imagen: imagen(pieza), frase: pieza.detalle,
       encargo: (g.find((t) => t.tipo === "encargo_historia") || {}).detalle, prompt: imagen(pieza) ? null : promptHistoria(pieza, insDis),
       pasos: [
         ["Historias: encargo", "listo", true],
@@ -872,15 +875,90 @@ export async function simularProduccion(env, { ahora = new Date(), baseUrl = "" 
     if (!g.some((t) => t.tipo === "campana")) continue;
     const pieza = g.find((t) => t.tipo === "pieza_anuncio") || {}, copy = g.find((t) => t.tipo === "copy_anuncio") || {};
     const qa = revisarAnuncio(g.map((t) => (t.tipo === "pieza_anuncio" && !t.imagen ? { ...t, imagen: "pendiente" } : t)), ((TEMAS_SEMANALES.find((x) => PREFIJO_ANUNCIO + x.tema === tema) || {}).anuncio || {}).contexto || []);
-    anuncio = { tema, imagen: imagen(pieza), titular: pieza.detalle, texto: copy.detalle, prompt: imagen(pieza) ? null : promptAnuncio(pieza, insDis),
-      pasos: [["Guardián", qa.resumen, qa.ok], ["Campaña", "espera tu aprobación y se crea EN PAUSA", null]] };
+    anuncio = { clave: "anuncio", tema, imagen: imagen(pieza), titular: pieza.detalle, texto: copy.detalle, prompt: imagen(pieza) ? null : promptAnuncio(pieza, insDis),
+      pasos: [
+        ["Diseñador: pieza del anuncio", imagen(pieza) ? "lista" : "la generaría Gemini con el prompt de abajo", !!imagen(pieza) || null],
+        ["Redactor: texto del anuncio", copy.detalle ? "listo" : "falta", !!copy.detalle],
+        ["Guardián", qa.resumen + (imagen(pieza) ? "" : " (la imagen se revisa cuando exista)"), qa.ok],
+        await pasoFormato(pieza),
+        ["Campaña", "espera tu aprobación y se crea EN PAUSA", null],
+      ] };
   }
 
   return {
-    ok: true, semana: e.semana, fecha: ahora.toISOString(), pausado: !!e.pausado, vigia: informe, historiasDelPlan,
+    ok: true, semana: semanaSim, fecha: ahora.toISOString(), pausado: !!e.pausado, vigia: informe, historiasDelPlan,
     posts, historias, anuncio,
-    respuestas: simularRespuestas(undefined, { tope: Math.min(TOPE_COMENTARIOS_DIA, config.interaccion.maxComentariosDia) }),
+    respuestas: simularRespuestas(comentarios, { tope: Math.min(TOPE_COMENTARIOS_DIA, config.interaccion.maxComentariosDia) }),
   };
+}
+
+// Cada simulación (solo al pulsar el botón) arma la semana siguiente a la
+// última simulada con el mismo plan de producción: otros temas, textos,
+// historia y anuncio. El Diseñador genera sus imágenes de verdad, una por
+// llamada, y quedan 14 días en KV. Los comentarios son de prueba, al azar.
+const DIAS_SIMULACION = 14;
+let simulacionLocal = null;
+const sumarSemanas = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 7 * n); return d.toISOString().slice(0, 10); };
+const piezasDeSimulacion = (sim) => [...(sim.posts || []), ...(sim.historias || []), ...(sim.anuncio ? [sim.anuncio] : [])];
+export async function leerSimulacion(env) {
+  return env && env.CONTROL ? leerKV(env, "simulacion:actual", null) : simulacionLocal;
+}
+async function guardarSimulacion(env, sim) {
+  if (env && env.CONTROL) await env.CONTROL.put("simulacion:actual", JSON.stringify(sim), { expirationTtl: DIAS_SIMULACION * 86400 });
+  else simulacionLocal = structuredClone(sim);
+}
+export async function nuevaSimulacion(env, { ahora = new Date() } = {}) {
+  const e = getEstado(env);
+  const n = Number(await leerKV(env, "simulador:n", simulacionLocal ? simulacionLocal.numero : 0)) + 1;
+  const semana = sumarSemanas(e.semana, n);
+  const plan = crearPlanSemanal(semana, { temasGanadores: await ganadores(env) });
+  const sim = await simularProduccion(env, { ahora, trabajos: plan, semana, comentarios: comentariosAlAzar() });
+  sim.id = `${n}-${ahora.getTime().toString(36)}`;
+  sim.numero = n;
+  for (const p of piezasDeSimulacion(sim)) if (!p.imagen && p.prompt) p.imagenPendiente = true;
+  // Las imágenes de la simulación anterior ya no se usan.
+  const anterior = await leerSimulacion(env);
+  for (const p of anterior ? piezasDeSimulacion(anterior) : []) {
+    const id = String(p.imagen || "").startsWith("/media/sim-") ? decodeURIComponent(p.imagen.slice(7)) : null;
+    if (!id) continue;
+    if (env && env.CONTROL) await env.CONTROL.delete("imagen:" + id);
+    else imagenesLocal.delete(id);
+  }
+  if (env && env.CONTROL) await env.CONTROL.put("simulador:n", String(n));
+  await guardarSimulacion(env, sim);
+  return sim;
+}
+// Genera la imagen de una pieza de la simulación con los mismos motores y
+// prompts que producción, y actualiza sus pasos.
+export async function imagenSimulacion(env, clave) {
+  const sim = await leerSimulacion(env);
+  if (!sim) return { ok: false, status: 404, error: "No hay simulación: pulsa «Simular producción»" };
+  const p = piezasDeSimulacion(sim).find((x) => x.clave === clave);
+  if (!p) return { ok: false, status: 404, error: "esa pieza no está en la simulación" };
+  if (!p.imagenPendiente) return { ok: true, pieza: p };
+  const r = await generarConMotores(env, p.prompt, { aspecto: clave.startsWith("historia") ? "9:16" : "4:5" });
+  const paso = (prefijo, texto, ok) => {
+    const i = p.pasos.findIndex(([q]) => q.startsWith(prefijo));
+    if (i >= 0) p.pasos[i] = [p.pasos[i][0], texto, ok];
+  };
+  delete p.imagenPendiente;
+  if (!r.ok) {
+    p.errorImagen = r.error;
+    paso("Diseñador", "no pudo generarla: " + r.error, false);
+  } else {
+    const id = `sim-${sim.id}-${clave}`;
+    await guardarImagen(env, id, r, DIAS_SIMULACION);
+    p.imagen = "/media/" + encodeURIComponent(id);
+    p.motor = r.motor;
+    paso("Diseñador", `generada con ${r.motor}${r.segundos ? " en " + r.segundos + " s" : ""}`, true);
+    const g = p.pasos.find(([q]) => q === "Guardián");
+    if (g) g[1] = String(g[1]).replace(" (la imagen se revisa cuando exista)", "");
+    const formato = detectarFormato(deBase64(r.imagen));
+    const nombre = NOMBRE_FORMATO[formato] || "formato desconocido";
+    paso("Publicador: formato", formato === FORMATO_META ? "JPEG, sale tal cual" : env && env.IMAGES ? `${nombre}: se convierte a JPEG al publicar` : `${nombre}: falta Cloudflare Images para convertirla a JPEG`, formato === FORMATO_META || !!(env && env.IMAGES));
+  }
+  await guardarSimulacion(env, sim);
+  return { ok: true, pieza: p };
 }
 
 // --- Vigía: cuenta lo publicado y avisa el riesgo de bloqueo ---
@@ -1599,7 +1677,15 @@ const worker = {
       if (a) a.instrucciones = valor;
       return json({ ok: true, id, instrucciones: valor });
     }
-    if (ruta === "/api/simulador" && request.method === "GET") return json(await simularProduccion(env, { baseUrl: "" }));
+    // Simulador: GET muestra la última simulación (no simula); solo el botón
+    // del panel arma una nueva y luego pide sus imágenes una por una.
+    if (ruta === "/api/simulador" && request.method === "GET") return json({ ok: true, simulacion: await leerSimulacion(env) });
+    if (ruta === "/api/simulador/nueva" && request.method === "POST") return json({ ok: true, simulacion: await nuevaSimulacion(env) });
+    if (ruta === "/api/simulador/imagen" && request.method === "POST") {
+      const { clave } = await request.json().catch(() => ({}));
+      const r = await imagenSimulacion(env, String(clave || ""));
+      return json(r, r.ok ? 200 : r.status || 400);
+    }
     // Vigía: último informe y revisión a pedido (solo lee; funciona en pausa).
     if (ruta === "/api/vigia" && request.method === "GET") return json({ ok: true, informe: await leerKV(env, "vigia:informe", null) });
     if (ruta === "/api/vigia/revisar" && request.method === "POST") {

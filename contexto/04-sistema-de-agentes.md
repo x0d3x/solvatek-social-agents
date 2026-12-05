@@ -154,15 +154,21 @@ orgánico es automático y que Interacción responde comentarios sola.
   se borra al publicar) y manda a Meta `/media/jpg-<id>`. Si no se puede
   convertir, el post o la historia espera y queda en Errores. `/media`
   responde con el tipo real del archivo.
-- Pestaña **Simulador** (`GET /api/simulador`, `simularProduccion()`): lo que
-  saldría esta semana, paso a paso por agente (Diseñador, Redactor, SEO,
-  Guardián, Publicador: veredicto, repetido, horario, y si sale de verdad).
-  Posts, historias y anuncio usan lo mismo que producción (titulares,
-  textos, hashtags, caption, prompts e imágenes ya generadas); si una pieza
-  aún no tiene imagen, muestra el prompt y un botón opcional para generar
-  una vista previa con Gemini (1 imagen, con confirmación, no se guarda). Las
-  respuestas a comentarios usan casos inventados (`worker/src/simulador.js`).
-  No publica ni envía nada a Meta.
+- Pestaña **Simulador** (2026-12-05, versión «real»): solo simula al pulsar
+  «Simular producción»; entrar a la pestaña muestra la última simulación
+  (KV `simulacion:actual`, 14 días). Cada simulación arma la semana siguiente
+  a la última simulada (KV `simulador:n`) con `crearPlanSemanal`: otros
+  temas, textos, hashtags, historias y anuncio, y pasa todo por los mismos
+  pasos que producción. El Diseñador genera las imágenes de verdad, una por
+  llamada (`POST /api/simulador/imagen`), con los mismos prompts y motores
+  (Gemini, FLUX de respaldo); se guardan como `imagen:sim-<id>-<pieza>` y se
+  borran en la simulación siguiente. Los 3 temas con imagen fija
+  (`assets/`) usan esa imagen, igual que en producción. Comentarios de
+  prueba al azar (`POOL_COMENTARIOS`). Nada se publica ni se envía a Meta.
+  Rutas: `GET /api/simulador`, `POST /api/simulador/nueva`,
+  `POST /api/simulador/imagen`.
+- Las piezas de historia se generan en 9:16 (antes Gemini recibía 4:5 para
+  todo).
 - Se quitó la lista «Cuentas para seguir» de Analíticas y su generación
   (`construirListaSeguir`): seguir cuentas y analizar seguidores lo hace
   Carlos a mano desde la pestaña Prospectos.

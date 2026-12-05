@@ -105,7 +105,13 @@ async function api(ruta, opciones) {
     throw new Error("401");
   }
   // Los 500 ya los registra el servidor; aquí solo se avisa en pantalla.
-  if (!r.ok) throw new Error(ruta + " -> " + r.status);
+  // El error lleva el motivo que dio el servidor (por ejemplo, «Sistema en pausa»).
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({}));
+    const err = new Error(d.error || ruta + " -> " + r.status);
+    err.status = r.status;
+    throw err;
+  }
   return r.json();
 }
 
@@ -538,12 +544,17 @@ function pintarAprobaciones() {
 }
 
 async function decidir(ruta, id, motivo) {
-  const r = await api(ruta, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ id, motivo }),
-  });
-  if (!r.ok) alert("No se pudo: " + r.error);
+  try {
+    const r = await api(ruta, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, motivo }),
+    });
+    if (!r.ok) alert("No se pudo: " + r.error);
+  } catch (err) {
+    if (err.message !== "401") alert("No se pudo: " + err.message);
+    if (err.status !== 423) return;
+  }
   await cargar();
   cambiarVista("aprobaciones");
 }
@@ -1513,68 +1524,97 @@ $("#btn-vigia").addEventListener("click", async () => {
 });
 
 /* ---------- Simulador de producción ---------- */
+// Solo el botón simula: arma una semana nueva con el plan de producción y
+// el Diseñador genera sus imágenes de verdad, una por una. Nada se publica.
 let simulacion = null;
+let simulando = false;
 function pasosSim(pasos) {
   return `<ol class="sim-pasos">${pasos.map(([quien, que, ok]) => `<li class="${ok === true ? "ok" : ok === false ? "falla" : "pendiente"}"><span>${ok === true ? "✓" : ok === false ? "✗" : "…"}</span> <strong>${escaparHtml(quien)}:</strong> ${escaparHtml(que)}</li>`).join("")}</ol>`;
 }
-function imagenSim(src, clase, prompt, clave) {
-  if (src) return `<img class="${clase}" src="${escaparHtml(src)}" alt="Pieza simulada">`;
-  return `<div class="${clase} sim-sin-imagen"><p>Sin imagen todavía: en producción la generaría Gemini con este prompt.</p>
-    <button class="btn-conector" data-sim-generar="${escaparHtml(clave)}">Generar vista previa (cuesta 1 imagen de Gemini)</button>
-    <img class="oculto" data-sim-img="${escaparHtml(clave)}" alt="Vista previa generada"></div>
-    <details><summary>Ver prompt</summary><pre class="prompt-agente">${escaparHtml(prompt || "")}</pre></details>`;
+function imagenSim(p, clase) {
+  if (p.imagen) return `<img class="${clase}" src="${escaparHtml(p.imagen)}" alt="Pieza simulada">`;
+  const txt = p.imagenPendiente ? (simulando ? "El Diseñador está generando esta imagen…" : "Imagen pendiente") : p.errorImagen ? "No se pudo generar: " + p.errorImagen : "Sin imagen";
+  return `<div class="${clase} sim-sin-imagen"><p>${escaparHtml(txt)}</p></div>`;
 }
-const promptsSim = {};
+const promptSim = (p) => (p.prompt ? `<details><summary>Ver el prompt que recibió el generador</summary><pre class="prompt-agente">${escaparHtml(p.prompt)}</pre></details>` : "");
 function pintarSimulador() {
   const d = simulacion;
-  if (!d) return;
-  $("#info-simulador").textContent = `Semana del ${d.semana} · simulado ${fechaCorta(d.fecha)}${d.pausado ? " · el sistema está en pausa: en producción hoy no saldría nada" : ""}${d.vigia ? " · Vigía: " + ((NIVEL_VIGIA[d.vigia.nivel] || [])[1] || d.vigia.nivel) : ""}`;
-  $("#sim-posts").innerHTML = d.posts.map((p, n) => { promptsSim["post" + n] = p.prompt; return `
-    <article class="sim-tarjeta">
+  if (!d) {
+    $("#info-simulador").textContent = "Aún no hay simulaciones. Pulsa «Simular producción».";
+    for (const id of ["#sim-posts", "#sim-historias", "#sim-anuncio", "#sim-respuestas"]) $(id).innerHTML = "";
+    return;
+  }
+  $("#info-simulador").textContent = `Simulación n.º ${d.numero || "—"} · semana simulada del ${d.semana} · hecha ${fechaCorta(d.fecha)}${d.pausado ? " · el sistema está en pausa: en producción hoy no saldría nada" : ""}${d.vigia ? " · Vigía: " + ((NIVEL_VIGIA[d.vigia.nivel] || [])[1] || d.vigia.nivel) : ""}`;
+  $("#sim-posts").innerHTML = d.posts.map((p) => `
+    <article class="sim-tarjeta" data-sim="${escaparHtml(p.clave)}">
       <div class="sim-ig"><div class="sim-ig-cab"><span class="vp-logo">S</span><strong>solvatek.cl</strong></div>
-        ${imagenSim(p.imagen, "sim-img-post", p.prompt, "post" + n)}
+        ${imagenSim(p, "sim-img-post")}
         <p class="sim-caption"><strong>solvatek.cl</strong> ${escaparHtml(p.caption).replace(/\n/g, "<br>")}</p></div>
-      <div class="sim-detalle"><h4>${escaparHtml(p.tema)}</h4><p class="ayuda">Titular en la imagen: «${escaparHtml(p.titular || "")}» · keyword: ${escaparHtml(p.keyword || "—")}</p>${pasosSim(p.pasos)}</div>
-    </article>`; }).join("") || '<p class="ayuda">No hay posts en el plan de esta semana.</p>';
-  $("#sim-historias").innerHTML = (d.historiasDelPlan ? '<p class="ayuda">La cola de esta semana se creó antes de que existiera el agente Historias, así que no tiene historias. Estas son las que arma el plan de cada lunes: así saldrán desde la próxima semana.</p>' : "") + d.historias.map((h, n) => { promptsSim["historia" + n] = h.prompt; return `
-    <article class="sim-tarjeta">
-      <div class="sim-historia">${imagenSim(h.imagen, "sim-img-historia", h.prompt, "historia" + n)}<div class="sim-historia-cab"><span class="vp-logo">S</span> solvatek.cl</div></div>
-      <div class="sim-detalle"><h4>${escaparHtml(h.tema)}</h4><p class="ayuda">Frase en la imagen: «${escaparHtml(h.frase || "")}»</p><p class="ayuda">${escaparHtml(h.encargo || "")}</p>${pasosSim(h.pasos)}</div>
-    </article>`; }).join("") || '<p class="ayuda">No hay historias en el plan de esta semana.</p>';
+      <div class="sim-detalle"><h4>${escaparHtml(p.tema)}</h4><p class="ayuda">Titular en la imagen: «${escaparHtml(p.titular || "")}» · keyword: ${escaparHtml(p.keyword || "—")}</p>${pasosSim(p.pasos)}${promptSim(p)}</div>
+    </article>`).join("") || '<p class="ayuda">El plan no trae posts.</p>';
+  $("#sim-historias").innerHTML = (d.historiasDelPlan ? '<p class="ayuda">La cola de esta semana se creó antes de que existiera el agente Historias; estas son las del plan semanal.</p>' : "") + d.historias.map((h) => `
+    <article class="sim-tarjeta" data-sim="${escaparHtml(h.clave)}">
+      <div class="sim-historia">${imagenSim(h, "sim-img-historia")}<div class="sim-historia-cab"><span class="vp-logo">S</span> solvatek.cl</div></div>
+      <div class="sim-detalle"><h4>${escaparHtml(h.tema)}</h4><p class="ayuda">Frase en la imagen: «${escaparHtml(h.frase || "")}»</p><p class="ayuda">${escaparHtml(h.encargo || "")}</p>${pasosSim(h.pasos)}${promptSim(h)}</div>
+    </article>`).join("") || '<p class="ayuda">El plan no trae historias.</p>';
   const a = d.anuncio;
-  if (a) promptsSim.anuncio = a.prompt;
   $("#sim-anuncio").innerHTML = a ? `
-    <article class="sim-tarjeta">
+    <article class="sim-tarjeta" data-sim="anuncio">
       <div class="sim-ig"><div class="sim-ig-cab"><span class="vp-logo">S</span><strong>solvatek.cl</strong><span class="ayuda">Patrocinado</span></div>
-        ${imagenSim(a.imagen, "sim-img-post", a.prompt, "anuncio")}
+        ${imagenSim(a, "sim-img-post")}
         <p class="sim-caption">${escaparHtml(a.texto || "")}</p><div class="vp-ad-pie"><strong>${escaparHtml(a.titular || "")}</strong><span class="vp-ad-cta">Enviar WhatsApp</span></div></div>
-      <div class="sim-detalle"><h4>${escaparHtml(a.tema)}</h4>${pasosSim(a.pasos)}</div>
-    </article>` : '<p class="ayuda">No hay anuncio en el plan de esta semana.</p>';
+      <div class="sim-detalle"><h4>${escaparHtml(a.tema)}</h4>${pasosSim(a.pasos)}${promptSim(a)}</div>
+    </article>` : '<p class="ayuda">El plan no trae anuncio.</p>';
   $("#sim-respuestas").innerHTML = `<div class="sim-comentarios">${d.respuestas.map((r) => `
     <div class="sim-comentario"><p><strong>@${escaparHtml(r.usuario)}</strong> ${escaparHtml(r.texto)} <span class="chip">${escaparHtml(r.clase)}</span></p>
       <p class="ayuda">${escaparHtml(r.accion)}</p>
       ${r.respuesta ? `<p class="sim-respuesta"><strong>solvatek.cl</strong> ${escaparHtml(r.respuesta)}</p>` : ""}</div>`).join("")}</div>`;
 }
+const piezasSim = (d) => [...d.posts, ...d.historias, ...(d.anuncio ? [d.anuncio] : [])];
+// La pieza actualizada reemplaza a la anterior (así desaparece «pendiente»).
+function reemplazarPiezaSim(pieza) {
+  if (simulacion.anuncio && simulacion.anuncio.clave === pieza.clave) { simulacion.anuncio = pieza; return; }
+  for (const lista of [simulacion.posts, simulacion.historias]) {
+    const i = lista.findIndex((p) => p.clave === pieza.clave);
+    if (i >= 0) lista[i] = pieza;
+  }
+}
+// Entrar a la pestaña solo muestra la última simulación guardada.
 async function cargarSimulador() {
-  $("#info-simulador").textContent = "Simulando…";
-  try { simulacion = await api("/api/simulador"); } catch { $("#info-simulador").textContent = "No se pudo simular."; return; }
+  if (simulando) return;
+  try { simulacion = (await api("/api/simulador")).simulacion; } catch { $("#info-simulador").textContent = "No se pudo leer la última simulación."; return; }
   pintarSimulador();
 }
-$("#btn-simular").addEventListener("click", cargarSimulador);
-document.addEventListener("click", async (e) => {
-  const b = e.target.closest("[data-sim-generar]");
-  if (!b) return;
-  const clave = b.dataset.simGenerar;
-  if (!confirm("Esto genera 1 imagen con Gemini (tiene costo) solo para ver cómo quedaría. No se guarda en la cola ni se publica. ¿Generar?")) return;
-  b.disabled = true;
-  b.textContent = "Generando…";
+async function correrSimulacion() {
+  if (simulando) return;
+  if (!confirm("Se arma una semana nueva con el plan de producción y el Diseñador genera sus imágenes de verdad con Gemini (cada imagen tiene costo; normalmente entre 4 y 7). Nada se publica ni se envía a Meta. ¿Simular?")) return;
+  const btn = $("#btn-simular");
+  simulando = true;
+  btn.disabled = true;
+  $("#info-simulador").textContent = "Armando la semana…";
   try {
-    const r = await fetch("/api/gemini/probar-imagen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt: promptsSim[clave] }) });
+    const r = await fetch("/api/simulador/nueva", { method: "POST" });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok || !d.ok) throw new Error(d.error || "no se pudo");
-    const img = document.querySelector(`[data-sim-img="${clave}"]`);
-    img.src = `data:${d.mime || "image/png"};base64,${d.imagen}`;
-    img.classList.remove("oculto");
-    b.remove();
-  } catch (err) { b.disabled = false; b.textContent = "No se pudo: " + err.message + ". Reintentar"; }
-});
+    if (!r.ok || !d.ok) throw new Error(d.error || "HTTP " + r.status);
+    simulacion = d.simulacion;
+    pintarSimulador();
+    const pendientes = piezasSim(simulacion).filter((p) => p.imagenPendiente);
+    for (let i = 0; i < pendientes.length; i++) {
+      $("#info-simulador").textContent = `Generando imagen ${i + 1} de ${pendientes.length}…`;
+      try {
+        const ri = await fetch("/api/simulador/imagen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clave: pendientes[i].clave }) });
+        const di = await ri.json().catch(() => ({}));
+        if (di.pieza) reemplazarPiezaSim(di.pieza);
+      } catch (err) { reportarError("Simulador: no se pudo generar una imagen", String(err && err.message), "/api/simulador/imagen"); }
+      pintarSimulador();
+    }
+  } catch (err) {
+    $("#info-simulador").textContent = "No se pudo simular: " + err.message;
+    return;
+  } finally {
+    simulando = false;
+    btn.disabled = false;
+  }
+  pintarSimulador();
+}
+$("#btn-simular").addEventListener("click", correrSimulacion);

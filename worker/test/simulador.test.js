@@ -1,6 +1,6 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import worker from "../src/index.js";
+import worker, { simularProduccion } from "../src/index.js";
 import { simularRespuestas, COMENTARIOS_DE_PRUEBA } from "../src/simulador.js";
 import { _vaciarMemoria, almacenMemoria } from "../src/almacen.js";
 import { _vaciarErrores } from "../src/errores.js";
@@ -30,35 +30,48 @@ test("Simulador: respeta el tope de respuestas del día", () => {
   assert.ok(r.some((x) => /tope de 1/.test(x.accion)));
 });
 
-test("Simulador: arma posts, historias y anuncio de la semana sin llamar a Meta ni a Gemini", async () => {
-  const { CONTROL } = kvDe({ "clave:instagram": "EAA-token-de-prueba-123456" });
-  const env = { CONTROL };
+test("Simulador: entrar no simula; cada botón arma una semana distinta y genera sus imágenes sin publicar nada", async () => {
+  const { CONTROL, kv } = kvDe();
+  const motores = [];
+  // Motor de imágenes de mentira (respaldo FLUX): devuelve un JPEG.
+  const env = { CONTROL, AI: { run: async (_m, o) => { motores.push(o.prompt); return { image: "/9j/4AAQ" }; } } };
   const original = globalThis.fetch;
-  let llamadas = 0;
-  globalThis.fetch = async () => { llamadas++; return new Response("{}"); };
+  let llamadasMeta = 0;
+  globalThis.fetch = async () => { llamadasMeta++; return new Response("{}"); };
   try {
     await worker.fetch(new Request("http://local/api/pausa", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pausar: true }) }), env);
-    const res = await worker.fetch(new Request("http://local/api/simulador"), env);
-    assert.equal(res.status, 200);
-    const d = await res.json();
-    assert.ok(d.posts.length > 0, "hay posts");
-    assert.ok(d.historias.length > 0, "hay historias");
-    assert.ok(d.anuncio, "hay anuncio");
-    for (const p of d.posts) {
-      assert.ok(p.caption && p.caption.length > 0, "caption armado como en producción");
-      assert.ok(p.prompt, "sin imagen todavía, trae el prompt de Gemini");
-      assert.ok(p.pasos.some(([quien]) => quien === "Sale de verdad"));
+    const vacia = await (await worker.fetch(new Request("http://local/api/simulador"), env)).json();
+    assert.equal(vacia.simulacion, null, "entrar a la pestaña no simula");
+
+    const nueva = async () => (await (await worker.fetch(new Request("http://local/api/simulador/nueva", { method: "POST" }), env)).json()).simulacion;
+    const s1 = await nueva();
+    assert.ok(s1.posts.length > 0 && s1.historias.length > 0 && s1.anuncio, "posts, historias y anuncio");
+    assert.equal(s1.pausado, true);
+    const pendientes = [...s1.posts, ...s1.historias, s1.anuncio].filter((p) => p.imagenPendiente);
+    assert.ok(pendientes.length >= 4, "historias y anuncio esperan imagen nueva");
+    for (const p of pendientes) {
+      const r = await (await worker.fetch(new Request("http://local/api/simulador/imagen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clave: p.clave }) }), env)).json();
+      assert.ok(r.ok, JSON.stringify(r));
+      assert.match(r.pieza.imagen, /^\/media\/sim-/);
+      assert.equal(r.pieza.pasos.find(([q]) => q.startsWith("Diseñador"))[2], true);
+      assert.match(r.pieza.pasos.find(([q]) => q === "Publicador: formato")[1], /JPEG, sale tal cual/);
+      const img = await worker.fetch(new Request("http://local" + r.pieza.imagen), env);
+      assert.equal(img.status, 200);
     }
-    // Con el sistema en pausa, el simulador lo dice y nada sale.
-    assert.equal(d.pausado, true);
-    assert.match(d.posts[0].pasos.at(-1)[1], /pausa/);
-    assert.equal(d.respuestas.length, COMENTARIOS_DE_PRUEBA.length);
-    assert.equal(llamadas, 0, "no se llamó a ninguna API externa");
+    assert.equal(motores.length, pendientes.length, "una imagen por pieza, con el prompt de producción");
+    const guardada = (await (await worker.fetch(new Request("http://local/api/simulador"), env)).json()).simulacion;
+    assert.equal(guardada.id, s1.id);
+    assert.ok([...guardada.posts, ...guardada.historias, guardada.anuncio].every((p) => !p.imagenPendiente));
+
+    const s2 = await nueva();
+    assert.notEqual(s2.semana, s1.semana, "otra semana del plan");
+    assert.notDeepEqual(s2.posts.map((p) => p.tema), s1.posts.map((p) => p.tema), "otros temas");
+    assert.ok(![...kv.keys()].some((k) => k.startsWith("imagen:sim-" + s1.id)), "las imágenes de la simulación anterior se borran");
+    assert.equal(llamadasMeta, 0, "no se llamó a Meta ni a Gemini");
   } finally {
     globalThis.fetch = original;
   }
 });
-
 
 test("Simulador: un carrusel ya publicado cuenta como repetido, la cola vieja sin historias usa el plan, y la ruta vieja de imagen funciona", async () => {
   const { CONTROL, kv } = kvDe();
@@ -74,7 +87,8 @@ test("Simulador: un carrusel ya publicado cuenta como repetido, la cola vieja si
   await almacenMemoria.guardarTrabajos(trabajos.map((t) => (t.id === post.id ? { ...t, estado: "publicado" } : t.id === pieza.id ? { ...t, imagen: "api/imagen/" + t.id } : t)), { reemplazar: true });
   kv.set("imagen:" + pieza.id, JSON.stringify({ mime: "image/jpeg", data: "/9j/4AAQ" }));
   kv.set("metricas:historial", JSON.stringify([{ trabajoId: "t5", fechaISO: new Date(Date.now() - 864e5).toISOString(), tema: post.tema, formato: "carrusel", mediaId: "1", link: "https://www.instagram.com/solvatek.cl/" }]));
-  const d = await (await worker.fetch(new Request("http://local/api/simulador"), env)).json();
+  await worker.fetch(new Request("http://local/api/estado"), env); // la cola se relee desde el almacén
+  const d = await simularProduccion(env);
   const p = d.posts.find((x) => x.tema === post.tema);
   const paso = (nombre) => p.pasos.find(([q]) => q === nombre);
   assert.match(paso("Ya publicado")[1], /salió 1 vez/);
