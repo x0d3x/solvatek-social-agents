@@ -54,7 +54,7 @@ Algunos textos «qué aplica» del panel no reflejan todavía el comportamiento
 nuevo (por ejemplo, Interacción dice «tandas confirmadas por ti», pero el
 código responde comentarios automáticamente). Problema conocido.
 
-## Pausa por agente y «Trabaja con» (en `main` desde 2026-12-04, sin desplegar al cerrar este documento)
+## Pausa por agente y «Trabaja con» (desplegado el 2026-12-05 en `6a61a5b0`; Publicidad en pausa en producción)
 
 - Cada agente se puede pausar o reanudar desde su detalle en el panel (KV
   `agentes_pausados`). Un agente pausado no avanza su trabajo; el resto
