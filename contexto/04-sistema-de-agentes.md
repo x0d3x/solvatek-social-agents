@@ -21,10 +21,10 @@ producción por la API de Cloudflare el 2026-12-04.
 
 ## Roster
 
-HECHO en `main` (2026-12-05, sin desplegar todavía): **20 agentes**: los 17
+HECHO y desplegado (2026-12-05, versión `41e55113`): **20 agentes**: los 17
 de abajo más **Casos de éxito**, **Correo** (DESHABILITADO) y **WhatsApp**
 (DESHABILITADO), según las reglas B.8 y el roster pedido (Licitaciones salió
-por pedido de Carlos, PR #15). La versión desplegada tiene 17.
+por pedido de Carlos, PR #15).
 
 | Agente | Zona | Qué hace | Qué aplica (texto del panel) |
 |---|---|---|---|
@@ -115,8 +115,8 @@ orgánico es automático y que Interacción responde comentarios sola.
 9. Tras publicar: se guardan enlace e ids, se borra la imagen generada y se
    anota en `metricas:historial` para que Métricas la mida.
 
-HECHO en `main` (2026-12-05, sin desplegar todavía): la regla B.1 se cumple en
-el código; la versión desplegada aún exige aprobación hasta el próximo despliegue.
+HECHO y desplegado (2026-12-05, versión `41e55113`): la regla B.1 se cumple.
+El sistema y los 20 agentes quedaron EN PAUSA por orden de Carlos.
 
 ## Motores de imagen
 
@@ -125,8 +125,7 @@ el código; la versión desplegada aún exige aprobación hasta el próximo desp
   Gemini es cero: sin facturación responde 429.
 - Respaldo: FLUX.1 schnell de Cloudflare (binding `AI`, sin clave), solo si
   Gemini falla o no hay API.
-- La versión desplegada `cd5d32b7` todavía usa FLUX primero hasta el próximo
-  despliegue.
+- Desplegado en `41e55113` (2026-12-05).
   Facturación de Gemini: «sin verificar» si quedó activa.
 - Estado en producción: «sin verificar» que FLUX genere bien. El registro de
   errores de la versión anterior (KV `errores`, 2026-12-04 21:30–22:30 UTC)
