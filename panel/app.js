@@ -1536,7 +1536,7 @@ function pintarSimulador() {
         <p class="sim-caption"><strong>solvatek.cl</strong> ${escaparHtml(p.caption).replace(/\n/g, "<br>")}</p></div>
       <div class="sim-detalle"><h4>${escaparHtml(p.tema)}</h4><p class="ayuda">Titular en la imagen: «${escaparHtml(p.titular || "")}» · keyword: ${escaparHtml(p.keyword || "—")}</p>${pasosSim(p.pasos)}</div>
     </article>`; }).join("") || '<p class="ayuda">No hay posts en el plan de esta semana.</p>';
-  $("#sim-historias").innerHTML = d.historias.map((h, n) => { promptsSim["historia" + n] = h.prompt; return `
+  $("#sim-historias").innerHTML = (d.historiasDelPlan ? '<p class="ayuda">La cola de esta semana se creó antes de que existiera el agente Historias, así que no tiene historias. Estas son las que arma el plan de cada lunes: así saldrán desde la próxima semana.</p>' : "") + d.historias.map((h, n) => { promptsSim["historia" + n] = h.prompt; return `
     <article class="sim-tarjeta">
       <div class="sim-historia">${imagenSim(h.imagen, "sim-img-historia", h.prompt, "historia" + n)}<div class="sim-historia-cab"><span class="vp-logo">S</span> solvatek.cl</div></div>
       <div class="sim-detalle"><h4>${escaparHtml(h.tema)}</h4><p class="ayuda">Frase en la imagen: «${escaparHtml(h.frase || "")}»</p><p class="ayuda">${escaparHtml(h.encargo || "")}</p>${pasosSim(h.pasos)}</div>

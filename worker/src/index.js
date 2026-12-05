@@ -776,14 +776,31 @@ export async function simularProduccion(env, { ahora = new Date(), baseUrl = "" 
   const control = { historial, posts: cuentaCache && cuentaCache.posts ? cuentaCache.posts : null };
   const publicados = await crearAlmacen(env).hashesPublicados();
   const insDis = await leerInstrucciones(env, "disenador");
-  const imagen = (t) => (t && t.imagen ? (/^https?:/.test(t.imagen) ? t.imagen : "/" + String(t.imagen).replace(/^\//, "")) : null);
-  const fechasPosts = historial.filter((x) => (x.formato || "post") === "post").map((x) => x.fechaISO).filter(Boolean);
+  const imagen = (t) => (t && t.imagen ? (/^https?:/.test(t.imagen) ? t.imagen : "/" + String(t.imagen).replace(/^\//, "").replace(/^api\/imagen\//, "media/")) : null);
+  const fechasPosts = historial.filter((x) => (x.formato || "post") !== "historia").map((x) => x.fechaISO).filter(Boolean);
   const fechasHistorias = await leerKV(env, "historias:fechas", []);
   const informe = await leerKV(env, "vigia:informe", null);
   const riesgo = informe && informe.nivel === "riesgo" && ahora - new Date(informe.fecha) < VIGIA_VIGENTE_MS;
   const bloqueoGeneral = e.pausado ? "el sistema está en pausa" : pausados.includes("publicador") ? "el Publicador está en pausa" : riesgo ? "el Vigía ve riesgo de bloqueo" : null;
   const grupos = new Map();
   for (const t of trabajos) { if (!grupos.has(t.tema)) grupos.set(t.tema, []); grupos.get(t.tema).push(t); }
+  // Una cola creada antes de que existiera Historias no tiene historias:
+  // se simulan con el plan que arma producción cada lunes.
+  let historiasDelPlan = false;
+  if (!trabajos.some((t) => t.tipo === "publicacion_historia")) {
+    for (const t of crearPlanSemanal(e.semana).filter((x) => String(x.tema).startsWith(PREFIJO_HISTORIA))) {
+      if (!grupos.has(t.tema)) grupos.set(t.tema, []);
+      grupos.get(t.tema).push(t);
+      historiasDelPlan = true;
+    }
+  }
+  // Lo ya publicado: estado en la cola y link del historial de Métricas.
+  const pasoPublicado = (post, tema, formato) => {
+    if (post.estado !== "publicado") return null;
+    const real = historial.filter((x) => x.tema === tema && (formato === "historia" ? x.formato === "historia" : x.formato !== "historia"));
+    if (real.length) return ["Ya publicado", `salió ${real.length} vez/veces (${real.map((x) => String(x.fechaISO).slice(0, 16).replace("T", " ") + " UTC" + (x.link ? " · " + x.link : "")).join("; ")})`, true];
+    return ["Ya publicado", "la cola lo marca publicado, pero no está en el historial de Métricas ni tiene link: lo marcó una versión anterior sin subirlo a Meta", false];
+  };
   // Formato de la imagen: Instagram solo publica JPEG; lo demás se convierte al publicar.
   const pasoFormato = async (pieza) => {
     const src = imagen(pieza);
@@ -811,6 +828,7 @@ export async function simularProduccion(env, { ahora = new Date(), baseUrl = "" 
       tema, estado: post.estado, imagen: imagen(pieza), titular: pieza.detalle, copy: copy.detalle, hashtags: copy.hashtags || [], keyword: seo.detalle, caption: construirCaption(ficha),
       prompt: imagen(pieza) ? null : promptPost(pieza, insDis),
       pasos: [
+        ...[pasoPublicado(post, tema, "post")].filter(Boolean),
         ["Diseñador: imagen", imagen(pieza) ? "lista" : "la generaría Gemini con el prompt de abajo", !!imagen(pieza) || null],
         ["Redactor: texto", copy.detalle ? "listo" : "falta", !!copy.detalle],
         ["SEO: keyword", seo.detalle || "falta", !!seo.detalle],
@@ -859,7 +877,7 @@ export async function simularProduccion(env, { ahora = new Date(), baseUrl = "" 
   }
 
   return {
-    ok: true, semana: e.semana, fecha: ahora.toISOString(), pausado: !!e.pausado, vigia: informe,
+    ok: true, semana: e.semana, fecha: ahora.toISOString(), pausado: !!e.pausado, vigia: informe, historiasDelPlan,
     posts, historias, anuncio,
     respuestas: simularRespuestas(undefined, { tope: Math.min(TOPE_COMENTARIOS_DIA, config.interaccion.maxComentariosDia) }),
   };
@@ -912,7 +930,9 @@ async function controlAntesDePublicar(env, { token, fetchFn, ahora, soloRiesgo =
 // 7 días (historial) o, para posts, si su texto ya está en la cuenta.
 function repetidoEnCuenta(f, control, formato) {
   const hace7 = Date.now() - 7 * 864e5;
-  const previo = (control.historial || []).find((x) => (x.formato || "post") === formato && x.tema === f.tema && !x.noExiste && new Date(x.fechaISO || 0).getTime() > hace7);
+  // Un carrusel es un post del feed: cuenta igual que un post.
+  const familia = (x) => (x === "historia" ? "historia" : "post");
+  const previo = (control.historial || []).find((x) => familia(x.formato || "post") === familia(formato) && x.tema === f.tema && !x.noExiste && new Date(x.fechaISO || 0).getTime() > hace7);
   if (previo) return { bloquear: true, texto: `repetido: ${formato === "historia" ? "una historia" : "un post"} de «${f.tema}» ya salió el ${String(previo.fechaISO || "").slice(0, 10)}` };
   if (formato === "post" && control.posts) {
     const igual = yaPublicadoEnCuenta(construirCaption(f), control.posts);
@@ -1190,7 +1210,9 @@ const worker = {
       });
     }
     // Imágenes de las piezas: públicas, porque Meta las descarga al publicar.
-    const media = ruta.match(/^\/media\/([^/]+)$/);
+    // «/api/imagen/<id>» es la ruta de la versión anterior (piezas de la
+    // semana del 2026-11-30 la tienen guardada en la cola).
+    const media = ruta.match(/^\/(?:media|api\/imagen)\/([^/]+)$/);
     if (media && request.method === "GET") {
       const id = decodeURIComponent(media[1]);
       const d = id.includes("..") ? null : await leerImagen(env, id);
