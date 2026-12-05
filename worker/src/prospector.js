@@ -265,7 +265,7 @@ export async function buscarProspectos({ clave, fetchFn, consultas = null, fecha
   return fichas;
 }
 
-// --- Seguimiento de prospectos (CRM) y lista para seguir a mano ---
+// --- Seguimiento de prospectos (CRM) ---
 export const ESTADOS_CRM = ["nuevo", "contactado", "respondio", "reunion", "descartado"];
 export function fijarEstadoProspecto(prospectos, placeId, nuevoEstado, ahora = new Date()) {
   const p = (prospectos || []).find((x) => x.placeId === placeId);
@@ -281,19 +281,6 @@ export function seguimientosPendientes(prospectos, ahora = new Date()) {
   return (prospectos || [])
     .filter((p) => p.estadoCRM === "contactado" && p.estadoCRMFecha && ahora.getTime() - Date.parse(p.estadoCRMFecha) >= tresDias)
     .map((p) => ({ placeId: p.placeId, nombre: p.nombre, diasSinRespuesta: Math.floor((ahora.getTime() - Date.parse(p.estadoCRMFecha)) / 864e5) }));
-}
-// La API oficial no permite seguir cuentas: esta lista se sigue a mano, en tandas.
-export const REGLAS_CRECIMIENTO = { techoDiario: 50, ritmoPorHora: 10, porTanda: 10, unfollowSistematico: false };
-export function construirListaSeguir(prospectos = []) {
-  const vistos = new Set();
-  const lista = [];
-  for (const p of prospectos) {
-    const cuenta = String(p.instagram || "").replace(/^@/, "").trim();
-    if (!cuenta || vistos.has(cuenta.toLowerCase())) continue;
-    vistos.add(cuenta.toLowerCase());
-    lista.push({ cuenta, rubro: p.rubro || "", motivo: `Prospecto: ${p.nombre || cuenta} — se le ofrece ${p.ofertaTexto || "los servicios de Solvatek"}`, enlace: `https://www.instagram.com/${encodeURIComponent(cuenta)}/` });
-  }
-  return lista;
 }
 // Al guardar una nueva búsqueda se conserva el estado CRM de los ya conocidos.
 export function fusionarProspectos(anteriores = [], fichas = []) {

@@ -18,9 +18,9 @@ export const AGENTES = [
   { id: "publicador", nombre: "Publicador", zona: "Publicación", rol: "Cola y publicación vía API oficial de Meta",
     resumen: "Es el inspector final: publica automáticamente en Instagram @solvatek.cl y la Página de Facebook, vía la API oficial de Meta, solo las piezas que pasan todas sus verificaciones, y registra cada publicación.",
     aplica: "Verifica Guardián, texto, imagen con texto y paleta de marca, anti-duplicados, token e Instagram conectado. Respeta los intervalos: máximo 2 posts al día, mínimo 4 horas entre posts, solo entre 09:00 y 21:00; si Meta marca límite se pausa 24 horas. Si retiene una pieza pide otra imagen, hasta 3 generaciones; si la tercera no pasa queda bloqueada con el motivo en Errores." },
-  { id: "crecimiento", nombre: "Crecimiento", zona: "Ventas", rol: "Recolecta posibles clientes en Google Maps, la web, Instagram y Facebook",
-    resumen: "Busca negocios y pymes que podrían ser clientes de Solvatek: en Google Maps (con su API oficial), en buscadores web y en perfiles públicos de Instagram y Facebook. Junta nombre, rubro, ubicación, contacto público y su sitio web si lo tiene.",
-    aplica: "Entrega cada semana la lista recolectada al Prospector, sin juzgarla. En Instagram y Facebook solo lee datos públicos de cuentas de empresa: la API de Meta no permite buscar perfiles ni leer seguidores, así que las cuentas que siguen a la competencia las pegas tú en la pestaña Prospectos y las sigues a mano, respetando los topes de Configuración. No contacta ni sigue a nadie." },
+  { id: "crecimiento", nombre: "Crecimiento", zona: "Ventas", rol: "Recolecta posibles clientes en Google Maps",
+    resumen: "Busca negocios y pymes que podrían ser clientes de Solvatek en Google Maps (con su API oficial). Junta nombre, rubro, ubicación, contacto público y su sitio web si lo tiene.",
+    aplica: "Entrega cada semana la lista recolectada al Prospector, sin juzgarla. No analiza perfiles de Instagram o Facebook, no lee seguidores y no sigue a nadie: eso lo haces tú a mano (pestaña Prospectos). No contacta a nadie." },
   { id: "prospector", nombre: "Prospector", zona: "Ventas", rol: "Analiza lo recolectado y decide si es viable",
     resumen: "Revisa cada negocio que trae Crecimiento y decide si es un prospecto viable: sin sitio web, o con un sitio caído, desactualizado, con errores o que no se ve bien en celular.",
     aplica: "Por prospecto entrega: viable o no viable, la evidencia (sin web, web caída, años sin actualizar, errores), un puntaje por potencial y un pitch por rubro listo para WhatsApp. Nadie es contactado sin tu aprobación." },
@@ -39,6 +39,9 @@ export const AGENTES = [
   { id: "historias", nombre: "Historias", zona: "Publicación", rol: "Planifica y encarga las historias de Instagram",
     resumen: "Arma las historias de Instagram de la semana: una por cada tema del plan. Le encarga al Diseñador una pieza vertical 9:16 con una frase corta, la paleta de marca y el rubro de Solvatek, igual que Publicidad le encarga la pieza del anuncio.",
     aplica: "Su regla de diseño: 1080×1920, fondo negro #171310 con acentos naranjo #FF5C00 y texto blanco, una frase de máximo 60 caracteres dentro de la imagen, una bajada con el servicio y solvatek.cl, y las zonas de arriba y abajo libres para la interfaz de Instagram. El Guardián la revisa y el Publicador la sube como historia, sin esperar tu aprobación (es contenido orgánico), máximo una al día y en el horario de Configuración." },
+  { id: "vigia", nombre: "Vigía", zona: "Datos", rol: "Cuenta lo publicado y avisa el riesgo de bloqueo",
+    resumen: "Revisa cada 30 minutos lo que está publicado en Instagram @solvatek.cl y en la Página de Facebook, también lo que subes a mano: cuenta posts, historias, comentarios y respuestas, y el cupo de publicación de la API de Meta.",
+    aplica: "Compara esos números con los topes de Configuración y avisa en Analíticas y en Errores cuando hay riesgo de bloqueo (muchos posts seguidos, posts repetidos, demasiadas historias, cupo de la API alto). Con riesgo, el Publicador espera. Solo lee: no publica ni borra nada." },
   { id: "guardian", nombre: "Guardián", zona: "Datos", rol: "QA final de marca y de datos",
     resumen: "La revisión de calidad antes de que una pieza pase al Publicador (o, si es un anuncio, a tus Aprobaciones): ortografía, tono de marca, y datos duros correctos (precios, teléfono, WhatsApp, URL, paleta y logo).",
     aplica: "Bloquea lo que tenga promesas falsas, servicios que Solvatek no ofrece, datos incorrectos o cualquier marca de contenido generado. También vigila los topes anti-baneo del Publicador y de Crecimiento." },
@@ -49,7 +52,7 @@ export const AGENTES = [
     resumen: "Diseña los posts en formato carrusel: historias de 4 a 7 láminas con gancho, desarrollo y cierre con llamado a WhatsApp, en la misma identidad de marca que usa el Diseñador.",
     aplica: "Produce la secuencia completa de láminas en 1080×1350 lista para componer con la plantilla, con el texto de cada lámina revisado por el Redactor y el Guardián. Una idea por carrusel." },
   { id: "enriquecedor", nombre: "Enriquecedor", zona: "Ventas", rol: "Completa los datos de cada prospecto",
-    resumen: "Toma los negocios que el Prospector marca como viables y completa su ficha desde fuentes públicas: teléfono, WhatsApp, Instagram, correo, sitio web y nombre del dueño o encargado.",
+    resumen: "Toma los negocios que el Prospector marca como viables y completa su ficha desde Google Maps y la web pública del negocio: teléfono, WhatsApp, correo, sitio web y el Instagram que aparezca en su web. No revisa perfiles de Instagram ni Facebook.",
     aplica: "Devuelve la ficha lista para contactar, con la fuente de cada dato. Sin datos inventados: lo que no se puede verificar queda vacío y marcado como faltante." },
   { id: "interaccion", nombre: "Interacción", zona: "Ventas", rol: "Responde comentarios automáticamente",
     resumen: "Responde automáticamente los comentarios de los posts de Solvatek en Instagram, con textos revisados en el tono de marca.",
@@ -75,17 +78,18 @@ const APIS_AGENTE = {
   redactor: { apis: [["gemini", "redactar copys, títulos y hashtags"]] },
   seo: { apis: [] },
   publicador: { apis: [["instagram", "publicar los posts que pasan la inspección final"], ["facebook", "publicar en la Página"]] },
-  crecimiento: { apis: [["google-maps", "buscar negocios por rubro y zona"], ["instagram", "datos públicos de cuentas de empresa (Meta no entrega listas de seguidores)"], ["facebook", "datos públicos de Páginas (Meta no entrega listas de seguidores)"]] },
+  crecimiento: { apis: [["google-maps", "buscar negocios por rubro y zona"]] },
   prospector: { apis: [["google-maps", "datos del negocio y su sitio web"]] },
   atencion: { apis: [["instagram", "leer y responder DMs y comentarios"], ["facebook", "mensajes de la Página"]] },
   metricas: { apis: [["instagram", "insights: alcance, seguidores, mejores posts"], ["facebook", "insights de la Página"], ["gmail", "enviar el informe semanal"]] },
   "analista-ads": { apis: [["meta-ads", "gasto, leads y resultados por campaña"]] },
   publicidad: { apis: [["meta-ads", "crear campañas en pausa"], ["gemini", "la pieza del anuncio que genera el Diseñador por su encargo"]] },
   guardian: { apis: [] },
+  vigia: { apis: [["instagram", "leer los posts, historias y el cupo de publicación de @solvatek.cl"], ["facebook", "leer los posts de la Página"]] },
   historias: { apis: [["gemini", "la pieza vertical de la historia que genera el Diseñador por su encargo"], ["instagram", "el Publicador sube la historia"]] },
   tendencias: { apis: [], sinConector: "Búsqueda pública en Google, Instagram y TikTok: hoy no hay una API conectada para esto." },
   carruseles: { apis: [["gemini", "generar las láminas del carrusel"]] },
-  enriquecedor: { apis: [["google-maps", "teléfono, sitio y dirección del negocio"], ["instagram", "perfil público del negocio"]] },
+  enriquecedor: { apis: [["google-maps", "teléfono, sitio y dirección del negocio"]] },
   interaccion: { apis: [["instagram", "comentar y responder historias"]] },
   reputacion: { apis: [], sinConector: "Google Business Profile (reseñas): necesita autorización de Google y todavía no está en Conectores." },
   "casos-de-exito": { apis: [] },
@@ -99,17 +103,18 @@ const TRABAJA_CON = {
   redactor: [["disenador", "escribe el copy de su pieza"], ["seo", "ajusta el texto a la keyword"], ["publicidad", "escribe el texto del anuncio"], ["carruseles", "escribe el texto de las láminas"], ["guardian", "revisa sus textos"]],
   seo: [["redactor", "revisa su copy contra la keyword"], ["guardian", "le pasa el borrador revisado"]],
   publicador: [["guardian", "publica solo lo que pasó la revisión"], ["disenador", "le pide otra imagen si la pieza no pasa"], ["metricas", "le deja cada publicación para medirla"], ["interaccion", "le deja los posts publicados para responder comentarios"]],
-  crecimiento: [["prospector", "le entrega los negocios encontrados"], ["enriquecedor", "le pasa los Instagram para la lista de seguir"]],
+  crecimiento: [["prospector", "le entrega los negocios encontrados"]],
   prospector: [["crecimiento", "recibe los negocios encontrados"], ["enriquecedor", "completa la ficha de cada prospecto viable"]],
   atencion: [["interaccion", "recibe las consultas que llegan por comentarios"], ["reputacion", "coordina las respuestas públicas"], ["guardian", "revisa sus borradores"]],
   metricas: [["publicador", "mide cada publicación real"], ["orquestador", "le entrega el informe semanal"], ["analista-ads", "comparte los resultados de los anuncios"]],
   "analista-ads": [["publicidad", "valida el costo–beneficio de sus campañas"], ["metricas", "usa los resultados medidos"]],
+  vigia: [["publicador", "le avisa cuando hay riesgo de bloqueo para que espere"], ["interaccion", "cuenta sus respuestas a comentarios"], ["metricas", "comparte lo que lee de la cuenta"]],
   historias: [["orquestador", "recibe los temas de la semana"], ["disenador", "le encarga la pieza vertical de cada historia"], ["guardian", "revisa la historia"], ["publicador", "sube la historia a Instagram"]],
   publicidad: [["disenador", "le encarga la pieza llamativa del anuncio"], ["redactor", "escribe el texto del anuncio"], ["guardian", "revisa calidad y contexto del anuncio"], ["analista-ads", "valida el costo–beneficio"]],
   guardian: [["disenador", "revisa sus piezas"], ["redactor", "revisa sus textos"], ["seo", "revisa el borrador final"], ["publicidad", "revisa el anuncio"], ["historias", "revisa las historias"], ["carruseles", "revisa las láminas"], ["publicador", "vigila sus topes"]],
   tendencias: [["orquestador", "le propone los temas de la semana"], ["redactor", "le pasa ideas para los textos"]],
   carruseles: [["redactor", "escribe el texto de las láminas"], ["guardian", "revisa las láminas"]],
-  enriquecedor: [["prospector", "completa las fichas de los prospectos viables"], ["crecimiento", "recibe los Instagram encontrados"]],
+  enriquecedor: [["prospector", "completa las fichas de los prospectos viables"]],
   interaccion: [["publicador", "responde comentarios de lo publicado"], ["atencion", "le deriva las consultas"], ["guardian", "usa textos revisados"]],
   reputacion: [["atencion", "coordina las respuestas públicas"], ["guardian", "revisa sus respuestas"], ["casos-de-exito", "recibe la lista de clientes entregados para pedir reseñas"]],
   "casos-de-exito": [["redactor", "le pasa casos reales para los textos"], ["reputacion", "le entrega la lista de clientes entregados"], ["guardian", "revisa que todo sea real y sin promesas falsas"]],
@@ -319,8 +324,15 @@ export const PREFIJO_HISTORIA = "Historia · ";
 export const MAX_FRASE_HISTORIA = 60;
 // Frase corta de la historia: la pregunta del anuncio del tema, que ya está
 // escrita para detener el scroll.
+// Si es larga se corta en una pausa natural o en una palabra completa.
 export function fraseHistoria(tema) {
-  return (tema.historia || (tema.anuncio && tema.anuncio.titular) || tema.titular).slice(0, MAX_FRASE_HISTORIA);
+  const base = String(tema.historia || (tema.anuncio && tema.anuncio.titular) || tema.titular).trim();
+  if (base.length <= MAX_FRASE_HISTORIA) return base;
+  for (const corte of [/\s*[(:;—]\s*/, /\s*,\s*/]) {
+    const pausa = base.split(corte)[0];
+    if (pausa.length >= 15 && pausa.length <= MAX_FRASE_HISTORIA) return pausa;
+  }
+  return base.slice(0, MAX_FRASE_HISTORIA - 1).replace(/\s+\S*$/, "") + "…";
 }
 // Encargo de Historias al Diseñador (la regla de diseño de las historias).
 export function encargoHistoria(tema) {
@@ -372,7 +384,7 @@ export function crearPlanSemanal(fechaISO = inicioSemana(), { temasGanadores = [
   trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "guardian", tipo: "revision_anuncio", estado: "en_cola", detalle: "Calidad y contexto del anuncio", ...baseAd });
   trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "publicidad", tipo: "campana", estado: "en_cola", detalle: "Campaña de Meta Ads con esta pieza, creada EN PAUSA: activarla o darle presupuesto es decisión tuya", ...baseAd });
   // Trabajos fijos de la semana
-  trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "crecimiento", tipo: "recoleccion_prospectos", estado: "trabajando", detalle: "Recolectar negocios de Chile y el extranjero en Google Maps, la web, Instagram y Facebook", semana: fechaISO, tema: "Prospección", hash: hashContenido("recoleccion|" + fechaISO) });
+  trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "crecimiento", tipo: "recoleccion_prospectos", estado: "trabajando", detalle: "Recolectar negocios de Chile y el extranjero en Google Maps", semana: fechaISO, tema: "Prospección", hash: hashContenido("recoleccion|" + fechaISO) });
   trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "prospector", tipo: "analisis_prospectos", estado: "en_cola", detalle: "Analizar lo recolectado: sin web o con web caída, desactualizada o con errores = viable", semana: fechaISO, tema: "Prospección", hash: hashContenido("prospeccion|" + fechaISO) });
   trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "metricas", tipo: "informe_semanal", estado: "en_cola", detalle: "Informe semanal: alcance, seguidores y mejores posts", semana: fechaISO, tema: "Informe", hash: hashContenido("informe|" + fechaISO) });
   trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "analista-ads", tipo: "informe_ads", estado: "en_cola", detalle: "Costo–beneficio de Ads: CPL, CPA, ROAS y semáforo", semana: fechaISO, tema: "Ads", hash: hashContenido("ads|" + fechaISO) });

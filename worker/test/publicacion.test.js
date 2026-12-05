@@ -70,7 +70,7 @@ test("con token, el Publicador publica en Instagram y Facebook, guarda el link y
   const { llamadas, fetchFn } = metaFalsa();
   const espera = await ejecutarPublicacion(env, { ahora: NOCHE_SANTIAGO, fetchFn, baseUrl: "https://panel.test" });
   assert.equal(espera.resumen.enEspera, 1, JSON.stringify(espera) + JSON.stringify(await listarErrores({})));
-  assert.equal(llamadas.length, 0);
+  assert.equal(llamadas.filter((l) => l.body).length, 0, "de noche no envía nada a Meta (solo lee la cuenta)");
   assert.match((await api(env, "/api/trabajos")).datos.find((x) => x.id === post.id).esperaIntervalo, /ventana/);
 
   const r = await ejecutarPublicacion(env, { ahora: MEDIODIA_SANTIAGO, fetchFn, baseUrl: "https://panel.test" });
@@ -103,7 +103,7 @@ test("en pausa el Publicador no publica nada", async () => {
   const { llamadas, fetchFn } = metaFalsa();
   const r = await ejecutarPublicacion(env, { ahora: MEDIODIA_SANTIAGO, fetchFn });
   assert.equal(r.omitido, "sistema en pausa");
-  assert.equal(llamadas.length, 0);
+  assert.equal(llamadas.filter((l) => l.body).length, 0, "de noche no envía nada a Meta (solo lee la cuenta)");
 });
 
 test("las imágenes de las piezas se sirven públicas en /media (Meta las descarga)", async () => {

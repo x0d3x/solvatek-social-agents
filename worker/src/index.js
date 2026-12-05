@@ -14,7 +14,11 @@ import { registrarError, listarErrores, borrarErrores } from "./errores.js";
 import { META, PALETA_MARCA, registroVacio, procesarColaPublicacion, promptPiezaMarca, partesFechaSantiago, publicarHistoriaEnMeta } from "./publicacion.js";
 import { temaDeHistoria, PREFIJO_HISTORIA } from "./cola.js";
 import { puedePublicar } from "./config.js";
-import { buscarProspectos, fijarEstadoProspecto, seguimientosPendientes, construirListaSeguir, fusionarProspectos } from "./prospector.js";
+import { leerCuenta, evaluarRiesgo, yaPublicadoEnCuenta } from "./vigia.js";
+import { construirCaption, veredictoPublicador } from "./publicacion.js";
+import { revisarTema, revisarAnuncio, revisarHistoria, CADENA_HISTORIA } from "./cola.js";
+import { simularRespuestas } from "./simulador.js";
+import { buscarProspectos, fijarEstadoProspecto, seguimientosPendientes, fusionarProspectos } from "./prospector.js";
 import { esLinkDePost, registrarEnHistorial, actualizarHistorial, resumenRendimiento, temasGanadores, leerMetricasDePublicaciones, leerSeguidores, leerMediaPropios, leerCompetencia, armarInformeSemanal } from "./metricas.js";
 import { procesarComentarios, TOPE_COMENTARIOS_DIA } from "./interaccion.js";
 import { REDES, ESTADOS_SEGUIDOR, MAX_SEGUIDORES, leerCuentas, agregarSeguidores, seguidosRecientes, claveSeguidor } from "./seguidores.js";
@@ -570,7 +574,6 @@ async function cargarControl(env) {
 // informe del lunes, radar, visitas y contactos del sitio (KV).
 async function cargarCrecimiento(env, e) {
   e.prospectos = await leerKV(env, "prospectos", []);
-  e.listaSeguir = construirListaSeguir(e.prospectos);
   e.seguimientosPendientes = seguimientosPendientes(e.prospectos);
   e.historialMetricas = await leerKV(env, "metricas:historial", []);
   e.rendimiento = resumenRendimiento(e.historialMetricas);
@@ -633,6 +636,22 @@ export async function ejecutarPublicacion(env, { soloId = null, ahora = new Date
   });
   const ig = e.conectores.find((c) => c.id === "instagram");
   const token = ig && ig.desconectado ? null : await tokenMeta(env);
+  if (token) {
+    // Antes de subir: ¿el Vigía ve riesgo de bloqueo? ¿el post ya está en la cuenta?
+    const control = await controlAntesDePublicar(env, { token, fetchFn, ahora });
+    const salen = [];
+    for (const f of fichas) {
+      const original = posts.find((p) => p.id === f.id);
+      const motivo = control.espera || repetidoEnCuenta(f, control, "post");
+      if (!motivo) { salen.push(f); continue; }
+      if (motivo.bloquear) {
+        await almacen.guardarPublicacion({ ...original, estado: "bloqueado", motivoRechazo: "Bloqueado por el Publicador: " + motivo.texto }, "aprobado");
+        await registrarError(env, { origen: "publicador", mensaje: `No se subió «${f.tema}»: ${motivo.texto}` });
+      } else if (original.esperaIntervalo !== motivo.texto) await almacen.guardarPublicacion({ ...original, esperaIntervalo: motivo.texto }, "aprobado");
+    }
+    fichas.splice(0, fichas.length, ...salen);
+    if (!fichas.length) { e.trabajos = await almacen.listarTrabajos(e.semana); return { ok: true, resumen: { publicados: 0, enEspera: posts.length } }; }
+  }
   if (!token) {
     for (const t of posts) if (t.esperaIntervalo !== FALTA_TOKEN) {
       await almacen.guardarPublicacion({ ...t, esperaIntervalo: FALTA_TOKEN }, "aprobado");
@@ -660,6 +679,7 @@ export async function ejecutarPublicacion(env, { soloId = null, ahora = new Date
   let historialCambio = false;
   for (const f of fichas) {
     const original = posts.find((p) => p.id === f.id);
+    if (!original) continue;
     const guardado = { ...original };
     for (const k of ["estado", "imagenUrl", "generaciones", "esperaIntervalo", "publicacionId", "link", "publicacionFacebookId", "linkFacebook", "publicadoEn", "motivoBloqueo"]) {
       if (f[k] === undefined) delete guardado[k];
@@ -683,6 +703,148 @@ export async function ejecutarPublicacion(env, { soloId = null, ahora = new Date
   return { ok: true, resumen };
 }
 
+// --- Simulador de producción (pestaña Simulador) ---
+// Lo que saldría esta semana, con lo mismo que usa producción. No publica,
+// no genera imágenes y no envía nada a Meta.
+export async function simularProduccion(env, { ahora = new Date(), baseUrl = "" } = {}) {
+  const e = getEstado(env);
+  const trabajos = e.trabajos && e.trabajos.length ? e.trabajos : crearPlanSemanal(e.semana);
+  const pausados = await agentesPausados(env);
+  const config = validarConfig((await leerKV(env, "config", null)) || {}).config;
+  const historial = await leerKV(env, "metricas:historial", []);
+  const cuentaCache = await leerKV(env, "vigia:captions", null);
+  const control = { historial, posts: cuentaCache && cuentaCache.posts ? cuentaCache.posts : null };
+  const publicados = await crearAlmacen(env).hashesPublicados();
+  const insDis = await leerInstrucciones(env, "disenador");
+  const imagen = (t) => (t && t.imagen ? (/^https?:/.test(t.imagen) ? t.imagen : "/" + String(t.imagen).replace(/^\//, "")) : null);
+  const fechasPosts = historial.filter((x) => (x.formato || "post") === "post").map((x) => x.fechaISO).filter(Boolean);
+  const fechasHistorias = await leerKV(env, "historias:fechas", []);
+  const informe = await leerKV(env, "vigia:informe", null);
+  const riesgo = informe && informe.nivel === "riesgo" && ahora - new Date(informe.fecha) < VIGIA_VIGENTE_MS;
+  const bloqueoGeneral = e.pausado ? "el sistema está en pausa" : pausados.includes("publicador") ? "el Publicador está en pausa" : riesgo ? "el Vigía ve riesgo de bloqueo" : null;
+  const grupos = new Map();
+  for (const t of trabajos) { if (!grupos.has(t.tema)) grupos.set(t.tema, []); grupos.get(t.tema).push(t); }
+
+  const posts = [];
+  for (const [tema, g] of grupos) {
+    const post = g.find((t) => t.tipo === "publicacion");
+    if (!post) continue;
+    const pieza = g.find((t) => t.tipo === "pieza_imagen") || {}, copy = g.find((t) => t.tipo === "copy") || {}, seo = g.find((t) => t.tipo === "keyword") || {};
+    const ficha = { tema, titular: pieza.detalle, copy: copy.detalle, hashtags: copy.hashtags || [], imagenUrl: imagen(pieza) ? baseUrl + imagen(pieza) : "pendiente", textoEnImagen: pieza.detalle, paleta: [...PALETA_MARCA], hash: post.hash };
+    const qa = revisarTema(g.map((t) => (t.tipo === "pieza_imagen" && !t.imagen ? { ...t, imagen: "pendiente" } : t)), publicados);
+    const ver = veredictoPublicador(ficha, { publicados });
+    const rep = repetidoEnCuenta(ficha, control, "post");
+    const horario = puedePublicar(config, fechasPosts, ahora);
+    posts.push({
+      tema, estado: post.estado, imagen: imagen(pieza), titular: pieza.detalle, copy: copy.detalle, hashtags: copy.hashtags || [], keyword: seo.detalle, caption: construirCaption(ficha),
+      prompt: imagen(pieza) ? null : promptPost(pieza, insDis),
+      pasos: [
+        ["Diseñador: imagen", imagen(pieza) ? "lista" : "la generaría Gemini con el prompt de abajo", !!imagen(pieza) || null],
+        ["Redactor: texto", copy.detalle ? "listo" : "falta", !!copy.detalle],
+        ["SEO: keyword", seo.detalle || "falta", !!seo.detalle],
+        ["Guardián", qa.resumen + (imagen(pieza) ? "" : " (la imagen se revisa cuando exista)"), qa.ok],
+        ["Publicador: veredicto", ver.aprobado ? "aprobado" : ver.motivos.map((m) => m.texto).join("; "), ver.aprobado],
+        ["Publicador: repetido", rep ? rep.texto : control.posts ? "no está en la cuenta ni salió esta semana" : "no está en el historial (los textos de la cuenta se leen cuando corre el Vigía)", !rep],
+        ["Publicador: horario y topes", horario.ok ? "podría salir ahora" : horario.motivo, horario.ok],
+        ["Sale de verdad", bloqueoGeneral ? "no: " + bloqueoGeneral : "sí, en su ventana", !bloqueoGeneral],
+      ],
+    });
+  }
+
+  const historias = [];
+  for (const [tema, g] of grupos) {
+    if (!g.some((t) => t.tipo === "publicacion_historia")) continue;
+    const pieza = g.find((t) => t.tipo === "pieza_historia") || {};
+    const plan = temaDeHistoria(tema) || {};
+    const qa = revisarHistoria(g.map((t) => (t.tipo === "pieza_historia" && !t.imagen ? { ...t, imagen: "pendiente" } : t)), publicados);
+    const rep = repetidoEnCuenta({ tema: plan.tema || tema }, control, "historia");
+    const reglas = { ...config, publicacion: { ...config.publicacion, maxPostsDia: 1, maxPostsSemana: 7, minHorasEntrePosts: 4 } };
+    const horario = puedePublicar(reglas, fechasHistorias, ahora);
+    const bloqueo = bloqueoGeneral || (pausados.includes("historias") ? "Historias está en pausa" : null);
+    historias.push({
+      tema: plan.tema || tema, estado: (g.find((t) => t.tipo === "publicacion_historia") || {}).estado, imagen: imagen(pieza), frase: pieza.detalle,
+      encargo: (g.find((t) => t.tipo === "encargo_historia") || {}).detalle, prompt: imagen(pieza) ? null : promptHistoria(pieza, insDis),
+      pasos: [
+        ["Historias: encargo", "listo", true],
+        ["Diseñador: pieza 9:16", imagen(pieza) ? "lista" : "la generaría Gemini con el prompt de abajo", !!imagen(pieza) || null],
+        ["Guardián", qa.resumen + (imagen(pieza) ? "" : " (la imagen se revisa cuando exista)"), qa.ok],
+        ["Publicador: repetida", rep ? rep.texto : "no salió esta semana", !rep],
+        ["Publicador: horario (1 al día)", horario.ok ? "podría salir ahora" : horario.motivo, horario.ok],
+        ["Sale de verdad", bloqueo ? "no: " + bloqueo : "sí, en su ventana", !bloqueo],
+      ],
+    });
+  }
+
+  let anuncio = null;
+  for (const [tema, g] of grupos) {
+    if (!g.some((t) => t.tipo === "campana")) continue;
+    const pieza = g.find((t) => t.tipo === "pieza_anuncio") || {}, copy = g.find((t) => t.tipo === "copy_anuncio") || {};
+    const qa = revisarAnuncio(g.map((t) => (t.tipo === "pieza_anuncio" && !t.imagen ? { ...t, imagen: "pendiente" } : t)), ((TEMAS_SEMANALES.find((x) => PREFIJO_ANUNCIO + x.tema === tema) || {}).anuncio || {}).contexto || []);
+    anuncio = { tema, imagen: imagen(pieza), titular: pieza.detalle, texto: copy.detalle, prompt: imagen(pieza) ? null : promptAnuncio(pieza, insDis),
+      pasos: [["Guardián", qa.resumen, qa.ok], ["Campaña", "espera tu aprobación y se crea EN PAUSA", null]] };
+  }
+
+  return {
+    ok: true, semana: e.semana, fecha: ahora.toISOString(), pausado: !!e.pausado, vigia: informe,
+    posts, historias, anuncio,
+    respuestas: simularRespuestas(undefined, { tope: Math.min(TOPE_COMENTARIOS_DIA, config.interaccion.maxComentariosDia) }),
+  };
+}
+
+// --- Vigía: cuenta lo publicado y avisa el riesgo de bloqueo ---
+const VIGIA_VIGENTE_MS = 2 * 3600e3;
+export async function ejecutarVigia(env, { fetchFn = fetch, ahora = new Date(), forzar = false } = {}) {
+  if (!forzar && (await agentePausado(env, "vigia"))) return { ok: true, omitido: "Vigía en pausa" };
+  const token = await tokenMeta(env);
+  if (!token) return { ok: false, error: FALTA_TOKEN };
+  const cuenta = await leerCuenta({ token, fetchFn });
+  const config = validarConfig((await leerKV(env, "config", null)) || {}).config;
+  const reg = await leerKV(env, "comentarios:registro", null);
+  const respuestasHoy = reg && reg.fecha === partesFechaSantiago(ahora).fechaISO ? reg.cantidad || 0 : 0;
+  const informe = { ...evaluarRiesgo(cuenta, config, { respuestasHoy, ahora }), posts: cuenta.posts.slice(0, 20).map((m) => ({ id: m.id, fecha: m.timestamp, texto: String(m.caption || "").slice(0, 120), link: m.permalink || null, comentarios: m.comments_count || 0 })) };
+  const anterior = await leerKV(env, "vigia:informe", null);
+  if (env && env.CONTROL) {
+    await env.CONTROL.put("vigia:informe", JSON.stringify(informe));
+    await env.CONTROL.put("vigia:captions", JSON.stringify({ fecha: informe.fecha, ok: !cuenta.faltantes.some((f) => f.startsWith("posts")), posts: cuenta.posts.map((m) => ({ id: m.id, caption: m.caption || "", permalink: m.permalink || null })) }));
+  }
+  // Aviso solo cuando cambia lo que ve: así no llena Errores cada 30 minutos.
+  const firma = (i) => (i ? i.nivel + "|" + i.alertas.map((a) => a.texto).join("|") : "");
+  if (informe.nivel !== "ok" && firma(informe) !== firma(anterior)) {
+    const texto = informe.alertas.map((a) => a.texto).join("; ");
+    if (informe.nivel === "riesgo") await registrarError(env, { origen: "vigia", mensaje: "Riesgo de bloqueo: " + texto + ". El Publicador espera hasta que baje." });
+    await registrarLog(env, { tipo: "sistema", origen: "vigia", accion: `Vigía: nivel ${informe.nivel} — ${texto}` });
+  }
+  return { ok: true, informe };
+}
+// Lo que el Publicador revisa antes de subir: riesgo del Vigía (si es
+// reciente) y los textos reales de la cuenta para no repetir.
+async function controlAntesDePublicar(env, { token, fetchFn, ahora, soloRiesgo = false }) {
+  const informe = await leerKV(env, "vigia:informe", null);
+  if (informe && informe.nivel === "riesgo" && ahora - new Date(informe.fecha) < VIGIA_VIGENTE_MS)
+    return { espera: { texto: "el Vigía ve riesgo de bloqueo (" + informe.alertas.filter((a) => a.nivel === "riesgo").map((a) => a.texto).join("; ") + "): espera a que baje" } };
+  const historial = await leerKV(env, "metricas:historial", []);
+  if (soloRiesgo) return { historial };
+  try {
+    const cuenta = await leerCuenta({ token, fetchFn });
+    if (cuenta.faltantes.some((f) => f.startsWith("posts"))) throw new Error(cuenta.faltantes[0]);
+    return { posts: cuenta.posts, historial };
+  } catch (err) {
+    return { espera: { texto: "no se pudo revisar si el post ya está en Instagram (" + String((err && err.message) || err).slice(0, 120) + "): se reintenta en la próxima ronda" } };
+  }
+}
+// Un post o historia está repetido si el mismo tema ya salió en los últimos
+// 7 días (historial) o, para posts, si su texto ya está en la cuenta.
+function repetidoEnCuenta(f, control, formato) {
+  const hace7 = Date.now() - 7 * 864e5;
+  const previo = (control.historial || []).find((x) => (x.formato || "post") === formato && x.tema === f.tema && !x.noExiste && new Date(x.fechaISO || 0).getTime() > hace7);
+  if (previo) return { bloquear: true, texto: `repetido: ${formato === "historia" ? "una historia" : "un post"} de «${f.tema}» ya salió el ${String(previo.fechaISO || "").slice(0, 10)}` };
+  if (formato === "post" && control.posts) {
+    const igual = yaPublicadoEnCuenta(construirCaption(f), control.posts);
+    if (igual) return { bloquear: true, texto: `repetido: ese texto ya está en Instagram${igual.permalink ? " (" + igual.permalink + ")" : ""}` };
+  }
+  return null;
+}
+
 // --- Historias: el Publicador sube las historias listas ---
 // Orgánico (regla B.1): no esperan aprobación. Una al día como máximo,
 // en los días y el horario de Configuración, y con 4 h desde la anterior.
@@ -703,8 +865,17 @@ export async function ejecutarHistorias(env, { ahora = new Date(), fetchFn = fet
   const fechas = await leerKV(env, "historias:fechas", []);
   const publicados = await almacen.hashesPublicados();
   let historial = await leerKV(env, "metricas:historial", []);
-  const resumen = { publicadas: 0, enEspera: 0 };
+  const resumen = { publicadas: 0, enEspera: 0, repetidas: 0 };
+  const control = await controlAntesDePublicar(env, { token, fetchFn, ahora, soloRiesgo: true });
   for (const t of listas) {
+    const motivo = control.espera || repetidoEnCuenta({ ...t, tema: (temaDeHistoria(t.tema) || {}).tema || t.tema }, { historial }, "historia");
+    if (motivo) {
+      if (motivo.bloquear) {
+        await almacen.guardarPublicacion({ ...t, estado: "bloqueado", motivoRechazo: "Bloqueado por el Publicador: " + motivo.texto }, "aprobado");
+        resumen.repetidas++;
+      } else if (t.esperaIntervalo !== motivo.texto) { await almacen.guardarPublicacion({ ...t, esperaIntervalo: motivo.texto }, "aprobado"); resumen.enEspera++; }
+      continue;
+    }
     const puerta = puedePublicar(reglas, fechas, ahora);
     if (!puerta.ok) {
       if (t.esperaIntervalo !== puerta.motivo) await almacen.guardarPublicacion({ ...t, esperaIntervalo: puerta.motivo }, "aprobado");
@@ -752,7 +923,6 @@ export async function ejecutarProspeccion(env, { fetchFn = fetch } = {}) {
   fichas = fusionarProspectos(await leerKV(env, "prospectos", []), fichas);
   if (env && env.CONTROL) await env.CONTROL.put("prospectos", JSON.stringify(fichas));
   e.prospectos = fichas;
-  e.listaSeguir = construirListaSeguir(fichas);
   e.seguimientosPendientes = seguimientosPendientes(fichas);
   // Los trabajos de la semana de Crecimiento y Prospector quedan listos para revisar.
   const almacen = crearAlmacen(env);
@@ -1162,7 +1332,7 @@ const worker = {
       if (env.CONTROL) await env.CONTROL.put("prueba-imagen", "1", { expirationTtl: 60 });
       else ultimaPruebaLocal = Date.now();
       const d = await request.json().catch(() => ({}));
-      const prompt = String((d && d.prompt) || "").trim().slice(0, 1500) || PROMPT_PRUEBA_IMAGEN;
+      const prompt = String((d && d.prompt) || "").trim().slice(0, 3000) || PROMPT_PRUEBA_IMAGEN;
       let r;
       try {
         r = await generarImagenPrueba(clave, prompt);
@@ -1321,6 +1491,13 @@ const worker = {
       if (a) a.instrucciones = valor;
       return json({ ok: true, id, instrucciones: valor });
     }
+    if (ruta === "/api/simulador" && request.method === "GET") return json(await simularProduccion(env, { baseUrl: "" }));
+    // Vigía: último informe y revisión a pedido (solo lee; funciona en pausa).
+    if (ruta === "/api/vigia" && request.method === "GET") return json({ ok: true, informe: await leerKV(env, "vigia:informe", null) });
+    if (ruta === "/api/vigia/revisar" && request.method === "POST") {
+      const r = await ejecutarVigia(env, { forzar: true });
+      return json(r, r.ok ? 200 : 400);
+    }
     // Pestaña Prospectos: seguidores de la competencia pegados a mano.
     if (ruta === "/api/seguidores" && request.method === "GET") {
       const lista = await leerSeguidoresComp(env);
@@ -1423,6 +1600,7 @@ const worker = {
       await paso("El Diseñador", () => crearPiezasPendientes(env, e.semana));
       await paso("El Publicador", () => ejecutarPublicacion(env));
       await paso("Las historias", () => ejecutarHistorias(env));
+      await paso("El Vigía", () => ejecutarVigia(env));
       await paso("Las respuestas a comentarios", () => ejecutarComentarios(env));
       await paso("Métricas", () => ejecutarMetricas(env));
       await paso("El archivo de imágenes", () => ejecutarArchivo(env));

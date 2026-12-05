@@ -4,7 +4,7 @@
 // y nunca se guarda una clave o token: se tachan antes de escribir.
 
 const MAX_ERRORES = 500;
-const ORIGENES = new Set(["servidor", "cron", "verificacion", "panel", "cola", "gemini", "disenador", "publicador", "prospector", "interaccion", "metricas", "web", "archivo"]);
+const ORIGENES = new Set(["servidor", "cron", "verificacion", "panel", "cola", "gemini", "disenador", "publicador", "prospector", "interaccion", "metricas", "web", "archivo", "vigia"]);
 
 import { registrarLog } from "./log.js";
 

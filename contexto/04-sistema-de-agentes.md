@@ -26,6 +26,9 @@ de abajo más **Casos de éxito**, **Correo** (DESHABILITADO) y **WhatsApp**
 (DESHABILITADO), según las reglas B.8 y el roster pedido (Licitaciones salió
 por pedido de Carlos, PR #15).
 
+En el código, sin desplegar (2026-12-05): **22 agentes**, los 20 más
+**Historias** y **Vigía** (ver más abajo).
+
 | Agente | Zona | Qué hace | Qué aplica (texto del panel) |
 |---|---|---|---|
 | Orquestador | Central | Planifica la semana y reparte tareas | 3 posts por semana con la cadena Diseñador → Redactor → SEO → Guardián, un anuncio semanal y las tareas de Crecimiento, Prospector, Métricas y Analista de Ads |
@@ -33,7 +36,7 @@ por pedido de Carlos, PR #15).
 | Redactor | Contenido | Copys, títulos y hashtags | Máximo 5 hashtags, sin repetir textos (anti-duplicados) |
 | SEO | Contenido | Keywords y descubribilidad | Revisa cada borrador contra su keyword |
 | Publicador | Publicación | Inspector final y publicación vía API oficial de Meta | 2 posts/día, 4 h entre posts, 09:00–21:00, anti-duplicados |
-| Crecimiento | Ventas | Recolecta posibles clientes | Entrega la lista al Prospector; no contacta a nadie |
+| Crecimiento | Ventas | Recolecta posibles clientes en Google Maps | Entrega la lista al Prospector; no contacta a nadie, no analiza perfiles de Instagram ni Facebook, no lee seguidores y no sigue a nadie (eso lo hace Carlos a mano, 2026-12-05) |
 | Prospector | Ventas | Analiza lo recolectado | Viable / no viable, evidencia, oferta y pitch |
 | Atención | Ventas | Clasifica consultas y DMs | Borradores en Aprobaciones; deriva lo urgente a WhatsApp |
 | Métricas | Datos | Insights, ranking e informe semanal | Informe al Orquestador para el plan siguiente |
@@ -108,6 +111,35 @@ orgánico es automático y que Interacción responde comentarios sola.
   máximo, en los días y horario de Configuración y con 4 h desde la anterior
   (KV `historias:fechas`). Queda en el historial con `formato: "historia"`;
   sus comentarios no se leen.
+- Agente **Vigía** (22.º agente, zona Datos, 2026-12-05): lee la cuenta en
+  Meta cada hora (`ejecutarVigia()`, `worker/src/vigia.js`): posts y
+  comentarios de Instagram, historias activas, posts de Facebook y el cupo
+  de publicación de la API (`content_publishing_limit`, 50 en 24 h). Cuenta y
+  avisa el riesgo de bloqueo: ok / atención / riesgo (más posts al día o a la
+  semana que los topes, más de 3–5 historias, cupo ≥ 50 % / 80 %, respuestas
+  en el tope, posts con menos horas de las configuradas, texto repetido en
+  7 días). Guarda KV `vigia:informe` y `vigia:captions`; avisa en Log y, si
+  hay riesgo, en Errores, una sola vez por cada cambio de alertas. Solo lee:
+  funciona aunque el sistema esté en pausa. En Analíticas: «Vigía — riesgo
+  de bloqueo» con el semáforo, los conteos y «Revisar la cuenta ahora»
+  (`GET /api/vigia`, `POST /api/vigia/revisar`).
+- Anti-repetidos antes de publicar: el Publicador lee la cuenta y no sube un
+  post si el mismo tema salió en los últimos 7 días (historial) o si su texto
+  ya está en Instagram; lo deja `bloqueado` con el motivo y el link del post
+  existente. Si el Vigía vio riesgo hace menos de 2 h, o no puede leer la
+  cuenta, el post espera. Historias hace lo mismo con el tema de la historia.
+- Pestaña **Simulador** (`GET /api/simulador`, `simularProduccion()`): lo que
+  saldría esta semana, paso a paso por agente (Diseñador, Redactor, SEO,
+  Guardián, Publicador: veredicto, repetido, horario, y si sale de verdad).
+  Posts, historias y anuncio usan lo mismo que producción (titulares,
+  textos, hashtags, caption, prompts e imágenes ya generadas); si una pieza
+  aún no tiene imagen, muestra el prompt y un botón opcional para generar
+  una vista previa con Gemini (1 imagen, con confirmación, no se guarda). Las
+  respuestas a comentarios usan casos inventados (`worker/src/simulador.js`).
+  No publica ni envía nada a Meta.
+- Se quitó la lista «Cuentas para seguir» de Analíticas y su generación
+  (`construirListaSeguir`): seguir cuentas y analizar seguidores lo hace
+  Carlos a mano desde la pestaña Prospectos.
 - Imágenes de Gemini (`promptPiezaMarca` en `worker/src/publicacion.js`):
   posts, anuncios e historias llevan texto dentro (titular, bajada con el eje
   del tema y «solvatek.cl»), la paleta de solvatek.cl (#171310, #FF5C00,
@@ -202,8 +234,8 @@ El sistema y los 20 agentes quedaron EN PAUSA por orden de Carlos.
   beneficio.
 - CRM en KV `prospectos`: estados nuevo, contactado, respondio, reunion,
   descartado; aviso de seguimiento a los 3–4 días en «contactado».
-- Lista para seguir manualmente (tandas de 10, techo 50/día) desde los
-  Instagram encontrados. Botón «Buscar clientes ahora» en Analíticas.
+- Botón «Buscar clientes ahora» en Analíticas. Ya no arma listas para
+  seguir: eso se hace a mano en Prospectos.
 
 ## Métricas, radar e informe
 
@@ -211,8 +243,9 @@ El sistema y los 20 agentes quedaron EN PAUSA por orden de Carlos.
   interacciones), medida cada 30 minutos.
 - Ranking de temas (`resumenRendimiento`, `temasGanadores`) que prioriza el
   plan del lunes.
-- Radar de competencia los lunes con cuentas sembradas en el código:
-  defontana, buk, chipax, kibernum, sonda.latam (por confirmar con Carlos).
+- Radar de competencia los lunes con las cuentas de Configuración →
+  Crecimiento (`config.crecimiento.competidores`; por defecto defontana, buk,
+  chipax, kibernum, sonda.latam). Solo datos públicos de business_discovery.
 - Informe semanal (KV `informe`) los lunes.
 
 ## Pestaña «Clientes que quieren contactarte» (Contactos)

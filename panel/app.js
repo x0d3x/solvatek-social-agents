@@ -659,6 +659,7 @@ const fechaCorta = (f) => {
 const nombreAgente = (id) => (estado.agentes.find((a) => a.id === id) || {}).nombre || id || "—";
 
 async function cargarAnaliticas() {
+  cargarVigia();
   let d;
   try { d = await api("/api/analiticas"); } catch { return; }
   const aprobadas = d.aprobaciones.filter((a) => a.decision === "aprobado").length;
@@ -747,11 +748,6 @@ function pintarCrecimiento() {
     } catch { alert("No se pudo guardar el estado del prospecto."); }
     await cargar();
   }));
-  const seguir = estado.listaSeguir || [];
-  $("#lista-seguir").innerHTML = seguir.length ? seguir.map((c) => `
-    <div class="caja-dato"><strong>@${h(c.cuenta)}</strong> <span class="via">${h(c.rubro)}</span>
-    <div class="via">${h(c.motivo)} ${enlace(c.enlace, "Abrir y seguir")}</div></div>`).join("")
-    : vacio("La lista se llena con los Instagram que aparecen en las webs de los prospectos.");
 }
 
 $("#btn-prospectar").addEventListener("click", async () => {
@@ -881,7 +877,8 @@ function cambiarVista(nombre) {
   if (entra && nombre === "agentes" && $("#login").classList.contains("oculto")) cargarPrompts();
   if (entra && nombre === "log" && $("#login").classList.contains("oculto")) cargarLog();
   if (entra && nombre === "prospectos" && $("#login").classList.contains("oculto")) cargarSeguidores();
-  for (const v of ["oficina", "agentes", "log", "aprobaciones", "cola", "analiticas", "contactos", "prospectos", "conectores", "configuracion", "errores"]) {
+  if (entra && nombre === "simulador" && $("#login").classList.contains("oculto")) cargarSimulador();
+  for (const v of ["oficina", "agentes", "log", "aprobaciones", "cola", "analiticas", "contactos", "simulador", "prospectos", "conectores", "configuracion", "errores"]) {
     $("#vista-" + v).classList.toggle("oculto", v !== nombre);
   }
 }
@@ -1472,4 +1469,106 @@ $("#seg-marcar-pendiente").addEventListener("click", () => cambiarSeguidores("/a
 $("#seg-borrar").addEventListener("click", () => {
   if (!confirm(`¿Borrar ${segElegidos.size} cuenta(s) de la lista? No se puede deshacer.`)) return;
   cambiarSeguidores("/api/seguidores/borrar", {}, (d) => `${d.borradas} borrada(s).`);
+});
+
+/* ---------- Vigía: riesgo de bloqueo (Analíticas) ---------- */
+const NIVEL_VIGIA = { ok: ["publicado", "Sin riesgo"], atencion: ["esperando_aprobacion", "Atención"], riesgo: ["rechazado", "Riesgo de bloqueo"] };
+function pintarVigia(inf) {
+  if (!inf) { $("#vigia").innerHTML = '<p class="ayuda">El Vigía aún no revisa la cuenta: pulsa «Revisar la cuenta ahora» (necesita el token de Meta en Conectores).</p>'; return; }
+  const c = inf.conteos || {};
+  const [clase, txt] = NIVEL_VIGIA[inf.nivel] || NIVEL_VIGIA.ok;
+  $("#vigia").innerHTML = `
+    <p><span class="chip ${clase}">${txt}</span> <span class="ayuda">revisado ${fechaCorta(inf.fecha)}</span></p>
+    <div class="tarjetas">
+      <div class="tarjeta"><div class="cifra">${c.postsInstagram24h ?? "—"}</div><div>Posts en Instagram (24 h)</div></div>
+      <div class="tarjeta"><div class="cifra">${c.postsInstagram7d ?? "—"}</div><div>Posts en Instagram (7 días)</div></div>
+      <div class="tarjeta"><div class="cifra">${c.historiasActivas ?? "—"}</div><div>Historias activas</div></div>
+      <div class="tarjeta"><div class="cifra">${c.postsFacebook24h ?? "—"}</div><div>Posts en Facebook (24 h)</div></div>
+      <div class="tarjeta"><div class="cifra">${c.comentariosRecibidos7d ?? "—"}</div><div>Comentarios recibidos (7 días)</div></div>
+      <div class="tarjeta"><div class="cifra">${c.respuestasHoy ?? "—"}</div><div>Respuestas automáticas hoy</div></div>
+      <div class="tarjeta"><div class="cifra">${c.cupoApi && c.cupoApi.total ? c.cupoApi.usada + " / " + c.cupoApi.total : "—"}</div><div>Cupo de publicación de la API (24 h)</div></div>
+    </div>
+    ${(inf.alertas || []).length ? `<ul>${inf.alertas.map((a) => `<li><span class="chip ${(NIVEL_VIGIA[a.nivel] || [])[0] || ""}">${escaparHtml((NIVEL_VIGIA[a.nivel] || [])[1] || a.nivel)}</span> ${escaparHtml(a.texto)}</li>`).join("")}</ul>` : '<p class="ayuda">Sin alertas: los números están dentro de los topes de Configuración.</p>'}
+    ${(inf.posts || []).length ? `<details><summary>Últimos posts de Instagram que leyó</summary><ul>${inf.posts.map((p) => `<li>${fechaCorta(p.fecha)} · ${escaparHtml(p.texto.slice(0, 80))} · ${p.comentarios} comentario(s) ${p.link ? `<a href="${escaparHtml(p.link)}" target="_blank" rel="noopener">ver</a>` : ""}</li>`).join("")}</ul></details>` : ""}`;
+}
+async function cargarVigia() {
+  try { pintarVigia((await api("/api/vigia")).informe); } catch {}
+}
+$("#btn-vigia").addEventListener("click", async () => {
+  const caja = $("#resultado-vigia");
+  caja.textContent = "Revisando Instagram y Facebook…";
+  try {
+    const r = await fetch("/api/vigia/revisar", { method: "POST" });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "no se pudo");
+    caja.textContent = "Listo.";
+    pintarVigia(d.informe);
+  } catch (err) { caja.textContent = "No se pudo revisar: " + err.message + "."; }
+});
+
+/* ---------- Simulador de producción ---------- */
+let simulacion = null;
+function pasosSim(pasos) {
+  return `<ol class="sim-pasos">${pasos.map(([quien, que, ok]) => `<li class="${ok === true ? "ok" : ok === false ? "falla" : "pendiente"}"><span>${ok === true ? "✓" : ok === false ? "✗" : "…"}</span> <strong>${escaparHtml(quien)}:</strong> ${escaparHtml(que)}</li>`).join("")}</ol>`;
+}
+function imagenSim(src, clase, prompt, clave) {
+  if (src) return `<img class="${clase}" src="${escaparHtml(src)}" alt="Pieza simulada">`;
+  return `<div class="${clase} sim-sin-imagen"><p>Sin imagen todavía: en producción la generaría Gemini con este prompt.</p>
+    <button class="btn-conector" data-sim-generar="${escaparHtml(clave)}">Generar vista previa (cuesta 1 imagen de Gemini)</button>
+    <img class="oculto" data-sim-img="${escaparHtml(clave)}" alt="Vista previa generada"></div>
+    <details><summary>Ver prompt</summary><pre class="prompt-agente">${escaparHtml(prompt || "")}</pre></details>`;
+}
+const promptsSim = {};
+function pintarSimulador() {
+  const d = simulacion;
+  if (!d) return;
+  $("#info-simulador").textContent = `Semana del ${d.semana} · simulado ${fechaCorta(d.fecha)}${d.pausado ? " · el sistema está en pausa: en producción hoy no saldría nada" : ""}${d.vigia ? " · Vigía: " + ((NIVEL_VIGIA[d.vigia.nivel] || [])[1] || d.vigia.nivel) : ""}`;
+  $("#sim-posts").innerHTML = d.posts.map((p, n) => { promptsSim["post" + n] = p.prompt; return `
+    <article class="sim-tarjeta">
+      <div class="sim-ig"><div class="sim-ig-cab"><span class="vp-logo">S</span><strong>solvatek.cl</strong></div>
+        ${imagenSim(p.imagen, "sim-img-post", p.prompt, "post" + n)}
+        <p class="sim-caption"><strong>solvatek.cl</strong> ${escaparHtml(p.caption).replace(/\n/g, "<br>")}</p></div>
+      <div class="sim-detalle"><h4>${escaparHtml(p.tema)}</h4><p class="ayuda">Titular en la imagen: «${escaparHtml(p.titular || "")}» · keyword: ${escaparHtml(p.keyword || "—")}</p>${pasosSim(p.pasos)}</div>
+    </article>`; }).join("") || '<p class="ayuda">No hay posts en el plan de esta semana.</p>';
+  $("#sim-historias").innerHTML = d.historias.map((h, n) => { promptsSim["historia" + n] = h.prompt; return `
+    <article class="sim-tarjeta">
+      <div class="sim-historia">${imagenSim(h.imagen, "sim-img-historia", h.prompt, "historia" + n)}<div class="sim-historia-cab"><span class="vp-logo">S</span> solvatek.cl</div></div>
+      <div class="sim-detalle"><h4>${escaparHtml(h.tema)}</h4><p class="ayuda">Frase en la imagen: «${escaparHtml(h.frase || "")}»</p><p class="ayuda">${escaparHtml(h.encargo || "")}</p>${pasosSim(h.pasos)}</div>
+    </article>`; }).join("") || '<p class="ayuda">No hay historias en el plan de esta semana.</p>';
+  const a = d.anuncio;
+  if (a) promptsSim.anuncio = a.prompt;
+  $("#sim-anuncio").innerHTML = a ? `
+    <article class="sim-tarjeta">
+      <div class="sim-ig"><div class="sim-ig-cab"><span class="vp-logo">S</span><strong>solvatek.cl</strong><span class="ayuda">Patrocinado</span></div>
+        ${imagenSim(a.imagen, "sim-img-post", a.prompt, "anuncio")}
+        <p class="sim-caption">${escaparHtml(a.texto || "")}</p><div class="vp-ad-pie"><strong>${escaparHtml(a.titular || "")}</strong><span class="vp-ad-cta">Enviar WhatsApp</span></div></div>
+      <div class="sim-detalle"><h4>${escaparHtml(a.tema)}</h4>${pasosSim(a.pasos)}</div>
+    </article>` : '<p class="ayuda">No hay anuncio en el plan de esta semana.</p>';
+  $("#sim-respuestas").innerHTML = `<div class="sim-comentarios">${d.respuestas.map((r) => `
+    <div class="sim-comentario"><p><strong>@${escaparHtml(r.usuario)}</strong> ${escaparHtml(r.texto)} <span class="chip">${escaparHtml(r.clase)}</span></p>
+      <p class="ayuda">${escaparHtml(r.accion)}</p>
+      ${r.respuesta ? `<p class="sim-respuesta"><strong>solvatek.cl</strong> ${escaparHtml(r.respuesta)}</p>` : ""}</div>`).join("")}</div>`;
+}
+async function cargarSimulador() {
+  $("#info-simulador").textContent = "Simulando…";
+  try { simulacion = await api("/api/simulador"); } catch { $("#info-simulador").textContent = "No se pudo simular."; return; }
+  pintarSimulador();
+}
+$("#btn-simular").addEventListener("click", cargarSimulador);
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-sim-generar]");
+  if (!b) return;
+  const clave = b.dataset.simGenerar;
+  if (!confirm("Esto genera 1 imagen con Gemini (tiene costo) solo para ver cómo quedaría. No se guarda en la cola ni se publica. ¿Generar?")) return;
+  b.disabled = true;
+  b.textContent = "Generando…";
+  try {
+    const r = await fetch("/api/gemini/probar-imagen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt: promptsSim[clave] }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) throw new Error(d.error || "no se pudo");
+    const img = document.querySelector(`[data-sim-img="${clave}"]`);
+    img.src = `data:${d.mime || "image/png"};base64,${d.imagen}`;
+    img.classList.remove("oculto");
+    b.remove();
+  } catch (err) { b.disabled = false; b.textContent = "No se pudo: " + err.message + ". Reintentar"; }
 });

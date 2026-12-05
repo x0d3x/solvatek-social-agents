@@ -101,6 +101,7 @@ export const ACCIONES_PANEL = {
   "/api/agente/prompt/usar": "Cambio del prompt en uso de un agente",
   "/api/agente/prompt/borrar": "Borrado de un prompt guardado de un agente",
   "/api/agente/prompt/editar": "Edición de un prompt guardado de un agente",
+  "/api/vigia/revisar": "Revisión del Vigía pedida desde el panel",
   "/api/seguidores/agregar": "Cuentas agregadas a Prospectos (seguidores de la competencia)",
   "/api/seguidores/estado": "Cambio de estado de cuentas en Prospectos",
   "/api/seguidores/borrar": "Borrado de cuentas de Prospectos",
