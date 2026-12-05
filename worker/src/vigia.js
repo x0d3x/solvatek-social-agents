@@ -42,9 +42,18 @@ const normalizar = (s) => String(s || "").toLowerCase().normalize("NFD").replace
 // Primeras palabras del texto: dos posts con el mismo comienzo son el mismo post.
 export const huellaTexto = (s) => normalizar(s).slice(0, 80);
 
-// Arma el informe del Vigía con los topes de Configuración.
+// Hashtags de un texto.
+export const contarHashtags = (s) => (String(s || "").match(/#[\p{L}\p{N}_]+/gu) || []).length;
+
+// Arma el informe del Vigía. Base (análisis del 2026-12-05):
+// - «riesgo» solo con señales que Meta nombra: cupo de la API casi agotado
+//   (número oficial, leído en vivo) y contenido repetido (política de spam).
+// - «atención» para lo que pasa tu propio plan de Configuración: Meta no
+//   publica cuántos posts o respuestas al día causan un bloqueo.
+// - Las historias cuentan en el mismo cupo de la API; no tienen tope propio.
 export function evaluarRiesgo({ posts = [], historias = [], postsFacebook = [], cuota = null, faltantes = [] }, config, { respuestasHoy = 0, ahora = new Date() } = {}) {
   const p = config.publicacion, i = config.interaccion;
+  const v = config.vigia || { cupoAtencionPct: 50, cupoRiesgoPct: 80, maxHashtags: 5, diasRepeticion: 7 };
   const desde = (ms) => (f) => ahora - new Date(f) < ms;
   const posts24 = posts.filter((m) => desde(DIA)(m.timestamp));
   const posts7 = posts.filter((m) => desde(7 * DIA)(m.timestamp));
@@ -60,33 +69,38 @@ export function evaluarRiesgo({ posts = [], historias = [], postsFacebook = [], 
   };
   const alertas = [];
   const alerta = (nivel, texto) => alertas.push({ nivel, texto });
-  if (posts24.length > p.maxPostsDia + 1) alerta("riesgo", `${posts24.length} posts en Instagram en 24 h (tope ${p.maxPostsDia})`);
-  else if (posts24.length > p.maxPostsDia) alerta("atencion", `${posts24.length} posts en Instagram en 24 h (tope ${p.maxPostsDia})`);
-  if (posts7.length > p.maxPostsSemana) alerta("atencion", `${posts7.length} posts en Instagram en 7 días (tope ${p.maxPostsSemana})`);
-  if (fb24.length > p.maxPostsDia + 1) alerta("riesgo", `${fb24.length} posts en Facebook en 24 h (tope ${p.maxPostsDia})`);
-  else if (fb24.length > p.maxPostsDia) alerta("atencion", `${fb24.length} posts en Facebook en 24 h (tope ${p.maxPostsDia})`);
-  if (historias.length > 5) alerta("riesgo", `${historias.length} historias activas en 24 h`);
-  else if (historias.length > 3) alerta("atencion", `${historias.length} historias activas en 24 h`);
+  const sinNumero = "Meta no publica un número de bloqueo; es tu plan de Configuración";
+  if (posts24.length > p.maxPostsDia) alerta("atencion", `${posts24.length} posts en Instagram en 24 h, más que tu plan de ${p.maxPostsDia} (${sinNumero})`);
+  if (posts7.length > p.maxPostsSemana) alerta("atencion", `${posts7.length} posts en Instagram en 7 días, más que tu plan de ${p.maxPostsSemana}`);
+  if (fb24.length > p.maxPostsDia) alerta("atencion", `${fb24.length} posts en Facebook en 24 h, más que tu plan de ${p.maxPostsDia} (${sinNumero})`);
   if (cuota && cuota.total) {
     const uso = cuota.usada / cuota.total;
-    if (uso >= 0.8) alerta("riesgo", `cupo de publicación de la API al ${Math.round(uso * 100)}% (${cuota.usada} de ${cuota.total} en 24 h)`);
-    else if (uso >= 0.5) alerta("atencion", `cupo de publicación de la API al ${Math.round(uso * 100)}% (${cuota.usada} de ${cuota.total} en 24 h)`);
+    const txt = `cupo de publicación de la API al ${Math.round(uso * 100)}% (${cuota.usada} de ${cuota.total} en 24 h; posts, carruseles e historias cuentan juntos)`;
+    if (uso * 100 >= v.cupoRiesgoPct) alerta("riesgo", txt);
+    else if (uso * 100 >= v.cupoAtencionPct) alerta("atencion", txt);
   }
-  if (respuestasHoy >= i.maxComentariosDia && i.maxComentariosDia > 0) alerta("atencion", `${respuestasHoy} respuestas a comentarios hoy: se llegó al tope de ${i.maxComentariosDia}`);
+  if (respuestasHoy >= i.maxComentariosDia && i.maxComentariosDia > 0) alerta("atencion", `${respuestasHoy} respuestas a comentarios hoy: se llegó a tu tope de ${i.maxComentariosDia}`);
+  // Instagram acepta hasta 5 hashtags por post desde diciembre de 2025.
+  const conMuchos = posts7.filter((m) => contarHashtags(m.caption) > v.maxHashtags);
+  if (conMuchos.length) alerta("atencion", `${conMuchos.length} post(s) con más de ${v.maxHashtags} hashtags (Instagram acepta hasta 5): «${String(conMuchos[0].caption).slice(0, 50)}…»`);
   // Posts muy seguidos.
   const horas = posts7.map((m) => new Date(m.timestamp).getTime()).sort((a, b) => a - b);
   for (let k = 1; k < horas.length; k++) {
     const h = (horas[k] - horas[k - 1]) / 36e5;
     if (h < p.minHorasEntrePosts) { alerta("atencion", `dos posts con ${h.toFixed(1)} h de diferencia (mínimo ${p.minHorasEntrePosts} h)`); break; }
   }
-  // Posts repetidos (mismo comienzo del texto) en la última semana.
-  const vistos = new Map();
-  for (const m of posts7) {
-    const h = huellaTexto(m.caption);
-    if (!h) continue;
-    if (vistos.has(h)) { alerta("riesgo", `post repetido en Instagram: «${String(m.caption).slice(0, 60)}…»`); break; }
-    vistos.set(h, m.id);
-  }
+  // Contenido repetido: la política de spam de Meta lo nombra como señal.
+  const repetido = (lista, texto, fecha, red) => {
+    const vistos = new Set();
+    for (const m of lista.filter((x) => desde(v.diasRepeticion * DIA)(fecha(x)))) {
+      const h = huellaTexto(texto(m));
+      if (!h) continue;
+      if (vistos.has(h)) { alerta("riesgo", `post repetido en ${red} en ${v.diasRepeticion} días: «${String(texto(m)).slice(0, 60)}…»`); return; }
+      vistos.add(h);
+    }
+  };
+  repetido(posts, (m) => m.caption, (m) => m.timestamp, "Instagram");
+  repetido(postsFacebook, (m) => m.message, (m) => m.created_time, "Facebook");
   if (faltantes.length) alerta("atencion", "no se pudo leer: " + faltantes.join("; "));
   const nivel = alertas.reduce((n, a) => (NIVELES.indexOf(a.nivel) > NIVELES.indexOf(n) ? a.nivel : n), "ok");
   return { fecha: ahora.toISOString(), nivel, conteos, alertas };

@@ -123,6 +123,18 @@ orgánico es automático y que Interacción responde comentarios sola.
   funciona aunque el sistema esté en pausa. En Analíticas: «Vigía — riesgo
   de bloqueo» con el semáforo, los conteos y «Revisar la cuenta ahora»
   (`GET /api/vigia`, `POST /api/vigia/revisar`).
+- Umbrales del Vigía (análisis del 2026-12-05, Configuración → «Vigía»):
+
+  | Dato | Fuente | Veredicto | Uso en el Vigía |
+  |---|---|---|---|
+  | Cupo de publicación de la API | Docs de Meta (Content Publishing, `content_publishing_limit`) | CONFIRMADO, pero los docs dicen 50 en una página y 100 en otra; la API informa el total en vivo (`quota_total`, hoy 50) | riesgo ≥ 80 %, atención ≥ 50 % (editable) |
+  | Historias, reels y carruseles en ese cupo | Blog de Meta 2023 (subió el cupo de 25 a 50 «para todos los tipos») | CONFIRMADO; un carrusel cuenta como 1 | sin tope propio para historias (se quitó «> 3 / > 5 historias», era inventado) |
+  | Solo JPEG para publicar imágenes | Docs de Meta (Content Publishing) | CONFIRMADO | el Publicador convierte a JPEG |
+  | Máximo 5 hashtags por post o reel en Instagram | Anuncio de Instagram en Threads, 18-12-2025 (Social Media Today) | CONFIRMADO para el texto del post; se aplica de a poco | atención si un post pasa de 5 |
+  | Spam: frecuencia «muy alta» y contenido repetido | Política de spam de Meta (transparency.meta.com) | CONFIRMADO, sin números | texto repetido en 7 días (IG y FB) = riesgo |
+  | Posts por día o semana que causan bloqueo | Ninguna fuente oficial | REFUTADO como número: Meta no lo publica | pasar el plan propio = atención, no riesgo |
+  | Comentarios por hora o día (12–14/h, 200/día, etc.) | Blogs de terceros, cifras contradictorias | REFUTADO: folclore, no oficial | tope propio de respuestas (máx. 30) = atención |
+  | Límites de llamadas (4.800 × impresiones en 24 h) | Docs de Meta (rate limiting) | CONFIRMADO, pero lejos de lo que usa el sistema | no se vigila |
 - Anti-repetidos antes de publicar: el Publicador lee la cuenta y no sube un
   post si el mismo tema salió en los últimos 7 días (historial) o si su texto
   ya está en Instagram; lo deja `bloqueado` con el motivo y el link del post

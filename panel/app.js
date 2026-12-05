@@ -956,6 +956,12 @@ const CAMPOS_CONFIG = {
     ["minutosEntreTandas", "Minutos entre tandas", "number"],
     ["maxComentariosDia", "Respuestas automáticas a comentarios por día", "number"],
   ],
+  vigia: [
+    ["cupoAtencionPct", "Cupo de la API usado que da «atención» (%)", "number"],
+    ["cupoRiesgoPct", "Cupo de la API usado que da «riesgo» (%)", "number"],
+    ["maxHashtags", "Hashtags por post en Instagram", "number"],
+    ["diasRepeticion", "Días en que un texto repetido es spam", "number"],
+  ],
 };
 const DIAS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 let refConfig = null; // { recomendada, limites } desde /api/config
@@ -973,7 +979,7 @@ async function pintarConfig() {
   if (!estado || !estado.config) return;
   if (!refConfig) { try { refConfig = await api("/api/config"); } catch { return; } }
   const { recomendada, limites } = refConfig;
-  for (const seccion of ["publicacion", "interaccion"]) {
+  for (const seccion of ["publicacion", "interaccion", "vigia"]) {
     $("#campos-" + seccion).innerHTML = CAMPOS_CONFIG[seccion].map(([campo, nombre, tipo]) => {
       const lim = limites[seccion][campo];
       const rango = lim ? ` min="${lim[0]}" max="${lim[1]}" step="1"` : "";
@@ -989,7 +995,7 @@ async function pintarConfig() {
 }
 
 function leerConfig() {
-  const config = { publicacion: {}, interaccion: {} };
+  const config = { publicacion: {}, interaccion: {}, vigia: {} };
   document.querySelectorAll("[data-config]").forEach((inp) => {
     const [seccion, campo] = inp.dataset.config.split(".");
     config[seccion][campo] = inp.type === "number" ? Number(inp.value) : inp.value;
