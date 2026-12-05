@@ -135,6 +135,12 @@ orgánico es automático y que Interacción responde comentarios sola.
   | Posts por día o semana que causan bloqueo | Ninguna fuente oficial | REFUTADO como número: Meta no lo publica | pasar el plan propio = atención, no riesgo |
   | Comentarios por hora o día (12–14/h, 200/día, etc.) | Blogs de terceros, cifras contradictorias | REFUTADO: folclore, no oficial | tope propio de respuestas (máx. 30) = atención |
   | Límites de llamadas (4.800 × impresiones en 24 h) | Docs de Meta (rate limiting) | CONFIRMADO, pero lejos de lo que usa el sistema | no se vigila |
+- Respuestas automáticas variadas (2026-12-05): Interacción tiene 6
+  versiones por tipo de comentario (comercial, consulta, positivo, general;
+  `RESPUESTAS` en `worker/src/interaccion.js`) y usa la menos repetida del
+  día. KV `comentarios:registro` guarda `usos` por versión y se reinicia cada
+  día. El Vigía avisa «atención» si una misma respuesta pasa de 3 usos en el
+  día.
 - Anti-repetidos antes de publicar: el Publicador lee la cuenta y no sube un
   post si el mismo tema salió en los últimos 7 días (historial) o si su texto
   ya está en Instagram; lo deja `bloqueado` con el motivo y el link del post

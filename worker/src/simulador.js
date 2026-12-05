@@ -19,14 +19,16 @@ export const COMENTARIOS_DE_PRUEBA = [
 // Respuestas que daría Interacción a cada comentario de prueba, con el tope del día.
 export function simularRespuestas(comentarios = COMENTARIOS_DE_PRUEBA, { tope = 20, usuarioPropio = "solvatek.cl" } = {}) {
   let usadas = 0;
+  const usos = {};
   return comentarios.map((c) => {
     if (String(c.usuario).toLowerCase() === usuarioPropio) return { ...c, clase: "propio", accion: "se omite (comentario de la propia cuenta)", respuesta: null };
     const clase = clasificarComentario(c.texto);
-    const { texto } = respuestaParaComentario(c);
+    const { texto, variante } = respuestaParaComentario(c, { usos });
     if (clase === "spam" || !texto) return { ...c, clase, accion: "se omite (spam)", respuesta: null };
     if (!respuestaSegura(texto)) return { ...c, clase, accion: "el Guardián bloquea la respuesta", respuesta: texto };
     if (usadas >= tope) return { ...c, clase, accion: `no se responde: tope de ${tope} respuestas al día`, respuesta: texto };
     usadas++;
+    usos[variante] = (usos[variante] || 0) + 1;
     return { ...c, clase, accion: "se responde", respuesta: texto };
   });
 }

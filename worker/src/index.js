@@ -21,7 +21,7 @@ import { simularRespuestas } from "./simulador.js";
 import { detectarFormato, convertirAJpeg, deBase64, aBase64, FORMATO_META, NOMBRE_FORMATO } from "./formato-imagen.js";
 import { buscarProspectos, fijarEstadoProspecto, seguimientosPendientes, fusionarProspectos } from "./prospector.js";
 import { esLinkDePost, registrarEnHistorial, actualizarHistorial, resumenRendimiento, temasGanadores, leerMetricasDePublicaciones, leerSeguidores, leerMediaPropios, leerCompetencia, armarInformeSemanal } from "./metricas.js";
-import { procesarComentarios, TOPE_COMENTARIOS_DIA } from "./interaccion.js";
+import { procesarComentarios, TOPE_COMENTARIOS_DIA, maxRepeticiones } from "./interaccion.js";
 import { REDES, ESTADOS_SEGUIDOR, MAX_SEGUIDORES, leerCuentas, agregarSeguidores, seguidosRecientes, claveSeguidor } from "./seguidores.js";
 import { clasificarOrigen, registroVisitasVacio, registrarVisita, validarContacto } from "./web.js";
 
@@ -874,8 +874,10 @@ export async function ejecutarVigia(env, { fetchFn = fetch, ahora = new Date(), 
   const cuenta = await leerCuenta({ token, fetchFn });
   const config = validarConfig((await leerKV(env, "config", null)) || {}).config;
   const reg = await leerKV(env, "comentarios:registro", null);
-  const respuestasHoy = reg && reg.fecha === partesFechaSantiago(ahora).fechaISO ? reg.cantidad || 0 : 0;
-  const informe = { ...evaluarRiesgo(cuenta, config, { respuestasHoy, ahora }), posts: cuenta.posts.slice(0, 20).map((m) => ({ id: m.id, fecha: m.timestamp, texto: String(m.caption || "").slice(0, 120), link: m.permalink || null, comentarios: m.comments_count || 0 })) };
+  const regHoy = reg && reg.fecha === partesFechaSantiago(ahora).fechaISO ? reg : null;
+  const respuestasHoy = regHoy ? regHoy.cantidad || 0 : 0;
+  const respuestasIguales = regHoy ? maxRepeticiones(regHoy.usos) : 0;
+  const informe = { ...evaluarRiesgo(cuenta, config, { respuestasHoy, respuestasIguales, ahora }), posts: cuenta.posts.slice(0, 20).map((m) => ({ id: m.id, fecha: m.timestamp, texto: String(m.caption || "").slice(0, 120), link: m.permalink || null, comentarios: m.comments_count || 0 })) };
   const anterior = await leerKV(env, "vigia:informe", null);
   if (env && env.CONTROL) {
     await env.CONTROL.put("vigia:informe", JSON.stringify(informe));
