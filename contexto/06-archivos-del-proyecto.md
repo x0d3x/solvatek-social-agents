@@ -26,7 +26,7 @@ Antes de desplegar: confirmar con Carlos qué código manda (regla C.2).
 | `docs/04-conectores-y-apis.md` | Conectores y límites de las APIs |
 | `docs/05-roadmap.md` | Hoja de ruta |
 | `docs/06-generacion-de-imagenes.md` | Generación de imágenes |
-| `docs/agentes-detalle.md` | Los 17 agentes en detalle |
+| `docs/agentes-detalle.md` | Los 20 agentes en detalle |
 | `contexto/*.md` | Estos documentos de contexto |
 | `panel/index.html`, `panel/app.js`, `panel/styles.css`, `panel/oficina-iso.js`, `panel/assets/` | Panel web (se sirve como assets del Worker) |
 | `worker/wrangler.toml` | Configuración del Worker: D1, KV, AI, crons, `URL_PUBLICA` |

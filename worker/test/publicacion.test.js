@@ -31,28 +31,31 @@ function metaFalsa() {
   };
   return { llamadas, fetchFn };
 }
-// Deja un post aprobado: genera las piezas sin plantilla y aprueba todo el tema.
+// Deja un post listo para el Publicador: genera las piezas sin plantilla y,
+// como lo orgánico no espera aprobación (regla B.1), el post queda «aprobado» solo.
 async function postAprobado(env) {
   await api(env, "/api/pausa", { pausar: false });
   const sinImagen = (await api(env, "/api/trabajos")).datos.filter((t) => t.tipo === "pieza_imagen" && !t.imagen);
   await almacenMemoria.guardarTrabajos(sinImagen.map((t) => ({ ...t, estado: "trabajando", imagen: "media/" + t.id, motivoRechazo: undefined })), { reemplazar: true });
   for (const t of sinImagen) await env.CONTROL.put("imagen:" + t.id, JSON.stringify({ mime: "image/jpeg", data: "AAAA" }));
-  const pend = (await api(env, "/api/aprobaciones")).datos;
-  const tema = pend.find((x) => x.tipo === "pieza_imagen").tema;
-  for (const t of pend.filter((x) => x.tema === tema)) await api(env, "/api/aprobar", { id: t.id });
-  const post = (await api(env, "/api/aprobaciones")).datos.find((x) => x.tema === tema && x.tipo === "publicacion");
-  assert.ok(post, "el post queda listo para decidir");
+  const trabajos = (await api(env, "/api/trabajos")).datos;
+  const tema = (sinImagen[0] || trabajos.find((x) => x.tipo === "pieza_imagen")).tema;
+  // Solo queda un post en la cola del Publicador para la prueba.
+  const otros = trabajos.filter((x) => x.tipo === "publicacion" && x.tema !== tema);
+  await almacenMemoria.guardarTrabajos(otros.map((t) => ({ ...t, estado: "rechazado" })), { reemplazar: true });
+  const post = (await api(env, "/api/trabajos")).datos.find((x) => x.tema === tema && x.tipo === "publicacion");
+  assert.equal(post.estado, "aprobado", "el post pasa solo al Publicador, sin pedir aprobación");
+  assert.equal((await api(env, "/api/aprobaciones")).datos.some((x) => x.tipo === "publicacion"), false);
   return post;
 }
 const MEDIODIA_SANTIAGO = new Date("2026-12-07T15:00:00Z"); // lunes 12:00 en Santiago
 const NOCHE_SANTIAGO = new Date("2026-12-08T03:00:00Z"); // 00:00 en Santiago
 
-test("aprobar un post sin token de Meta lo deja aprobado con el motivo y en Errores", async () => {
+test("un post listo sin token de Meta queda esperando con el motivo y en Errores", async () => {
   const env = kvDe();
   const post = await postAprobado(env);
-  const r = await api(env, "/api/aprobar", { id: post.id });
-  assert.equal(r.status, 200);
-  assert.equal(r.datos.publicacion.ok, false);
+  const r = await ejecutarPublicacion(env, { ahora: MEDIODIA_SANTIAGO });
+  assert.equal(r.ok, false);
   const t = (await api(env, "/api/trabajos")).datos.find((x) => x.id === post.id);
   assert.equal(t.estado, "aprobado");
   assert.match(t.esperaIntervalo, /token de la Página de Meta/);
@@ -60,10 +63,8 @@ test("aprobar un post sin token de Meta lo deja aprobado con el motivo y en Erro
 });
 
 test("con token, el Publicador publica en Instagram y Facebook, guarda el link y borra la imagen generada", async () => {
-  // Se aprueba antes de pegar el token (así la prueba no llama a Meta de verdad).
   const env = kvDe();
   const post = await postAprobado(env);
-  await api(env, "/api/aprobar", { id: post.id });
   await env.CONTROL.put("clave:instagram", "EAA-token-de-prueba-123456");
   // De noche espera la ventana; al mediodía el cron lo publica.
   const { llamadas, fetchFn } = metaFalsa();
@@ -96,8 +97,7 @@ test("con token, el Publicador publica en Instagram y Facebook, guarda el link y
 
 test("en pausa el Publicador no publica nada", async () => {
   const env = kvDe();
-  const post = await postAprobado(env);
-  await api(env, "/api/aprobar", { id: post.id });
+  await postAprobado(env);
   await env.CONTROL.put("clave:instagram", "EAA-token-de-prueba-123456");
   await api(env, "/api/pausa", { pausar: true });
   const { llamadas, fetchFn } = metaFalsa();
@@ -142,6 +142,35 @@ test("el Diseñador usa FLUX de Cloudflare primero y Gemini si falla", async () 
   assert.equal(sinNada.ok, false);
   assert.match(sinNada.error, /FLUX de Cloudflare falló: capacidad/);
   assert.match(sinNada.error, /Gemini no tiene API/);
+});
+
+test("Gemini es el motor principal de imágenes; FLUX de Cloudflare queda de respaldo", async () => {
+  const fetchOriginal = globalThis.fetch;
+  let geminiFalla = false;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes(":generateContent")) return geminiFalla
+      ? new Response(JSON.stringify({ error: { message: "cuota agotada" } }), { status: 429 })
+      : new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "R0VN" } }] } }] }));
+    if (u.includes("/models")) return new Response(JSON.stringify({ models: [{ name: "models/gemini-2.5-flash-image", supportedGenerationMethods: ["generateContent"] }] }));
+    throw new Error("red no esperada: " + u);
+  };
+  try {
+    let fluxLlamado = 0;
+    const env = { ...kvDe({ "clave:gemini": "AIza-clave-de-prueba" }), AI: { run: async () => { fluxLlamado++; return { image: "QUJD" }; } } };
+    const r = await generarConMotores(env, "prompt");
+    assert.equal(r.ok, true);
+    assert.match(r.motor, /^Gemini/);
+    assert.equal(r.imagen, "R0VN");
+    assert.equal(fluxLlamado, 0, "con Gemini funcionando no se usa FLUX");
+    geminiFalla = true;
+    const respaldo = await generarConMotores(env, "prompt");
+    assert.equal(respaldo.ok, true);
+    assert.match(respaldo.motor, /FLUX.*respaldo/);
+    assert.equal(fluxLlamado, 1);
+  } finally {
+    globalThis.fetch = fetchOriginal;
+  }
 });
 
 test("los 15 temas del plan pasan el veredicto del Publicador", () => {

@@ -60,8 +60,9 @@ async function api(ruta, cuerpo) {
 test("API: una aprobación queda guardada y se ve en la siguiente petición", async () => {
   const { datos: estado } = await api("/api/estado");
   const { datos: pendientes } = await api("/api/aprobaciones");
-  // Las piezas ya hechas y el texto del anuncio esperan tu aprobación.
-  assert.ok(pendientes.length >= 5);
+  // Regla B.1: solo lo del anuncio espera tu aprobación; lo orgánico pasa solo.
+  assert.ok(pendientes.length >= 1);
+  assert.ok(pendientes.every((t) => t.tema.startsWith("Anuncio")), JSON.stringify(pendientes.map((t) => t.tema)));
   const id = pendientes[0].id;
   assert.equal((await api("/api/aprobar", { id })).status, 200);
   const { datos: despues } = await api("/api/aprobaciones");
@@ -69,7 +70,7 @@ test("API: una aprobación queda guardada y se ve en la siguiente petición", as
   assert.equal(despues.some((t) => t.id === id), false);
   // Aprobar dos veces el mismo trabajo se rechaza.
   assert.equal((await api("/api/aprobar", { id })).status, 400);
-  assert.ok(estado.agentes.length === 17);
+  assert.ok(estado.agentes.length === 20);
 });
 
 test("API: reiniciar deja la cola vacía y reanudar siembra el plan de nuevo", async () => {
@@ -101,12 +102,16 @@ test("API: borrar trabajos de la cola, validar ids y no resembrar el plan", asyn
 test("API: analíticas muestra trabajos por agente, aprobaciones, publicaciones y captación", async () => {
   await api("/api/reiniciar", {});
   await api("/api/pausa", { pausar: false });
+  // La pieza del anuncio queda generada y espera tu aprobación junto al texto.
+  const pieza = (await api("/api/trabajos")).datos.find((t) => t.tipo === "pieza_anuncio");
+  await almacenMemoria.guardarTrabajos([{ ...pieza, estado: "esperando_aprobacion", imagen: "media/" + pieza.id, motivoRechazo: undefined }], { reemplazar: true });
   const { datos: pendientes } = await api("/api/aprobaciones");
+  assert.ok(pendientes.length >= 2);
   await api("/api/aprobar", { id: pendientes[0].id });
   await api("/api/rechazar", { id: pendientes[1].id, motivo: "no me gusta" });
   const { status, datos } = await api("/api/analiticas");
   assert.equal(status, 200);
-  assert.equal(datos.porAgente.length, 17);
+  assert.equal(datos.porAgente.length, 20);
   const total = datos.porAgente.reduce((s, a) => s + a.total, 0);
   assert.equal(total, (await api("/api/trabajos")).datos.length);
   assert.equal(datos.aprobaciones.length, 2);

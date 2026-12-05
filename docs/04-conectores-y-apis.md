@@ -5,13 +5,15 @@ de navegador sobre las redes (riesgo de bloqueo de cuenta).
 
 | Conector | API | Uso | Estado |
 |---|---|---|---|
-| Instagram | Meta Graph API (cuenta profesional vinculada a Página) | Publicar imágenes/carruseles, leer insights | Conectado en Muse |
-| Facebook | Meta Graph API (Páginas) | Publicar, leer insights | Conectado en Muse |
-| Publicidad | Meta Marketing API | Leer gasto/resultados; crear campañas EN PAUSA | Conectado en Muse |
-| Gmail | Gmail API | Avisos de aprobación e informe semanal; leads SOLO si se define una etiqueta | Conectado en Muse |
-| Calendario | Google Calendar API | Calendario de contenido | Por conectar |
-| Gemini | Gemini API (Google AI Studio) | Imágenes (Diseñador, Carruseles) y textos (Redactor) | Por conectar (la API se pega en Conectores) |
+| Instagram | Meta Graph API (cuenta profesional vinculada a Página) | Publicar imágenes/carruseles, leer insights | Conectado (token de la Página en Conectores) |
+| Facebook | Meta Graph API (Páginas) | Publicar, leer insights | Conectado (token de la Página en Conectores) |
+| Publicidad | Meta Marketing API | Leer gasto/resultados; crear campañas EN PAUSA | Token en Conectores, sin prueba real contra Ads |
+| Gmail | Gmail API | Avisos e informe semanal; leads SOLO si se define una etiqueta | Por conectar |
+| Gemini | Gemini API (Google AI Studio) | Motor PRINCIPAL de imágenes (Diseñador, Carruseles, piezas de anuncio) y textos (Redactor); FLUX de Cloudflare queda solo de respaldo | La API se pega en Conectores |
 | Google Maps | Places API (New) | Crecimiento busca negocios por rubro y zona; el Prospector revisa si tienen web y en qué estado | Por conectar (la API se pega en Conectores) |
+
+Google Calendar quedó **excluido** del sistema por decisión de Carlos
+(regla B.10): no se conecta sin una orden nueva.
 
 ## Límites oficiales que el diseño respeta
 
@@ -36,8 +38,9 @@ de navegador sobre las redes (riesgo de bloqueo de cuenta).
 ## Gemini
 
 - Texto: modelos Gemini vía `generativelanguage.googleapis.com`.
-- Imagen: familia Nano Banana (Gemini Flash/Pro Image) para generar y
-  editar con imágenes de referencia de marca.
+- Imagen: modelos Gemini de imagen (p. ej. `gemini-2.5-flash-image`), elegidos
+  de la lista de modelos de la cuenta. Es el motor PRINCIPAL del Diseñador;
+  si Gemini falla o no hay API, se usa FLUX.1 schnell de Cloudflare como respaldo.
 - La API se crea en Google AI Studio y se pega en Conectores como el resto;
   no se versiona ni va como secreto del Worker.
 - «Verificar APIs» lista los modelos disponibles (gratis) para confirmar que

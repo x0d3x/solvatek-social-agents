@@ -1,6 +1,6 @@
 # Reglas de trabajo — Proyecto Solvatek
 
-Última actualización: 2026-12-04. Fuente: decisiones de Carlos registradas el
+Última actualización: 2026-12-05. Fuente: decisiones de Carlos registradas el
 2026-12-04 y reglas acumuladas en el historial de trabajo del repositorio.
 
 **Si una regla está en este archivo, se cumple siempre.** Donde el sistema
@@ -22,14 +22,17 @@ registrado en `07-pendientes.md`; la regla no se modifica por eso.
 4. Nada de lo que se publique o aplique (posts, código, commits, documentos)
    debe decir ni mostrar que es contenido generado por IA, ni mencionar a
    Muse, Spark, Wonder ni a ningún asistente.
+5. Imágenes: el motor principal es la API de Gemini (pegada en Conectores);
+   FLUX de Cloudflare queda solo de respaldo (pedido de Carlos, 2026-12-05).
 
 ## B. Sistema de agentes (decisiones de Carlos, 2026-12-04)
 
 1. La publicación ORGÁNICA en Instagram y Facebook es AUTOMÁTICA: no requiere
    aprobación. Lo ÚNICO que requiere aprobación expresa de Carlos son los ADS
    (publicidad pagada).
-   - DISCREPANCIA (2026-12-04 22:40 UTC): la versión desplegada `7b2db732`
-     publica solo los posts que se aprueban en el panel. Ver `07-pendientes.md`.
+   - ESTADO (2026-12-05): cumplida en `main` (PR #26): lo orgánico pasa solo
+     al Publicador y solo el anuncio espera aprobación. Rige en producción
+     desde el próximo despliegue (la versión desplegada aún pide aprobación).
 2. Los intervalos se respetan SIEMPRE: máximo 2 posts al día, mínimo 4 horas
    entre posts, ventana de publicación 09:00–21:00. Si Meta devuelve un error
    de límite, el sistema se pausa solo por 24 horas.
@@ -58,15 +61,15 @@ registrado en `07-pendientes.md`; la regla no se modifica por eso.
    seguidos es cartera de clientes.
 8. Los agentes Correo y WhatsApp existen pero están DESHABILITADOS: no leen ni
    envían nada. Solo se activan por orden expresa de Carlos.
-   - DISCREPANCIA (2026-12-04): la versión desplegada `7b2db732` no incluye
-     los agentes Correo ni WhatsApp (17 agentes). Ver `07-pendientes.md`.
+   - ESTADO (2026-12-05): cumplida en `main` (PR #26): Correo y WhatsApp
+     están de vuelta como «deshabilitado» (20 agentes con Casos de éxito;
+     Licitaciones salió por pedido de Carlos). Rige desde el próximo despliegue.
 9. La Interacción responde comentarios automáticamente, sin entregar cifras, y
    deriva a WhatsApp cuando corresponde.
 10. Google Calendar quedó EXCLUIDO del sistema por decisión expresa de Carlos:
     no forma parte de las mejoras ni debe conectarse sin una orden nueva.
-    - DISCREPANCIA (2026-12-04): el código desplegado aún muestra el conector
-      «Google Calendar» (por conectar) en Conectores y lo cita en las APIs del
-      Orquestador y el Publicador. No se conecta ni se usa.
+    - ESTADO (2026-12-05): cumplida en `main` (PR #26): el conector y las
+      menciones a Google Calendar se quitaron del código y de los documentos.
 
 ## C. Técnicas y de despliegue
 
@@ -85,6 +88,10 @@ registrado en `07-pendientes.md`; la regla no se modifica por eso.
      (verificado el 2026-12-04). La fusión cambió dos reglas (B.1 y B.8): ver
      `07-pendientes.md`. El código fuente de 4f9501e8 solo existía dentro del
      bundle desplegado; no hay otro repo con él en este PC.
+   - ESTADO al 2026-12-05: el código que MANDA es `main` de
+     `x0d3x/solvatek-social-agents`; desde la fusión todos los despliegues
+     salen de `main` con el «sí» de Carlos (6a61a5b0, cd5d32b7). Sigue
+     vigente: no desplegar sin su «sí».
 3. Los Workers del proyecto «Clips Ultravirales» NO se tocan jamás, por ningún
    motivo.
 4. El formulario de contacto de solvatek.cl sigue enviando el correo por
@@ -97,8 +104,7 @@ registrado en `07-pendientes.md`; la regla no se modifica por eso.
    registrado como problema conocido de usabilidad, con propuesta de botón
    propio en el menú aún sin decidir).
    - ESTADO al 2026-12-04: en la versión `7b2db732` Errores ya es una pestaña
-     propia del menú («Errores»). Ver `07-pendientes.md` para cerrar la
-     decisión.
+     propia del menú («Errores»). Cerrado el 2026-12-05.
 6. Flujo de cambios del repo de agentes (historial de trabajo): rama → PR →
    merge con merge commit; los PR y merges de este trabajo están autorizados
    por Carlos; cada despliegue requiere su «sí» explícito.

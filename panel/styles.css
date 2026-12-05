@@ -95,6 +95,7 @@ h3 { color: var(--negro); }
 .est-bloqueado .punto { background: var(--rojo); }
 .est-pausado .punto { background: #6b7280; }
 .chip.pausado { background: #e5e7eb; color: #374151; }
+.chip.deshabilitado { background: #f3f4f6; color: #6b7280; text-decoration: line-through; }
 .aviso-espera { background: #FFF6E9; border: 2px solid #FFC400; border-radius: 8px; padding: 8px 10px; }
 .agentes-layout { display: grid; grid-template-columns: minmax(220px, 320px) 1fr; gap: 16px; align-items: start; }
 .lista-agentes-prompts { display: flex; flex-direction: column; gap: 6px; max-height: 75vh; overflow-y: auto; }

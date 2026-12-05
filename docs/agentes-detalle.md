@@ -1,4 +1,4 @@
-# Los 17 agentes, en detalle
+# Los 20 agentes, en detalle
 
 Ficha de trabajo para perfeccionar cada agente. Por cada uno: qué hace, qué
 reglas cumple, qué trabajo recibe cada semana, qué APIs usa, **qué funciona
@@ -60,11 +60,11 @@ Estado de los trabajos: *en cola* → *trabajando* → *esperando aprobación* �
   Métricas y Analista de Ads. Con el sistema en pausa o en inicio fresco no crea nada.
   Si borras toda la cola, no la vuelve a crear sola esa semana.
 - **Trabajo semanal**: crea 24 trabajos (15 de posts + 5 del anuncio + 4 de datos/ventas).
-- **APIs**: Gmail (avisos y resumen), Google Calendar (calendario).
+- **APIs**: Gmail (avisos y resumen).
 - **Hoy funciona**: crear el plan (cron del lunes y al reanudar), avanzar la
   cola y mandar lo terminado a Aprobaciones.
 - **Falta**: elegir los temas según lo que informen Métricas y Tendencias
-  (hoy rota 3 temas fijos); enviar el resumen por Gmail; agendar en Calendar.
+  (hoy rota 3 temas fijos); enviar el resumen por Gmail.
 
 ## Diseño
 
@@ -148,7 +148,7 @@ Estado de los trabajos: *en cola* → *trabajando* → *esperando aprobación* �
   entre posts, entre 09:00 y 21:00, domingo libre, desfase de ±15 min,
   anti-duplicados por hash.
 - **Trabajo semanal**: 3 «publicación».
-- **APIs**: Instagram y Facebook (publicar), Google Calendar (agendar).
+- **APIs**: Instagram y Facebook (publicar).
 - **Hoy funciona**: el control de aprobación, anti-duplicados y las reglas de
   horario; aprobar el post lo marca «publicado» y lo registra.
 - **Falta**: la publicación real en Meta (requiere pegar el token de la
@@ -279,12 +279,25 @@ Estado de los trabajos: *en cola* → *trabajando* → *esperando aprobación* �
 - **Hoy funciona**: solo su ficha.
 - **Falta**: el conector de Google Business Profile.
 
+### 18. Casos de éxito
+- **Rol**: convierte proyectos entregados en casos de éxito.
+- **Reglas**: solo clientes y resultados reales; sin cifras inventadas; no
+  nombra al cliente sin su permiso.
+- **Trabajo semanal**: ninguno todavía.
+- **Hoy funciona**: solo su ficha.
+
+### 19. Correo (DESHABILITADO)
+- Regla B.8: no lee ni envía nada; solo se activa por orden expresa de Carlos.
+
+### 20. WhatsApp (DESHABILITADO)
+- Regla B.8: no lee ni envía nada; solo se activa por orden expresa de Carlos.
+
 ---
 
 ## Resumen para priorizar
 
 | Funciona hoy | Bloqueado por una API | Solo ficha (sin trabajo) |
 |---|---|---|
-| Orquestador, Diseñador*, Redactor*, SEO*, Guardián, Publicador (sin envío real), Analista de Ads (calculadora), Publicidad (sin crear la campaña real) | Crecimiento, Prospector (Google Maps) · Métricas (Meta) · informe de Ads (Meta Ads) | Carruseles, Tendencias, Enriquecedor, Interacción, Atención, Reputación |
+| Orquestador, Diseñador*, Redactor*, SEO*, Guardián, Publicador (sin envío real), Analista de Ads (calculadora), Publicidad (sin crear la campaña real) | Crecimiento, Prospector (Google Maps) · Métricas (Meta) · informe de Ads (Meta Ads) | Carruseles, Tendencias, Enriquecedor, Atención, Reputación, Casos de éxito · deshabilitados: Correo, WhatsApp |
 
 \* con contenido fijo de 3 temas; aún no generan contenido nuevo cada semana.

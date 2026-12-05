@@ -21,11 +21,14 @@ producción por la API de Cloudflare el 2026-12-04.
 
 ## Roster
 
-HECHO (código desplegado `7b2db732`): **17 agentes**.
+HECHO en `main` (2026-12-05, sin desplegar todavía): **20 agentes**: los 17
+de abajo más **Casos de éxito**, **Correo** (DESHABILITADO) y **WhatsApp**
+(DESHABILITADO), según las reglas B.8 y el roster pedido (Licitaciones salió
+por pedido de Carlos, PR #15). La versión desplegada tiene 17.
 
 | Agente | Zona | Qué hace | Qué aplica (texto del panel) |
 |---|---|---|---|
-| Orquestador | Central | Planifica la semana, reparte tareas y pide aprobación | 3 posts por semana con la cadena Diseñador → Redactor → SEO → Guardián, un anuncio semanal y las tareas de Crecimiento, Prospector, Métricas y Analista de Ads |
+| Orquestador | Central | Planifica la semana y reparte tareas | 3 posts por semana con la cadena Diseñador → Redactor → SEO → Guardián, un anuncio semanal y las tareas de Crecimiento, Prospector, Métricas y Analista de Ads |
 | Diseñador | Diseño | Genera las piezas de imagen | Pieza por tema con el titular dentro; atiende los encargos de Publicidad |
 | Redactor | Contenido | Copys, títulos y hashtags | Máximo 5 hashtags, sin repetir textos (anti-duplicados) |
 | SEO | Contenido | Keywords y descubribilidad | Revisa cada borrador contra su keyword |
@@ -43,16 +46,15 @@ HECHO (código desplegado `7b2db732`): **17 agentes**.
 | Interacción | Ventas | Responde comentarios de Instagram | Textos fijos revisados, máx. 30 al día (`TOPE_COMENTARIOS_DIA`) |
 | Reputación | Datos | Reseñas y ficha de Google | Borradores; prohibido inventar reseñas |
 
-DISCREPANCIA con el roster pedido de 21 agentes (versión `4f9501e8`, vigente
-hasta 2026-12-04 22:40 UTC): esa versión tenía además **Casos de éxito**,
-**Correo** (deshabilitado), **WhatsApp** (deshabilitado) y **Licitaciones**.
-Licitaciones se quitó por pedido de Carlos el 2026-12-04 (PR #15). Casos de
-éxito, Correo y WhatsApp no se trajeron en la fusión (PR #17). Ver
-`07-pendientes.md`.
+Roster pedido: 21 agentes (versión `4f9501e8`). Licitaciones se quitó por
+pedido de Carlos el 2026-12-04 (PR #15); Casos de éxito, Correo y WhatsApp,
+que la fusión (PR #17) no trajo, volvieron a `main` el 2026-12-05. Correo y
+WhatsApp aparecen en el panel como «deshabilitado»: no reciben trabajo, no
+se pueden pausar y no se conectan a nada.
 
-Algunos textos «qué aplica» del panel no reflejan todavía el comportamiento
-nuevo (por ejemplo, Interacción dice «tandas confirmadas por ti», pero el
-código responde comentarios automáticamente). Problema conocido.
+Los textos «qué aplica» del panel se actualizaron en `main` el 2026-12-05
+(Orquestador, Publicador, Interacción, SEO y Guardián) para reflejar que lo
+orgánico es automático y que Interacción responde comentarios sola.
 
 ## Pausa por agente y «Trabaja con» (desplegado el 2026-12-05 en `6a61a5b0`; Publicidad en pausa en producción)
 
@@ -91,10 +93,12 @@ código responde comentarios automáticamente). Problema conocido.
 2. Por tema: Diseñador (pieza con el titular) → Redactor (copy y hashtags) →
    SEO (keyword) → Guardián (revisión). Los temas con imagen propia usan su
    plantilla; los demás los genera el Diseñador.
-3. Cada pieza terminada pasa a «esperando aprobación». Al aprobar las 4
-   piezas de un tema, el post pasa a aprobación.
-4. Al aprobar el post queda «aprobado» y entra a la cola del Publicador, que
-   intenta publicarlo al momento y en cada ronda de 30 minutos.
+3. En `main` desde 2026-12-05 (regla B.1): cada pieza orgánica terminada pasa
+   sola a «aprobado» y, cuando las 4 piezas del tema están listas, el post
+   queda «aprobado» sin pedir aprobación. Solo el anuncio (sus piezas y la
+   campaña) espera la aprobación de Carlos en Aprobaciones.
+4. El post «aprobado» entra a la cola del Publicador (inspector final), que
+   intenta publicarlo en cada ronda de 30 minutos.
 5. Veredicto del Publicador (`veredictoPublicador`): titular de hasta 90
    caracteres; copy de 40 a 2.200 con primer renglón de 10–130 caracteres; 3 a
    5 hashtags válidos; imagen; texto de la imagen igual al titular; paleta
@@ -111,14 +115,18 @@ código responde comentarios automáticamente). Problema conocido.
 9. Tras publicar: se guardan enlace e ids, se borra la imagen generada y se
    anota en `metricas:historial` para que Métricas la mida.
 
-DISCREPANCIA: la regla B.1 dice que lo orgánico se publica sin aprobación; el
-paso 4 la exige. Ver `07-pendientes.md`.
+HECHO en `main` (2026-12-05, sin desplegar todavía): la regla B.1 se cumple en
+el código; la versión desplegada aún exige aprobación hasta el próximo despliegue.
 
 ## Motores de imagen
 
-- Principal: FLUX.1 schnell de Cloudflare (binding `AI`, sin clave).
-- Respaldo: Gemini con la API pegada en Conectores (`clave:gemini`). La cuota
-  gratuita de imágenes de Gemini es cero: sin facturación responde 429.
+- En `main` desde 2026-12-05 (pedido de Carlos): **Principal: Gemini** con la
+  API pegada en Conectores (`clave:gemini`). La cuota gratuita de imágenes de
+  Gemini es cero: sin facturación responde 429.
+- Respaldo: FLUX.1 schnell de Cloudflare (binding `AI`, sin clave), solo si
+  Gemini falla o no hay API.
+- La versión desplegada `cd5d32b7` todavía usa FLUX primero hasta el próximo
+  despliegue.
   Facturación de Gemini: «sin verificar» si quedó activa.
 - Estado en producción: «sin verificar» que FLUX genere bien. El registro de
   errores de la versión anterior (KV `errores`, 2026-12-04 21:30–22:30 UTC)

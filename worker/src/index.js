@@ -62,24 +62,16 @@ async function geminiListo(env) {
 async function tokenMeta(env) {
   return (await claveConector(env, "instagram")) || (await claveConector(env, "facebook"));
 }
-// Hay con qué generar imágenes: FLUX de Cloudflare (sin clave) o Gemini.
+// Hay con qué generar imágenes: Gemini (principal) o FLUX de Cloudflare (respaldo).
 async function generadorListo(env) {
-  return !!(env && env.AI) || (await geminiListo(env));
+  return (await geminiListo(env)) || !!(env && env.AI);
 }
 
-// Motores de imagen: primero FLUX.1 schnell de Cloudflare (no usa clave) y,
-// si no responde, Gemini con la API de Conectores.
+// Motores de imagen: primero Gemini con la API de Conectores (motor
+// principal, por decisión de Carlos) y, si falla o no hay API, FLUX.1
+// schnell de Cloudflare como respaldo.
 export async function generarConMotores(env, prompt) {
   const fallas = [];
-  if (env && env.AI) {
-    try {
-      const res = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt: prompt.slice(0, 2000), steps: 8 });
-      if (res && res.image) return { ok: true, motor: "Cloudflare · FLUX.1 schnell", mime: "image/jpeg", imagen: res.image };
-      fallas.push("FLUX de Cloudflare no devolvió imagen");
-    } catch (err) {
-      fallas.push("FLUX de Cloudflare falló: " + String((err && err.message) || err).slice(0, 160));
-    }
-  }
   const clave = await claveConector(env, "gemini");
   if (clave) {
     try {
@@ -90,6 +82,15 @@ export async function generarConMotores(env, prompt) {
       fallas.push("Sin respuesta de Gemini: " + String((err && err.message) || err));
     }
   } else fallas.push("Gemini no tiene API en Conectores");
+  if (env && env.AI) {
+    try {
+      const res = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt: prompt.slice(0, 2000), steps: 8 });
+      if (res && res.image) return { ok: true, motor: "Cloudflare · FLUX.1 schnell (respaldo)", mime: "image/jpeg", imagen: res.image, fallas };
+      fallas.push("FLUX de Cloudflare no devolvió imagen");
+    } catch (err) {
+      fallas.push("FLUX de Cloudflare falló: " + String((err && err.message) || err).slice(0, 160));
+    }
+  }
   return { ok: false, error: fallas.join(" · ") };
 }
 
@@ -1152,7 +1153,7 @@ const worker = {
       const pausados = await agentesPausados(env);
       const agentes = [];
       for (const a of e.agentes) agentes.push({
-        id: a.id, nombre: a.nombre, zona: a.zona, rol: a.rol, estado: a.estado, pausado: pausados.includes(a.id),
+        id: a.id, nombre: a.nombre, zona: a.zona, rol: a.rol, estado: a.estado, pausado: pausados.includes(a.id), deshabilitado: !!a.deshabilitado,
         promptBase: promptBaseAgente(a, nombres),
         ...(await leerPrompts(env, a.id).then((d) => ({ versiones: d.versiones, promptActivo: d.activo }))),
         promptReal: real[a.id] || null,

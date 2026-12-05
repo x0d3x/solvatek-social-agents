@@ -2,11 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AGENTES, crearPlanSemanal, estadoInicial, sincronizarAgentes, aprobar, rechazar, hashContenido, analizarAds, simularAds } from "../src/cola.js";
 
-test("hay 17 agentes con zonas; ya no están Casos de éxito ni Licitaciones", () => {
-  assert.equal(AGENTES.length, 17);
+test("hay 20 agentes con zonas: Casos de éxito, y Correo y WhatsApp deshabilitados; Licitaciones no", () => {
+  assert.equal(AGENTES.length, 20);
   assert.equal(AGENTES.some((a) => a.id === "licitaciones"), false);
-  for (const id of ["tendencias", "carruseles", "enriquecedor", "interaccion", "reputacion"]) assert.ok(AGENTES.some((a) => a.id === id), id);
-  assert.equal(AGENTES.some((a) => a.id === "casos-de-exito"), false);
+  for (const id of ["tendencias", "carruseles", "enriquecedor", "interaccion", "reputacion", "casos-de-exito"]) assert.ok(AGENTES.some((a) => a.id === id), id);
+  assert.deepEqual(AGENTES.filter((a) => a.deshabilitado).map((a) => a.id), ["correo", "whatsapp"]);
+  const e = sincronizarAgentes(estadoInicial("2026-12-07"));
+  for (const id of ["correo", "whatsapp"]) assert.equal(e.agentes.find((a) => a.id === id).estado, "deshabilitado");
+  assert.equal(e.conectores.some((c) => c.id === "calendar"), false, "Google Calendar quedó excluido (regla B.10)");
   assert.ok(AGENTES.every((a) => a.id && a.nombre && a.zona));
 });
 
