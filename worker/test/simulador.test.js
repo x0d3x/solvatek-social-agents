@@ -100,3 +100,33 @@ test("Simulador: un carrusel ya publicado cuenta como repetido, la cola vieja si
   assert.equal(img.status, 200);
   assert.equal(img.headers.get("content-type"), "image/jpeg");
 });
+
+test("Simulador: con todo en pausa activa los agentes solo en la simulación y muestra lo que se publicaría", async () => {
+  const { AGENTES } = await import("../src/cola.js");
+  const todos = AGENTES.map((a) => a.id);
+  const { CONTROL, kv } = kvDe({ pausado: "1", agentes_pausados: JSON.stringify(todos) });
+  const env = { CONTROL, AI: { run: async () => ({ image: "/9j/4AAQ" }) } };
+  await worker.fetch(new Request("http://local/api/estado"), env);
+  const s = (await (await worker.fetch(new Request("http://local/api/simulador/nueva", { method: "POST" }), env)).json()).simulacion;
+  assert.ok(s.agentes.every((a) => a.enPausa), "en producción siguen en pausa");
+  assert.deepEqual(s.agentes.map((a) => a.id).sort(), ["disenador", "guardian", "historias", "interaccion", "orquestador", "publicador", "publicidad", "redactor", "seo", "vigia"]);
+  assert.equal(s.produccionHoy, "el sistema está en pausa");
+  assert.match(s.vigiaNota, /falta el token/);
+  const paso = (p, n) => p.pasos.find(([q]) => q === n);
+  assert.ok(s.posts.every((p) => paso(p, "Cadena de agentes")), "cada post pasa por la cadena de agentes");
+  let final = s;
+  for (const p of [...s.posts, ...s.historias, s.anuncio].filter((x) => x.imagenPendiente)) {
+    const r = await (await worker.fetch(new Request("http://local/api/simulador/imagen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clave: p.clave }) }), env)).json();
+    assert.ok(r.ok && r.simulacion, JSON.stringify(r).slice(0, 300));
+    final = r.simulacion;
+  }
+  for (const p of [...final.posts, ...final.historias]) {
+    assert.match(paso(p, "Cadena de agentes")[1], /→ Publicador$/, p.tema + ": " + paso(p, "Cadena de agentes")[1]);
+    assert.equal(paso(p, "Se publicaría")[2], true, p.tema + ": " + paso(p, "Se publicaría")[1]);
+    assert.ok(!paso(p, "Sale de verdad"));
+  }
+  assert.match(paso(final.anuncio, "Cadena de agentes")[1], /Publicidad te pide aprobarlo/);
+  // Las pausas reales no cambian.
+  assert.equal(kv.get("pausado"), "1");
+  assert.deepEqual(JSON.parse(kv.get("agentes_pausados")), todos);
+});

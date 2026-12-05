@@ -469,6 +469,8 @@ tr:last-child td { border-bottom: 0; }
 .sim-sin-imagen { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; padding: 14px; color: #FFF6E9; text-align: center; }
 .sim-sin-imagen img { width: 100%; }
 .sim-caption { padding: 8px; font-size: .9rem; margin: 0; }
+.sim-agentes { margin: 8px 0 12px; padding: 10px 12px; border-left: 4px solid #FF5C00; background: rgba(255,92,0,.06); border-radius: 6px; font-size: .92rem; }
+.sim-agentes .chip { margin: 2px 4px 2px 0; }
 .sim-pasos { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; font-size: .9rem; }
 .sim-pasos li.ok span { color: #1f9d55; font-weight: 700; }
 .sim-pasos li.falla span { color: #c0392b; font-weight: 700; }
