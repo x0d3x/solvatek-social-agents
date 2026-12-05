@@ -126,7 +126,8 @@ El sistema y los 20 agentes quedaron EN PAUSA por orden de Carlos.
 - Respaldo: FLUX.1 schnell de Cloudflare (binding `AI`, sin clave), solo si
   Gemini falla o no hay API.
 - Desplegado en `41e55113` (2026-12-05).
-  Facturación de Gemini: «sin verificar» si quedó activa.
+  Facturación de Gemini: ACTIVA (prueba de imagen exitosa en producción el
+  2026-12-05 06:26 UTC).
 - Estado en producción: «sin verificar» que FLUX genere bien. El registro de
   errores de la versión anterior (KV `errores`, 2026-12-04 21:30–22:30 UTC)
   muestra piezas bloqueadas con «ningún motor pudo generarla».
