@@ -67,11 +67,15 @@ código responde comentarios automáticamente). Problema conocido.
 - Con Publicidad en pausa, el Diseñador, el Redactor y el Guardián siguen
   con los posts de redes sociales; solo esperan los trabajos del anuncio, y
   su detalle lo avisa.
-- El prompt de instrucción de cada agente es editable en la pestaña Agentes
-  (botón «Guardar prompt», «Volver al original»). Se guarda en KV
-  `prompt:<id>` (máx. 8.000 caracteres); vacío o igual al original borra la
-  clave. Hoy queda guardado y visible: ningún agente lo lee todavía al
-  trabajar (igual que las instrucciones de los agentes con reglas fijas).
+- Prompts de cada agente (pestaña Agentes): el «Original» del código más
+  los que guarde Carlos (hasta 20 por agente, máx. 8.000 caracteres cada
+  uno, con nombre). Guardar un prompt nuevo NO lo activa: se elige cuál está
+  en uso con «Usar este». El que está en uso y el original no se pueden
+  borrar. KV `prompts:<id>` = `{versiones:[{id,nombre,texto,creado}], activo}`
+  (`activo` = "original" o el id de una versión). Rutas: `POST
+  /api/agente/prompt` (guardar), `/api/agente/prompt/usar`,
+  `/api/agente/prompt/borrar`. `promptEnUso()` en `worker/src/index.js` da el
+  texto en uso. Hoy ningún agente lo lee todavía al trabajar.
 - Pestaña **Agentes**: por agente, cómo trabaja, su prompt de instrucción,
   el prompt real que envía al generador (Diseñador y Publicidad), tus
   instrucciones (KV `instrucciones:<id>`, editables para los 17) y el botón de

@@ -14,25 +14,38 @@ const kvFalso = () => {
 const post = (env, ruta, cuerpo) => worker.fetch(new Request("http://local" + ruta, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) }), env);
 const leerLog = async (env, tipo) => (await (await worker.fetch(new Request("http://local/api/log" + (tipo ? "?tipo=" + tipo : "")), env)).json()).registros;
 
-test("API: el prompt de un agente se edita, se guarda y vuelve al original", async () => {
+test("API: un prompt nuevo se guarda sin activarse y se elige cuál se usa", async () => {
   const { kv, env } = kvFalso();
   const prompts = async () => (await (await worker.fetch(new Request("http://local/api/agentes/prompts"), env)).json());
-  const antes = await prompts();
-  assert.ok(antes.maxPrompt > 0);
-  const red = antes.agentes.find((a) => a.id === "redactor");
-  assert.equal(red.promptPersonalizado, "");
+  const red = async () => (await prompts()).agentes.find((a) => a.id === "redactor");
+  const antes = await red();
+  assert.equal(antes.promptActivo, "original");
+  assert.deepEqual(antes.versiones, []);
   assert.equal((await post(env, "/api/agente/prompt", { id: "no-existe", texto: "x" })).status, 400);
-  assert.equal((await post(env, "/api/agente/prompt", { id: "redactor", texto: "x".repeat(antes.maxPrompt + 1) })).status, 400);
-  assert.equal((await post(env, "/api/agente/prompt", { id: "redactor", texto: "Escribe corto y en tono cercano." })).status, 200);
-  assert.equal(kv.get("prompt:redactor"), "Escribe corto y en tono cercano.");
-  assert.equal((await prompts()).agentes.find((a) => a.id === "redactor").promptPersonalizado, "Escribe corto y en tono cercano.");
-  // Guardar el texto original no deja un prompt personalizado.
-  assert.equal((await post(env, "/api/agente/prompt", { id: "redactor", texto: red.promptBase })).status, 200);
-  assert.equal(kv.has("prompt:redactor"), false);
-  // Vacío = volver al original.
-  await post(env, "/api/agente/prompt", { id: "redactor", texto: "otra cosa" });
-  await post(env, "/api/agente/prompt", { id: "redactor", texto: "" });
-  assert.equal(kv.has("prompt:redactor"), false);
+  assert.equal((await post(env, "/api/agente/prompt", { id: "redactor", texto: "" })).status, 400);
+  assert.equal((await post(env, "/api/agente/prompt", { id: "redactor", texto: antes.promptBase })).status, 400, "igual al original");
+  assert.equal((await post(env, "/api/agente/prompt", { id: "redactor", texto: "x".repeat(8001) })).status, 400);
+  const r = await (await post(env, "/api/agente/prompt", { id: "redactor", texto: "Escribe corto y cercano.", nombre: "Cercano" })).json();
+  assert.equal(r.ok, true);
+  let a = await red();
+  assert.equal(a.promptActivo, "original", "guardar no lo activa");
+  assert.equal(a.versiones.length, 1);
+  assert.equal(a.versiones[0].nombre, "Cercano");
+  assert.equal((await post(env, "/api/agente/prompt", { id: "redactor", texto: "Escribe corto y cercano." })).status, 400, "duplicado");
+  // Elegir cuál se usa.
+  assert.equal((await post(env, "/api/agente/prompt/usar", { id: "redactor", version: "no-existe" })).status, 400);
+  assert.equal((await post(env, "/api/agente/prompt/usar", { id: "redactor", version: r.version })).status, 200);
+  a = await red();
+  assert.equal(a.promptActivo, r.version);
+  assert.equal(JSON.parse(kv.get("prompts:redactor")).activo, r.version);
+  // El que está en uso no se borra; el original nunca.
+  assert.equal((await post(env, "/api/agente/prompt/borrar", { id: "redactor", version: r.version })).status, 400);
+  assert.equal((await post(env, "/api/agente/prompt/borrar", { id: "redactor", version: "original" })).status, 400);
+  assert.equal((await post(env, "/api/agente/prompt/usar", { id: "redactor", version: "original" })).status, 200);
+  assert.equal((await post(env, "/api/agente/prompt/borrar", { id: "redactor", version: r.version })).status, 200);
+  a = await red();
+  assert.equal(a.versiones.length, 0);
+  assert.equal(kv.has("prompts:redactor"), false);
 });
 
 test("Log: cada cambio del panel queda registrado con su resultado y sin claves", async () => {

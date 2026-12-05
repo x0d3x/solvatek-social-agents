@@ -213,6 +213,31 @@ const APLICA_HOY = {
   publicidad: "Se agregan al prompt de la pieza del anuncio que le encarga al Diseñador.",
 };
 const MAX_PROMPT = 8000;
+const MAX_VERSIONES_PROMPT = 20;
+// Prompts guardados de cada agente (KV "prompts:<id>"): una lista de
+// versiones y cuál está en uso. Guardar uno nuevo NO lo activa; se elige en
+// la pestaña Agentes. "original" = el prompt base del código.
+async function leerPrompts(env, id) {
+  const txt = env && env.CONTROL ? await env.CONTROL.get("prompts:" + id) : (getEstado(env).promptsLocal || {})[id];
+  try {
+    const d = txt ? JSON.parse(txt) : null;
+    if (d && Array.isArray(d.versiones)) return { versiones: d.versiones, activo: d.versiones.some((v) => v.id === d.activo) ? d.activo : "original" };
+  } catch {}
+  return { versiones: [], activo: "original" };
+}
+async function guardarPrompts(env, id, d) {
+  const txt = JSON.stringify({ versiones: d.versiones, activo: d.activo });
+  if (env && env.CONTROL) {
+    if (d.versiones.length) await env.CONTROL.put("prompts:" + id, txt);
+    else await env.CONTROL.delete("prompts:" + id);
+  } else (getEstado(env).promptsLocal ||= {})[id] = txt;
+}
+// Texto del prompt que el agente tiene en uso.
+export async function promptEnUso(env, a, nombres) {
+  const d = await leerPrompts(env, a.id);
+  const v = d.versiones.find((x) => x.id === d.activo);
+  return v ? v.texto : promptBaseAgente(a, nombres);
+}
 const NO_APLICA_HOY = "Quedan guardadas. Hoy este agente trabaja con reglas fijas del código (no envía prompts a un generador); se usarán cuando pase a redactar con un modelo de texto.";
 async function leerInstrucciones(env, id) {
   if (env && env.CONTROL) return (await env.CONTROL.get("instrucciones:" + id)) || "";
@@ -1129,29 +1154,51 @@ const worker = {
       for (const a of e.agentes) agentes.push({
         id: a.id, nombre: a.nombre, zona: a.zona, rol: a.rol, estado: a.estado, pausado: pausados.includes(a.id),
         promptBase: promptBaseAgente(a, nombres),
-        promptPersonalizado: env.CONTROL ? (await env.CONTROL.get("prompt:" + a.id)) || "" : ((e.promptsLocal || {})[a.id] || ""),
+        ...(await leerPrompts(env, a.id).then((d) => ({ versiones: d.versiones, promptActivo: d.activo }))),
         promptReal: real[a.id] || null,
         instrucciones: await leerInstrucciones(env, a.id),
         seAplica: APLICA_HOY[a.id] || NO_APLICA_HOY,
       });
-      return json({ ok: true, agentes, maxInstrucciones: MAX_INSTRUCCIONES, maxPrompt: MAX_PROMPT });
+      return json({ ok: true, agentes, maxInstrucciones: MAX_INSTRUCCIONES, maxPrompt: MAX_PROMPT, maxVersiones: MAX_VERSIONES_PROMPT });
     }
-    // Prompt de instrucción editado desde la pestaña Agentes. Vacío o igual
-    // al original = vuelve al original.
-    if (ruta === "/api/agente/prompt" && request.method === "POST") {
-      const { id, texto } = await request.json();
+    // Prompts de la pestaña Agentes: guardar uno nuevo (queda guardado, sin
+    // activarse), elegir cuál se usa y borrar los que no están en uso.
+    if (ruta.startsWith("/api/agente/prompt") && request.method === "POST") {
+      const cuerpo = await request.json();
       const e = getEstado(env);
-      const a = e.agentes.find((x) => x.id === id);
+      const a = e.agentes.find((x) => x.id === cuerpo.id);
       if (!a) return json({ ok: false, error: "agente desconocido" }, 400);
-      const valor = String(texto || "").trim();
-      if (valor.length > MAX_PROMPT) return json({ ok: false, error: `máximo ${MAX_PROMPT} caracteres` }, 400);
-      const original = promptBaseAgente(a, Object.fromEntries(e.agentes.map((x) => [x.id, x.nombre])));
-      const guardar = valor && valor !== original.trim() ? valor : "";
-      if (env.CONTROL) {
-        if (guardar) await env.CONTROL.put("prompt:" + id, guardar);
-        else await env.CONTROL.delete("prompt:" + id);
-      } else (e.promptsLocal ||= {})[id] = guardar;
-      return json({ ok: true, id, personalizado: !!guardar });
+      const d = await leerPrompts(env, a.id);
+      if (ruta === "/api/agente/prompt") {
+        const texto = String(cuerpo.texto || "").trim();
+        if (!texto) return json({ ok: false, error: "el prompt está vacío" }, 400);
+        if (texto.length > MAX_PROMPT) return json({ ok: false, error: `máximo ${MAX_PROMPT} caracteres` }, 400);
+        const original = promptBaseAgente(a, Object.fromEntries(e.agentes.map((x) => [x.id, x.nombre])));
+        if (texto === original.trim()) return json({ ok: false, error: "es igual al prompt original" }, 400);
+        const igual = d.versiones.find((v) => v.texto === texto);
+        if (igual) return json({ ok: false, error: `ya está guardado como «${igual.nombre}»` }, 400);
+        if (d.versiones.length >= MAX_VERSIONES_PROMPT) return json({ ok: false, error: `máximo ${MAX_VERSIONES_PROMPT} prompts guardados: borra uno que no uses` }, 400);
+        const nombre = String(cuerpo.nombre || "").trim().slice(0, 60) || "Prompt " + (d.versiones.length + 1);
+        const version = { id: "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nombre, texto, creado: new Date().toISOString() };
+        d.versiones.push(version);
+        await guardarPrompts(env, a.id, d);
+        return json({ ok: true, id: a.id, version: version.id, activo: d.activo });
+      }
+      const v = cuerpo.version;
+      const existe = v === "original" || d.versiones.some((x) => x.id === v);
+      if (!existe) return json({ ok: false, error: "ese prompt no existe" }, 400);
+      if (ruta === "/api/agente/prompt/usar") {
+        d.activo = v;
+        await guardarPrompts(env, a.id, d);
+        return json({ ok: true, id: a.id, activo: d.activo });
+      }
+      if (ruta === "/api/agente/prompt/borrar") {
+        if (v === "original") return json({ ok: false, error: "el prompt original no se puede borrar" }, 400);
+        if (d.activo === v) return json({ ok: false, error: "está en uso: elige otro prompt antes de borrarlo" }, 400);
+        d.versiones = d.versiones.filter((x) => x.id !== v);
+        await guardarPrompts(env, a.id, d);
+        return json({ ok: true, id: a.id, activo: d.activo });
+      }
     }
     if (ruta === "/api/agente/instrucciones" && request.method === "POST") {
       const { id, texto } = await request.json();
