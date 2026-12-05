@@ -70,7 +70,7 @@ export async function leerComentariosDeMedia(mediaId, { token, fetchFn }) {
   const d = await getGraph(fetchFn, `${mediaId}/comments?fields=id,text,username,timestamp&access_token=${encodeURIComponent(token)}`);
   return (d.data || []).map((c) => ({ id: c.id, texto: c.text || "", usuario: c.username || "", fecha: c.timestamp || null, mediaId }));
 }
-export async function procesarComentarios({ token, fetchFn, mediaIds, respondidos = [], registro, fechaHoy }) {
+export async function procesarComentarios({ token, fetchFn, mediaIds, respondidos = [], registro, fechaHoy, tope = TOPE_COMENTARIOS_DIA }) {
   const reg = { fecha: fechaHoy, cantidad: 0, ...registro || {} };
   if (reg.fecha !== fechaHoy) {
     reg.fecha = fechaHoy;
@@ -106,7 +106,7 @@ export async function procesarComentarios({ token, fetchFn, mediaIds, respondido
         resumen.errores.push(`Respuesta bloqueada por el Guardián para el comentario ${c.id}`);
         continue;
       }
-      if (reg.cantidad >= TOPE_COMENTARIOS_DIA) {
+      if (reg.cantidad >= tope) {
         resumen.topeAlcanzado = true;
         break;
       }

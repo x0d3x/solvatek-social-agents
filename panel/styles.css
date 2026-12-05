@@ -439,3 +439,13 @@ tr:last-child td { border-bottom: 0; }
 .timer-icono { font-size: 20px; line-height: 1; }
 .timer-cuenta { font-weight: 800; color: var(--naranjo); font-variant-numeric: tabular-nums; }
 .timer-mini { display: block; font-size: 11px; color: var(--suave); font-variant-numeric: tabular-nums; }
+.selector-prompt { border: 1px solid var(--borde, #e2e2e2); border-radius: 10px; padding: 10px 12px; background: #fff; margin-bottom: 8px; }
+.selector-prompt select { padding: 8px; border: 1px solid var(--borde, #e2e2e2); border-radius: 8px; font: inherit; max-width: 100%; }
+.selector-prompt label { font-weight: 700; display: block; margin-bottom: 4px; }
+.cabeza-version { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cabeza-version .campo-nombre-prompt { flex: 1 1 220px; width: auto; margin-bottom: 0; }
+.opcion-prompt textarea.prompt-agente { margin-top: 6px; }
+.form-seguidores { display: grid; gap: 8px; margin-bottom: 10px; }
+.form-seguidores textarea { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid var(--borde, #e2e2e2); border-radius: 8px; font: inherit; }
+.form-seguidores input, .form-seguidores select, #seg-filtro { padding: 6px 8px; border: 1px solid var(--borde, #e2e2e2); border-radius: 8px; font: inherit; }
+#tabla-seguidores a { color: inherit; font-weight: 700; }

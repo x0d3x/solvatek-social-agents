@@ -849,7 +849,8 @@ function cambiarVista(nombre) {
   if (entra && nombre === "errores" && $("#login").classList.contains("oculto")) cargarErrores();
   if (entra && nombre === "agentes" && $("#login").classList.contains("oculto")) cargarPrompts();
   if (entra && nombre === "log" && $("#login").classList.contains("oculto")) cargarLog();
-  for (const v of ["oficina", "agentes", "log", "aprobaciones", "cola", "analiticas", "contactos", "conectores", "configuracion", "errores"]) {
+  if (entra && nombre === "prospectos" && $("#login").classList.contains("oculto")) cargarSeguidores();
+  for (const v of ["oficina", "agentes", "log", "aprobaciones", "cola", "analiticas", "contactos", "prospectos", "conectores", "configuracion", "errores"]) {
     $("#vista-" + v).classList.toggle("oculto", v !== nombre);
   }
 }
@@ -921,11 +922,11 @@ const CAMPOS_CONFIG = {
     ["esperaTrasErrorMin", "Espera tras un error de Meta (min)", "number"],
   ],
   interaccion: [
-    ["maxSeguirDia", "Cuentas seguidas por día", "number"],
-    ["maxSeguirHora", "Cuentas seguidas por hora", "number"],
-    ["tamanoTanda", "Cuentas por tanda", "number"],
+    ["maxSeguirDia", "Cuentas que sigues a mano por día", "number"],
+    ["maxSeguirHora", "Cuentas que sigues a mano por hora", "number"],
+    ["tamanoTanda", "Cuentas por tanda (a mano)", "number"],
     ["minutosEntreTandas", "Minutos entre tandas", "number"],
-    ["maxComentariosDia", "Comentarios por día", "number"],
+    ["maxComentariosDia", "Respuestas automáticas a comentarios por día", "number"],
   ],
 };
 const DIAS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
@@ -936,7 +937,7 @@ function limitesAgente(id) {
   if (!c) return "";
   const p = c.publicacion, i = c.interaccion;
   if (id === "publicador") return `<p><strong>Límites vigentes (Configuración):</strong> máximo ${p.maxPostsDia} posts al día y ${p.maxPostsSemana} a la semana, mínimo ${p.minHorasEntrePosts} h entre posts, solo entre ${p.horaInicio} y ${p.horaFin} (${p.dias.map((d) => DIAS[d]).join(", ")}).</p>`;
-  if (id === "crecimiento") return `<p><strong>Límites vigentes (Configuración):</strong> máximo ${i.maxSeguirDia} seguidos al día y ${i.maxSeguirHora} por hora, tandas de ${i.tamanoTanda} con ${i.minutosEntreTandas} min de pausa, ${i.maxComentariosDia} comentarios al día.</p>`;
+  if (id === "crecimiento") return `<p><strong>Límites vigentes (Configuración):</strong> cuando sigues a mano desde Prospectos, máximo ${i.maxSeguirDia} al día y ${i.maxSeguirHora} por hora, en tandas de ${i.tamanoTanda} con ${i.minutosEntreTandas} min de pausa. Respuestas automáticas a comentarios: ${i.maxComentariosDia} al día.</p>`;
   return "";
 }
 
@@ -1133,37 +1134,62 @@ async function cargarPrompts() {
   pintarPrompts();
 }
 // Prompts del agente: el original y los guardados; uno está en uso.
+// Arriba se elige cuál usa; los guardados se editan en su lugar.
 function opcionesPrompt(a) {
-  const opciones = [{ id: "original", nombre: "Original", texto: a.promptBase, creado: null }, ...a.versiones];
-  const enUso = opciones.find((o) => o.id === a.promptActivo) || opciones[0];
+  const original = { id: "original", nombre: "Original", texto: a.promptBase, creado: null };
+  const opciones = [original, ...a.versiones];
+  const enUso = opciones.find((o) => o.id === a.promptActivo) || original;
+  const borrador = (v) => borradorVersion[a.id + ":" + v.id] || {};
   return `
-    <h4>Prompt de instrucción en uso: <span class="chip ${enUso.id === "original" ? "sin_tareas" : "aprobado"}">${escaparHtml(enUso.nombre)}</span></h4>
-    <p class="ayuda">Elige qué prompt usa este agente. Los prompts nuevos se guardan aquí como una opción más y no se activan hasta que pulses «Usar este».</p>
-    <div class="opciones-prompt">${opciones.map((o) => `
-      <details class="opcion-prompt ${o.id === enUso.id ? "en-uso" : ""}">
-        <summary><strong>${escaparHtml(o.nombre)}</strong>
-          ${o.id === enUso.id ? '<span class="chip aprobado">en uso</span>' : ""}
-          <span class="via">${o.creado ? "guardado " + fechaCorta(o.creado) + " · " : ""}${o.texto.length} caracteres</span></summary>
-        <pre class="prompt-agente">${escaparHtml(o.texto)}</pre>
-        <div class="fila-instrucciones">
-          ${o.id === enUso.id ? "" : `<button class="btn-conector" data-usar-prompt="${o.id}" data-agente="${a.id}">Usar este</button>`}
-          <button class="btn-conector" data-partir-prompt="${o.id}">Escribir uno nuevo a partir de este</button>
-          ${o.id === "original" || o.id === enUso.id ? "" : `<button class="btn-conector" data-borrar-prompt="${o.id}" data-agente="${a.id}">Borrar</button>`}
-        </div>
-      </details>`).join("")}
+    <h4>Prompt de instrucción</h4>
+    <div class="selector-prompt">
+      <label for="sel-prompt">Prompt que usa este agente</label>
+      <div class="fila-instrucciones">
+        <select id="sel-prompt">${opciones.map((o) => `<option value="${o.id}" ${o.id === enUso.id ? "selected" : ""}>${escaparHtml(o.nombre)}${o.id === enUso.id ? " — en uso" : ""}</option>`).join("")}</select>
+        <button class="btn-conector" data-usar-seleccionado="${a.id}">Usar el seleccionado</button>
+      </div>
+      <p>En uso ahora: <span class="chip ${enUso.id === "original" ? "sin_tareas" : "aprobado"}">${escaparHtml(enUso.nombre)}</span></p>
+      <span id="resultado-uso-prompt" role="status" class="ayuda"></span>
     </div>
-    <span id="resultado-uso-prompt" role="status" class="ayuda"></span>
+    <details class="opcion-prompt ${enUso.id === "original" ? "en-uso" : ""}">
+      <summary><strong>Original</strong> ${enUso.id === "original" ? '<span class="chip aprobado">en uso</span>' : ""}<span class="via">${original.texto.length} caracteres · no se edita</span></summary>
+      <pre class="prompt-agente">${escaparHtml(original.texto)}</pre>
+      <div class="fila-instrucciones"><button class="btn-conector" data-partir-prompt="original">Escribir uno nuevo a partir de este</button></div>
+    </details>
+    <h4>Prompts guardados (${a.versiones.length})</h4>
+    ${a.versiones.length ? `<div class="opciones-prompt">${a.versiones.map((v) => `
+      <div class="opcion-prompt ${v.id === enUso.id ? "en-uso" : ""}" data-version="${v.id}">
+        <div class="cabeza-version">
+          <input class="campo-nombre-prompt" data-editar-nombre="${v.id}" maxlength="60" value="${escaparHtml(borrador(v).nombre ?? v.nombre)}" aria-label="Nombre del prompt">
+          ${v.id === enUso.id ? '<span class="chip aprobado">en uso</span>' : ""}
+          <span class="via">guardado ${fechaCorta(v.creado)}${v.editado ? " · editado " + fechaCorta(v.editado) : ""}</span>
+        </div>
+        <textarea class="prompt-agente" data-editar-texto="${v.id}" maxlength="${prompts.maxPrompt}" rows="8" aria-label="Texto del prompt ${escaparHtml(v.nombre)}">${escaparHtml(borrador(v).texto ?? v.texto)}</textarea>
+        <div class="fila-instrucciones">
+          <button class="btn-conector" data-guardar-edicion="${v.id}" data-agente="${a.id}">Guardar cambios</button>
+          ${v.id === enUso.id ? "" : `<button class="btn-conector" data-usar-prompt="${v.id}" data-agente="${a.id}">Usar este</button>`}
+          ${v.id === enUso.id ? "" : `<button class="btn-conector" data-borrar-prompt="${v.id}" data-agente="${a.id}">Borrar</button>`}
+          <span class="ayuda" role="status" data-resultado-version="${v.id}"></span>
+        </div>
+      </div>`).join("")}</div>` : `<p class="ayuda">Aún no hay prompts guardados para este agente: crea uno abajo.</p>`}
     <h4>Prompt nuevo</h4>
     <input id="nombre-prompt" class="campo-nombre-prompt" maxlength="60" placeholder="Nombre (ej.: Tono más cercano)">
-    <textarea id="prompt-editable" class="prompt-agente" maxlength="${prompts.maxPrompt}" rows="12" placeholder="Escribe el prompt o parte de uno de arriba con «Escribir uno nuevo a partir de este».">${escaparHtml(textoBorrador[a.id] ?? enUso.texto)}</textarea>
+    <textarea id="prompt-editable" class="prompt-agente" maxlength="${prompts.maxPrompt}" rows="12" placeholder="Escribe el prompt o parte del original con «Escribir uno nuevo a partir de este».">${escaparHtml(textoBorrador[a.id] ?? enUso.texto)}</textarea>
     <div class="fila-instrucciones">
+      <label class="ayuda"><input type="checkbox" id="usar-al-guardar"> Usarlo apenas lo guarde</label>
       <button class="btn-conector" data-guardar-prompt-base="${a.id}">Guardar prompt nuevo</button>
       <span id="resultado-prompt-base" role="status" class="ayuda"></span>
     </div>`;
 }
 const textoBorrador = {};
+const borradorVersion = {};
 // Lo que se está escribiendo no se pierde al repintar la ficha.
-document.addEventListener("input", (e) => { if (e.target.id === "prompt-editable" && agenteElegido) textoBorrador[agenteElegido] = e.target.value; });
+document.addEventListener("input", (e) => {
+  if (!agenteElegido) return;
+  if (e.target.id === "prompt-editable") textoBorrador[agenteElegido] = e.target.value;
+  const v = e.target.dataset.editarTexto || e.target.dataset.editarNombre;
+  if (v) (borradorVersion[agenteElegido + ":" + v] ||= {})[e.target.dataset.editarTexto ? "texto" : "nombre"] = e.target.value;
+});
 
 function pintarPrompts() {
   if (!prompts) return;
@@ -1218,11 +1244,34 @@ document.addEventListener("click", async (e) => {
     const id = pb.dataset.guardarPromptBase;
     $("#resultado-prompt-base").textContent = "Guardando…";
     try {
-      await enviarPrompt("/api/agente/prompt", { id, texto: $("#prompt-editable").value, nombre: $("#nombre-prompt").value });
+      const usarYa = $("#usar-al-guardar").checked;
+      await enviarPrompt("/api/agente/prompt", { id, texto: $("#prompt-editable").value, nombre: $("#nombre-prompt").value, usar: usarYa });
       delete textoBorrador[id];
       await cargarPrompts();
-      $("#resultado-uso-prompt").textContent = "Prompt nuevo guardado. No está en uso: ábrelo arriba y pulsa «Usar este» para activarlo.";
+      $("#resultado-uso-prompt").textContent = usarYa ? "Prompt nuevo guardado y en uso." : "Prompt nuevo guardado. Para usarlo, elígelo arriba y pulsa «Usar el seleccionado».";
     } catch (err) { $("#resultado-prompt-base").textContent = "No se guardó: " + err.message + "."; }
+    return;
+  }
+  const sel = e.target.closest("[data-usar-seleccionado]");
+  if (sel) {
+    try {
+      await enviarPrompt("/api/agente/prompt/usar", { id: sel.dataset.usarSeleccionado, version: $("#sel-prompt").value });
+      await cargarPrompts();
+      $("#resultado-uso-prompt").textContent = "Listo: ese es ahora el prompt en uso.";
+    } catch (err) { $("#resultado-uso-prompt").textContent = "No se pudo: " + err.message + "."; }
+    return;
+  }
+  const ed = e.target.closest("[data-guardar-edicion]");
+  if (ed) {
+    const v = ed.dataset.guardarEdicion, ag = ed.dataset.agente;
+    const caja = () => document.querySelector(`[data-resultado-version="${v}"]`);
+    caja().textContent = "Guardando…";
+    try {
+      await enviarPrompt("/api/agente/prompt/editar", { id: ag, version: v, texto: document.querySelector(`[data-editar-texto="${v}"]`).value, nombre: document.querySelector(`[data-editar-nombre="${v}"]`).value });
+      delete borradorVersion[ag + ":" + v];
+      await cargarPrompts();
+      caja().textContent = "Cambios guardados.";
+    } catch (err) { caja().textContent = "No se guardó: " + err.message + "."; }
     return;
   }
   const usar = e.target.closest("[data-usar-prompt], [data-borrar-prompt]");
@@ -1298,4 +1347,83 @@ document.addEventListener("click", (e) => {
   if (r) reiniciarAgente(r.dataset.reiniciarAgente);
   const p = e.target.closest("[data-pausar-agente]");
   if (p) pausarAgente(p.dataset.pausarAgente, p.dataset.pausar === "1");
+});
+
+/* ---------- Pestaña Prospectos: seguidores de la competencia ---------- */
+let seguidores = null;
+const segElegidos = new Set();
+const RED_TXT = { instagram: "Instagram", facebook: "Facebook" };
+function enlacePerfil(s) {
+  if (s.red === "instagram") return `https://www.instagram.com/${encodeURIComponent(s.usuario)}/`;
+  return /^\d+$/.test(s.usuario) ? `https://www.facebook.com/profile.php?id=${s.usuario}` : `https://www.facebook.com/${encodeURIComponent(s.usuario)}`;
+}
+async function cargarSeguidores() {
+  try { seguidores = await api("/api/seguidores"); } catch { return; }
+  pintarSeguidores();
+}
+function pintarSeguidores() {
+  if (!seguidores) return;
+  const { lista, seguidos, topes, maximo } = seguidores;
+  const pendientes = lista.filter((s) => s.estado === "pendiente").length;
+  $("#badge-prospectos").textContent = pendientes || "";
+  const lleno = seguidos.hoy >= topes.dia || seguidos.hora >= topes.hora;
+  $("#topes-seguidores").innerHTML = `Hoy seguiste <strong>${seguidos.hoy}</strong> de ${topes.dia} y en la última hora <strong>${seguidos.hora}</strong> de ${topes.hora}. Sigue en tandas de ${topes.tanda} con ${topes.minutosEntreTandas} min de pausa entre tandas.${lleno ? ' <strong class="error-config">Llegaste al tope: para por ahora.</strong>' : ""}`;
+  const filtro = $("#seg-filtro").value;
+  const vista = lista.filter((s) => !filtro || s.estado === filtro).slice().reverse();
+  $("#info-seguidores").textContent = `${vista.length} cuenta(s) · ${lista.length} de ${maximo} en total · ${pendientes} pendiente(s)`;
+  for (const k of [...segElegidos]) if (!lista.some((s) => s.red + ":" + s.usuario === k)) segElegidos.delete(k);
+  $("#tabla-seguidores").innerHTML = vista.length ? `
+    <thead><tr><th><input type="checkbox" id="seg-todos" aria-label="Elegir todas"></th><th>Cuenta</th><th>Red</th><th>Competidor</th><th>Agregada</th><th>Estado</th></tr></thead>
+    <tbody>${vista.map((s) => { const k = s.red + ":" + s.usuario; return `<tr>
+      <td><input type="checkbox" data-seg="${escaparHtml(k)}" ${segElegidos.has(k) ? "checked" : ""}></td>
+      <td><a href="${enlacePerfil(s)}" target="_blank" rel="noopener noreferrer">@${escaparHtml(s.usuario)}</a></td>
+      <td>${RED_TXT[s.red] || escaparHtml(s.red)}</td>
+      <td>${s.origen ? "@" + escaparHtml(s.origen) : "—"}</td>
+      <td>${fechaCorta(s.agregado)}</td>
+      <td><span class="chip ${s.estado === "seguido" ? "aprobado" : s.estado === "descartado" ? "rechazado" : "en_cola"}">${escaparHtml(s.estado)}</span></td></tr>`; }).join("")}</tbody>`
+    : `<tbody><tr><td class="ayuda">No hay cuentas en esta vista.</td></tr></tbody>`;
+  for (const b of ["#seg-marcar-seguido", "#seg-marcar-descartado", "#seg-marcar-pendiente", "#seg-borrar"]) $(b).disabled = !segElegidos.size;
+}
+$("#seg-filtro").addEventListener("change", pintarSeguidores);
+document.addEventListener("change", (e) => {
+  if (e.target.dataset && e.target.dataset.seg) {
+    e.target.checked ? segElegidos.add(e.target.dataset.seg) : segElegidos.delete(e.target.dataset.seg);
+    pintarSeguidores();
+  } else if (e.target.id === "seg-todos") {
+    document.querySelectorAll("[data-seg]").forEach((c) => (e.target.checked ? segElegidos.add(c.dataset.seg) : segElegidos.delete(c.dataset.seg)));
+    pintarSeguidores();
+  }
+});
+async function postSeguidores(ruta, cuerpo) {
+  const r = await fetch(ruta, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "no se pudo");
+  return d;
+}
+$("#form-seguidores").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const caja = $("#resultado-seguidores");
+  caja.textContent = "Guardando…";
+  try {
+    const d = await postSeguidores("/api/seguidores/agregar", { red: $("#seg-red").value, origen: $("#seg-origen").value, texto: $("#seg-texto").value });
+    $("#seg-texto").value = "";
+    caja.textContent = `${d.agregadas} nueva(s)` + (d.repetidas ? `, ${d.repetidas} ya estaban` : "") + (d.totalIgnoradas ? `, ${d.totalIgnoradas} línea(s) ignoradas (no parecen cuentas)` : "") + (d.sinEspacio ? `, ${d.sinEspacio} no cupieron: la lista está llena` : "") + ".";
+    await cargarSeguidores();
+  } catch (err) { caja.textContent = "No se agregó: " + err.message + "."; }
+});
+async function cambiarSeguidores(ruta, extra, okTxt) {
+  const caja = $("#resultado-seguidores");
+  try {
+    const d = await postSeguidores(ruta, { claves: [...segElegidos], ...extra });
+    segElegidos.clear();
+    caja.textContent = okTxt(d) + (d.avisos && d.avisos.length ? " Ojo: " + d.avisos.join("; ") + "." : "");
+    await cargarSeguidores();
+  } catch (err) { caja.textContent = "No se pudo: " + err.message + "."; }
+}
+$("#seg-marcar-seguido").addEventListener("click", () => cambiarSeguidores("/api/seguidores/estado", { estado: "seguido" }, (d) => `${d.cambiadas} marcada(s) como seguidas.`));
+$("#seg-marcar-descartado").addEventListener("click", () => cambiarSeguidores("/api/seguidores/estado", { estado: "descartado" }, (d) => `${d.cambiadas} descartada(s).`));
+$("#seg-marcar-pendiente").addEventListener("click", () => cambiarSeguidores("/api/seguidores/estado", { estado: "pendiente" }, (d) => `${d.cambiadas} de vuelta a pendientes.`));
+$("#seg-borrar").addEventListener("click", () => {
+  if (!confirm(`¿Borrar ${segElegidos.size} cuenta(s) de la lista? No se puede deshacer.`)) return;
+  cambiarSeguidores("/api/seguidores/borrar", {}, (d) => `${d.borradas} borrada(s).`);
 });

@@ -14,7 +14,8 @@ import { registrarError, listarErrores, borrarErrores } from "./errores.js";
 import { META, PALETA_MARCA, registroVacio, procesarColaPublicacion, promptPiezaMarca, partesFechaSantiago } from "./publicacion.js";
 import { buscarProspectos, fijarEstadoProspecto, seguimientosPendientes, construirListaSeguir, fusionarProspectos } from "./prospector.js";
 import { registrarEnHistorial, actualizarHistorial, resumenRendimiento, temasGanadores, leerMetricasDePublicaciones, leerSeguidores, leerMediaPropios, leerCompetencia, armarInformeSemanal } from "./metricas.js";
-import { procesarComentarios } from "./interaccion.js";
+import { procesarComentarios, TOPE_COMENTARIOS_DIA } from "./interaccion.js";
+import { REDES, ESTADOS_SEGUIDOR, MAX_SEGUIDORES, leerCuentas, agregarSeguidores, seguidosRecientes, claveSeguidor } from "./seguidores.js";
 import { clasificarOrigen, registroVisitasVacio, registrarVisita, validarContacto } from "./web.js";
 
 // URL pública del panel: Meta descarga desde aquí las imágenes que publica.
@@ -274,6 +275,20 @@ async function asegurarPlanSemanal(almacen, semana, env) {
 // Temas que mejor rindieron (memoria de Métricas): el plan los prioriza.
 async function ganadores(env) {
   return temasGanadores(await leerKV(env, "metricas:historial", []));
+}
+// Topes de interacción guardados (KV "config"; sin KV, en memoria).
+async function interaccionVigente(env) {
+  const guardada = env && env.CONTROL ? await leerKV(env, "config", null) : getEstado(env).configLocal;
+  return validarConfig(guardada || {}).config.interaccion;
+}
+// Lista de la pestaña Prospectos (KV "seguidores:competencia"); sin KV, en memoria.
+async function leerSeguidoresComp(env) {
+  if (env && env.CONTROL) return leerKV(env, "seguidores:competencia", []);
+  return getEstado(env).seguidoresLocal || [];
+}
+async function guardarSeguidoresComp(env, lista) {
+  if (env && env.CONTROL) await env.CONTROL.put("seguidores:competencia", JSON.stringify(lista));
+  else getEstado(env).seguidoresLocal = lista;
 }
 async function leerKV(env, clave, porDefecto) {
   if (!(env && env.CONTROL)) return porDefecto;
@@ -704,6 +719,8 @@ export async function ejecutarComentarios(env, { fetchFn = fetch } = {}) {
       respondidos: await leerKV(env, "comentarios:respondidos", []),
       registro: await leerKV(env, "comentarios:registro", null),
       fechaHoy: partesFechaSantiago(new Date()).fechaISO,
+      // El tope de «Comentarios por día» de Configuración, sin pasar el tope fijo.
+      tope: Math.min(TOPE_COMENTARIOS_DIA, validarConfig((await leerKV(env, "config", null)) || {}).config.interaccion.maxComentariosDia),
     });
     if (env && env.CONTROL) {
       await env.CONTROL.put("comentarios:registro", JSON.stringify(registro));
@@ -1182,12 +1199,29 @@ const worker = {
         const nombre = String(cuerpo.nombre || "").trim().slice(0, 60) || "Prompt " + (d.versiones.length + 1);
         const version = { id: "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nombre, texto, creado: new Date().toISOString() };
         d.versiones.push(version);
+        if (cuerpo.usar === true) d.activo = version.id;
         await guardarPrompts(env, a.id, d);
         return json({ ok: true, id: a.id, version: version.id, activo: d.activo });
       }
       const v = cuerpo.version;
       const existe = v === "original" || d.versiones.some((x) => x.id === v);
       if (!existe) return json({ ok: false, error: "ese prompt no existe" }, 400);
+      if (ruta === "/api/agente/prompt/editar") {
+        if (v === "original") return json({ ok: false, error: "el prompt original no se edita: escribe uno nuevo a partir de él" }, 400);
+        const texto = String(cuerpo.texto || "").trim();
+        if (!texto) return json({ ok: false, error: "el prompt está vacío" }, 400);
+        if (texto.length > MAX_PROMPT) return json({ ok: false, error: `máximo ${MAX_PROMPT} caracteres` }, 400);
+        if (texto === promptBaseAgente(a, Object.fromEntries(e.agentes.map((x) => [x.id, x.nombre]))).trim()) return json({ ok: false, error: "es igual al prompt original" }, 400);
+        const igual = d.versiones.find((x) => x.id !== v && x.texto === texto);
+        if (igual) return json({ ok: false, error: `ya está guardado como «${igual.nombre}»` }, 400);
+        const version = d.versiones.find((x) => x.id === v);
+        version.texto = texto;
+        const nombre = String(cuerpo.nombre ?? "").trim().slice(0, 60);
+        if (nombre) version.nombre = nombre;
+        version.editado = new Date().toISOString();
+        await guardarPrompts(env, a.id, d);
+        return json({ ok: true, id: a.id, version: v, activo: d.activo });
+      }
       if (ruta === "/api/agente/prompt/usar") {
         d.activo = v;
         await guardarPrompts(env, a.id, d);
@@ -1214,6 +1248,53 @@ const worker = {
       const a = e.agentes.find((x) => x.id === id);
       if (a) a.instrucciones = valor;
       return json({ ok: true, id, instrucciones: valor });
+    }
+    // Pestaña Prospectos: seguidores de la competencia pegados a mano.
+    if (ruta === "/api/seguidores" && request.method === "GET") {
+      const lista = await leerSeguidoresComp(env);
+      const i = await interaccionVigente(env);
+      return json({ ok: true, lista, maximo: MAX_SEGUIDORES, seguidos: seguidosRecientes(lista, partesFechaSantiago(new Date()).fechaISO), topes: { dia: i.maxSeguirDia, hora: i.maxSeguirHora, tanda: i.tamanoTanda, minutosEntreTandas: i.minutosEntreTandas } });
+    }
+    if (ruta.startsWith("/api/seguidores/") && request.method === "POST") {
+      const cuerpo = await request.json().catch(() => ({}));
+      let lista = await leerSeguidoresComp(env);
+      if (ruta === "/api/seguidores/agregar") {
+        const red = REDES.includes(cuerpo.red) ? cuerpo.red : "instagram";
+        const { cuentas, ignoradas } = leerCuentas(cuerpo.texto, red);
+        if (!cuentas.length) return json({ ok: false, error: "no encontré cuentas en el texto: pega una por línea (@usuario, usuario o el link del perfil)", ignoradas: ignoradas.slice(0, 20) }, 400);
+        const r = agregarSeguidores(lista, cuentas, { origen: cuerpo.origen });
+        await guardarSeguidoresComp(env, r.lista);
+        return json({ ok: true, agregadas: r.agregadas, repetidas: r.repetidas, sinEspacio: r.sinEspacio, ignoradas: ignoradas.slice(0, 20), totalIgnoradas: ignoradas.length });
+      }
+      const claves = new Set(Array.isArray(cuerpo.claves) ? cuerpo.claves.map(String) : []);
+      if (!claves.size) return json({ ok: false, error: "no elegiste cuentas" }, 400);
+      if (ruta === "/api/seguidores/estado") {
+        if (!ESTADOS_SEGUIDOR.includes(cuerpo.estado)) return json({ ok: false, error: "estado desconocido" }, 400);
+        const ahora = new Date();
+        const fechaHoy = partesFechaSantiago(ahora).fechaISO;
+        let cambiadas = 0;
+        lista = lista.map((s) => {
+          if (!claves.has(claveSeguidor(s)) || s.estado === cuerpo.estado) return s;
+          cambiadas++;
+          const n = { ...s, estado: cuerpo.estado };
+          if (cuerpo.estado === "seguido") { n.seguidoEl = ahora.toISOString(); n.seguidoDia = fechaHoy; }
+          else { delete n.seguidoEl; delete n.seguidoDia; }
+          return n;
+        });
+        await guardarSeguidoresComp(env, lista);
+        const i = await interaccionVigente(env);
+        const seguidos = seguidosRecientes(lista, fechaHoy, ahora);
+        const avisos = [];
+        if (seguidos.hoy > i.maxSeguirDia) avisos.push(`hoy van ${seguidos.hoy} seguidas: pasaste el tope de ${i.maxSeguirDia} al día`);
+        if (seguidos.hora > i.maxSeguirHora) avisos.push(`en la última hora van ${seguidos.hora}: pasaste el tope de ${i.maxSeguirHora} por hora`);
+        return json({ ok: true, cambiadas, seguidos, avisos });
+      }
+      if (ruta === "/api/seguidores/borrar") {
+        const antes = lista.length;
+        lista = lista.filter((s) => !claves.has(claveSeguidor(s)));
+        await guardarSeguidoresComp(env, lista);
+        return json({ ok: true, borradas: antes - lista.length });
+      }
     }
     if (ruta === "/api/config" && request.method === "GET") {
       return json({ ok: true, config: getEstado(env).config, recomendada: CONFIG_RECOMENDADA, limites: LIMITES });

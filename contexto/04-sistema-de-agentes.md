@@ -71,13 +71,30 @@ orgánico es automático y que Interacción responde comentarios sola.
   su detalle lo avisa.
 - Prompts de cada agente (pestaña Agentes): el «Original» del código más
   los que guarde Carlos (hasta 20 por agente, máx. 8.000 caracteres cada
-  uno, con nombre). Guardar un prompt nuevo NO lo activa: se elige cuál está
-  en uso con «Usar este». El que está en uso y el original no se pueden
-  borrar. KV `prompts:<id>` = `{versiones:[{id,nombre,texto,creado}], activo}`
+  uno, con nombre). Arriba de la ficha hay un selector «Prompt que usa este
+  agente» con el botón «Usar el seleccionado». Guardar un prompt nuevo no lo
+  activa, salvo que se marque «Usarlo apenas lo guarde». Los guardados se
+  editan en su lugar (nombre y texto, «Guardar cambios»); el original no se
+  edita. El que está en uso y el original no se pueden borrar. KV
+  `prompts:<id>` = `{versiones:[{id,nombre,texto,creado,editado?}], activo}`
   (`activo` = "original" o el id de una versión). Rutas: `POST
-  /api/agente/prompt` (guardar), `/api/agente/prompt/usar`,
+  /api/agente/prompt` (guardar; `usar:true` lo activa),
+  `/api/agente/prompt/editar`, `/api/agente/prompt/usar`,
   `/api/agente/prompt/borrar`. `promptEnUso()` en `worker/src/index.js` da el
   texto en uso. Hoy ningún agente lo lee todavía al trabajar.
+- Pestaña **Prospectos** (2026-12-05): cuentas de Instagram y Facebook que
+  siguen a la competencia, pegadas a mano por Carlos (una por línea: @usuario,
+  usuario o link). La API de Meta no entrega listas de seguidores (ni de
+  cuentas ajenas ni de la propia; solo `followers_count`), y las condiciones
+  de Meta prohíben recolectarlas de forma automática, así que el sistema no
+  las recolecta. Estados: pendiente / seguido / descartado; avisa al pasar
+  los topes de Configuración (`maxSeguirDia`, `maxSeguirHora`). KV
+  `seguidores:competencia` (máx. 5.000). Rutas: `GET /api/seguidores`, `POST
+  /api/seguidores/agregar`, `/api/seguidores/estado`, `/api/seguidores/borrar`.
+  Código en `worker/src/seguidores.js`.
+- Configuración → Interacción: los topes de cuentas seguidas son para el
+  seguimiento manual. «Respuestas automáticas a comentarios por día»
+  (`maxComentariosDia`) sí lo aplica Interacción, sin pasar de 30.
 - Pestaña **Agentes**: por agente, cómo trabaja, su prompt de instrucción,
   el prompt real que envía al generador (Diseñador y Publicidad), tus
   instrucciones (KV `instrucciones:<id>`, editables para los 17) y el botón de

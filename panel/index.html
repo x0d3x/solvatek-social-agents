@@ -16,6 +16,7 @@
     <button data-vista="cola">Cola y calendario</button>
     <button data-vista="analiticas">Analíticas</button>
     <button data-vista="contactos">Contactos <span id="badge-contactos" class="badge"></span></button>
+    <button data-vista="prospectos">Prospectos <span id="badge-prospectos" class="badge"></span></button>
     <button data-vista="conectores">Conectores</button>
     <button data-vista="configuracion">Configuración</button>
     <button data-vista="log">Log</button>
@@ -189,10 +190,36 @@
     <div class="tabla-scroll analitica-scroll"><table id="tabla-log"></table></div>
   </section>
 
+  <section id="vista-prospectos" class="oculto">
+    <h2>Prospectos — seguidores de la competencia</h2>
+    <p class="pista">Aquí se juntan las cuentas que siguen a empresas del rubro (informática, desarrollo de software, páginas web, soluciones informáticas) para que las sigas tú, a mano. La API de Meta no entrega la lista de seguidores de ninguna cuenta, y copiarlos de forma automática va contra las condiciones de Instagram y Facebook: por eso el sistema no los recolecta solo. Pega aquí las cuentas que encuentres; el panel las ordena, quita repetidas y te avisa si pasas los topes de Configuración.</p>
+    <form id="form-seguidores" class="form-seguidores">
+      <div class="fila-instrucciones">
+        <label>Red <select id="seg-red"><option value="instagram">Instagram</option><option value="facebook">Facebook</option></select></label>
+        <label>Competidor de donde salen <input id="seg-origen" maxlength="80" placeholder="ej.: @agenciaweb.cl"></label>
+      </div>
+      <textarea id="seg-texto" rows="8" placeholder="Una cuenta por línea: @usuario, usuario o el link del perfil. Las líneas con nombres (con espacios) se ignoran."></textarea>
+      <div class="fila-instrucciones">
+        <button type="submit" class="btn-conector">Agregar a la lista</button>
+        <span id="resultado-seguidores" class="ayuda" role="status"></span>
+      </div>
+    </form>
+    <div id="topes-seguidores" class="nota-config"></div>
+    <div class="barra-cola">
+      <label class="ayuda">Mostrar <select id="seg-filtro"><option value="pendiente">Pendientes</option><option value="seguido">Seguidas</option><option value="descartado">Descartadas</option><option value="">Todas</option></select></label>
+      <span id="info-seguidores" class="ayuda"></span>
+      <button id="seg-marcar-seguido" class="btn-conector" disabled>Marcar como seguidas</button>
+      <button id="seg-marcar-descartado" class="btn-conector" disabled>Descartar</button>
+      <button id="seg-marcar-pendiente" class="btn-conector" disabled>Volver a pendiente</button>
+      <button id="seg-borrar" class="btn-conector peligro" disabled>Borrar de la lista</button>
+    </div>
+    <div class="tabla-scroll cola-scroll"><table id="tabla-seguidores"></table></div>
+  </section>
+
   <section id="vista-configuracion" class="oculto">
     <h2>Configuración de tiempos e intervalos</h2>
-    <p class="pista">Ritmos que el Publicador y Crecimiento deben respetar para que la cuenta no sea bloqueada. Vienen con los valores recomendados; bajo ellos el riesgo es mínimo. El sistema no acepta valores fuera de los topes seguros.</p>
-    <p class="nota-config">La publicación real en Meta aún no está conectada: estos límites quedan guardados y el Publicador los aplicará en cuanto se conecte.</p>
+    <p class="pista">Ritmos que el Publicador, las respuestas a comentarios y tu seguimiento manual deben respetar para que la cuenta no sea bloqueada. Vienen con los valores recomendados; bajo ellos el riesgo es mínimo. El sistema no acepta valores fuera de los topes seguros.</p>
+
     <form id="form-config" class="form-config">
       <fieldset>
         <legend>Publicación (Instagram y Facebook)</legend>
@@ -201,6 +228,7 @@
       </fieldset>
       <fieldset>
         <legend>Interacción (Crecimiento)</legend>
+        <p class="nota-config">La API de Meta no permite seguir cuentas ni leer los seguidores de otras cuentas, así que Crecimiento no sigue a nadie solo. Los topes de cuentas seguidas son para ti cuando sigues a mano desde la pestaña Prospectos: el panel te avisa si los pasas. Las respuestas automáticas a comentarios sí las aplica el sistema en @solvatek.cl, con ese tope y nunca más de 30 al día.</p>
         <div class="campos-config" id="campos-interaccion"></div>
       </fieldset>
       <div class="acciones-config">
