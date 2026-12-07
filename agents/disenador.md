@@ -37,3 +37,15 @@ Genera las piezas de imagen con las plantillas de marca siguiendo `config/` de m
 - Después pasa por el Redactor y el Guardián (calidad y contexto) antes de
   tus Aprobaciones. Si no te gusta, «Limpiar y empezar de nuevo» en su
   detalle la vuelve a generar.
+
+## Prompt para Gemini Pro (2026-12-07)
+
+- Posts y anuncios usan `promptPiezaPro`: un brief completo (formato, estilo
+  de marca igual al actual, escena, jerarquía tipográfica con el texto exacto
+  en español, composición con márgenes seguros, acabado y lista de lo que NO
+  debe aparecer). Se generan primero con el modelo **Pro** de imagen de la
+  cuenta (p. ej. Gemini 3 Pro Image) a 2K; si no hay o falla, el modelo de
+  siempre y después FLUX.
+- Las **historias no cambian**: mismo prompt y mismo modelo que antes.
+- Nota: el plan Google AI Pro de la app Gemini no paga la API; las imágenes
+  y textos de la API se cobran en la facturación de Google AI Studio.

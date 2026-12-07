@@ -7,11 +7,12 @@
 import { trabajoDetenido, AGENTES, promptBaseAgente } from "./cola.js";
 import { registrarLog, listarLog, exportarLog, borrarLog, ACCIONES_PANEL, SIN_LOG } from "./log.js";
 import { archivarImagenes, ARCHIVO } from "./archivo.js";
-import { estadoInicial, sincronizarAgentes, crearPlanSemanal, avanzarCola, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, inicioSemana, temaAnuncio, PREFIJO_ANUNCIO, calcularTurnos } from "./cola.js";
+import { estadoInicial, sincronizarAgentes, crearPlanSemanal, avanzarCola, aprobar, rechazar, analizarAds, simularAds, fijarPausa, fijarConector, TEMAS_SEMANALES, temasDeLaSemana, hashContenido, inicioSemana, temaAnuncio, PREFIJO_ANUNCIO, calcularTurnos } from "./cola.js";
 import { crearAlmacen } from "./almacen.js";
 import { CONFIG_RECOMENDADA, LIMITES, validarConfig } from "./config.js";
 import { registrarError, listarErrores, borrarErrores } from "./errores.js";
-import { META, PALETA_MARCA, registroVacio, procesarColaPublicacion, promptPiezaMarca, partesFechaSantiago, publicarHistoriaEnMeta } from "./publicacion.js";
+import { META, PALETA_MARCA, registroVacio, procesarColaPublicacion, promptPiezaMarca, promptPiezaPro, partesFechaSantiago, publicarHistoriaEnMeta } from "./publicacion.js";
+import { redactarConGemini, elegirModeloTexto } from "./redaccion.js";
 import { temaDeHistoria, PREFIJO_HISTORIA } from "./cola.js";
 import { puedePublicar } from "./config.js";
 import { leerCuenta, evaluarRiesgo, yaPublicadoEnCuenta } from "./vigia.js";
@@ -78,16 +79,21 @@ async function generadorListo(env) {
 // principal, por decisión de Carlos) y, si falla o no hay API, FLUX.1
 // schnell de Cloudflare como respaldo.
 // `aspecto`: 4:5 para posts y anuncios, 9:16 para historias.
-export async function generarConMotores(env, prompt, { aspecto = "4:5" } = {}) {
+// `calidad: "pro"` (posts y anuncios): primero el modelo Pro de imagen de
+// la cuenta; si no responde, el modelo de siempre y después FLUX.
+export async function generarConMotores(env, prompt, { aspecto = "4:5", calidad = "normal" } = {}) {
   const fallas = [];
   const clave = await claveConector(env, "gemini");
   if (clave) {
-    try {
-      const r = await generarImagenPrueba(clave, prompt, { aspecto });
-      if (r.ok) return { ...r, motor: "Gemini · " + r.modelo };
-      fallas.push(r.error);
-    } catch (err) {
-      fallas.push("Sin respuesta de Gemini: " + String((err && err.message) || err));
+    for (const c of calidad === "pro" ? ["pro", "normal"] : ["normal"]) {
+      try {
+        const r = await generarImagenPrueba(clave, prompt, { aspecto, calidad: c });
+        if (r.ok) return { ...r, motor: "Gemini · " + r.modelo, ...(fallas.length ? { fallas } : {}) };
+        fallas.push(r.error);
+        if (c === "pro" && r.modelo && !/pro/i.test(r.modelo)) break; // la cuenta no tiene Pro: ya se probó el de siempre
+      } catch (err) {
+        fallas.push("Sin respuesta de Gemini: " + String((err && err.message) || err));
+      }
     }
   } else fallas.push("Gemini no tiene API en Conectores");
   if (env && env.AI) {
@@ -152,10 +158,9 @@ export function promptAnuncio(trabajo, instrucciones = "") {
   // El anuncio debe detener el scroll: un solo foco visual grande, con el
   // titular y la bajada dentro de la imagen.
   return [
-    promptPiezaMarca({ titular: trabajo.detalle || tema.anuncio.titular, tema: tema.tema, eje: tema.eje, escena: tema.anuncio.escena, formato: "anuncio" }),
-    "One single big visual focus, bold composition, clean modern 3D-style illustration.",
-    instrucciones ? "Brand notes: " + instrucciones : "",
-  ].filter(Boolean).join(" ");
+    promptPiezaPro({ titular: trabajo.detalle || tema.anuncio.titular, tema: tema.tema, eje: tema.eje, escena: tema.anuncio.escena, formato: "anuncio" }),
+    instrucciones ? "BRAND NOTES FROM THE OWNER (follow them): " + instrucciones : "",
+  ].filter(Boolean).join("\n\n");
 }
 
 // Pieza de una historia: vertical 9:16 con la frase dentro (encargo de Historias).
@@ -168,7 +173,7 @@ export function promptHistoria(trabajo, instrucciones = "") {
 // posts publicados de la marca) y las instrucciones que dejaste.
 export function promptPost(trabajo, instrucciones = "") {
   const tema = TEMAS_SEMANALES.find((t) => t.tema === trabajo.tema) || {};
-  return promptPiezaMarca({ titular: trabajo.detalle, tema: trabajo.tema, eje: tema.eje }) + (instrucciones ? " Brand notes: " + instrucciones : "");
+  return promptPiezaPro({ titular: trabajo.detalle, tema: trabajo.tema, eje: tema.eje, escena: tema.escena || (tema.anuncio && tema.anuncio.escena) }) + (instrucciones ? "\n\nBRAND NOTES FROM THE OWNER (follow them): " + instrucciones : "");
 }
 
 async function guardarImagen(env, id, r, dias = DIAS_IMAGEN) {
@@ -192,7 +197,7 @@ export async function crearPiezasPendientes(env, semana, { max = Infinity } = {}
     if (!(await bloqueo(env, "generando:" + t.id, 3600))) continue;
     intentos++;
     const delaHistoria = [instrucciones, await leerInstrucciones(env, "historias")].filter(Boolean).join(" ");
-    const r = await generarConMotores(env, t.tipo === "pieza_anuncio" ? promptAnuncio(t, delAnuncio) : t.tipo === "pieza_historia" ? promptHistoria(t, delaHistoria) : promptPost(t, instrucciones), { aspecto: t.tipo === "pieza_historia" ? "9:16" : "4:5" });
+    const r = await generarConMotores(env, t.tipo === "pieza_anuncio" ? promptAnuncio(t, delAnuncio) : t.tipo === "pieza_historia" ? promptHistoria(t, delaHistoria) : promptPost(t, instrucciones), { aspecto: t.tipo === "pieza_historia" ? "9:16" : "4:5", calidad: t.tipo === "pieza_historia" ? "normal" : "pro" });
     if (!r.ok) {
       // El bloqueo queda una hora: así no se reintenta en cada visita.
       await registrarError(env, { origen: "disenador", mensaje: `El Diseñador no pudo crear la pieza «${t.tema}»`, detalle: r.error + " · se reintenta en una hora", ruta: t.id });
@@ -282,13 +287,64 @@ async function asegurarPlanSemanal(almacen, semana, env) {
     return;
   }
   if (await yaSembrada(env, semana)) return;
-  await almacen.guardarTrabajos(crearPlanSemanal(semana, { temasGanadores: await ganadores(env) }));
+  await almacen.guardarTrabajos(await planNuevo(env, semana));
   await marcarSembrada(env, semana);
 }
 
-// Temas que mejor rindieron (memoria de Métricas): el plan los prioriza.
+// Temas que mejor rindieron (memoria de Métricas): el plan prioriza su eje.
 async function ganadores(env) {
   return temasGanadores(await leerKV(env, "metricas:historial", []));
+}
+
+// Temas cuyo post ya salió, de todas las fuentes: el historial de Métricas,
+// los textos de la cuenta que leyó el Vigía y los hashes de la cola marcados
+// publicados (también los de versiones anteriores, sin link).
+export async function temasYaPublicados(env) {
+  const historial = await leerKV(env, "metricas:historial", []);
+  const temas = new Set(historial.filter((x) => (x.formato || "post") !== "historia" && !x.noExiste).map((x) => x.tema));
+  const hashes = new Set(await crearAlmacen(env).hashesPublicados());
+  const cuenta = await leerKV(env, "vigia:captions", null);
+  const posts = (cuenta && cuenta.posts) || [];
+  for (const t of TEMAS_SEMANALES) {
+    // Los temas con imagen fija salieron de los primeros posts reales de la cuenta.
+    if (t.imagen) temas.add(t.tema);
+    else if (hashes.has(hashContenido(t.tema + "|" + t.copy))) temas.add(t.tema);
+    else if (posts.length && yaPublicadoEnCuenta(construirCaption(t), posts)) temas.add(t.tema);
+    else if (posts.length && posts.some((m) => String(m.caption || "").includes(t.copy.slice(0, 60)))) temas.add(t.tema);
+  }
+  return [...temas];
+}
+// Textos ya usados (cuenta, historial y simulaciones): el Redactor los evita.
+async function textosYaUsados(env) {
+  const cuenta = await leerKV(env, "vigia:captions", null);
+  const historial = await leerKV(env, "metricas:historial", []);
+  const sim = await leerKV(env, "simulacion:actual", null);
+  return [
+    ...((cuenta && cuenta.posts) || []).map((m) => m.caption),
+    ...historial.map((x) => x.titular || x.tema),
+    ...((sim && sim.posts) || []).map((p) => p.titular),
+  ].filter(Boolean);
+}
+// Plan de la semana con temas que no se han publicado y, si hay API de
+// Gemini, textos nuevos y más completos del Redactor (modelo Pro). Si
+// Gemini falla, queda el texto completo de respaldo y se avisa en Errores.
+export async function planNuevo(env, semana, { fetchFn = fetch, simulacion = false } = {}) {
+  const yaPublicados = await temasYaPublicados(env);
+  const temasGan = await ganadores(env);
+  const textos = {};
+  const clave = await claveConector(env, "gemini");
+  const redactorPausado = !simulacion && (await agentesPausados(env)).includes("redactor");
+  if (clave && !redactorPausado) {
+    const evitar = await textosYaUsados(env);
+    const instrucciones = await leerInstrucciones(env, "redactor");
+    const modelos = await elegirModeloTexto(clave, { fetchFn });
+    for (const tema of temasDeLaSemana(semana, temasGan, { yaPublicados })) {
+      const r = await redactarConGemini(clave, tema, { evitar, instrucciones, fetchFn, modelos }).catch((err) => ({ ok: false, error: String((err && err.message) || err) }));
+      if (r.ok) { textos[tema.tema] = r; evitar.push(r.titular, r.copy); }
+      else await registrarError(env, { origen: "redactor", mensaje: `El Redactor no pudo escribir con Gemini el post «${tema.tema}»: se usa el texto de respaldo`, detalle: r.error });
+    }
+  }
+  return crearPlanSemanal(semana, { temasGanadores: temasGan, yaPublicados, textos });
 }
 // Topes de interacción guardados (KV "config"; sin KV, en memoria).
 async function interaccionVigente(env) {
@@ -447,14 +503,16 @@ export async function verificarGemini(clave) {
 export const PROMPT_PRUEBA_IMAGEN = "Pieza vertical 4:5 para Instagram de Solvatek, empresa chilena de desarrollo web y sistemas de gestión para pymes. Ilustración plana y moderna de un notebook y un celular mostrando una tienda en línea. Fondo negro #171310, acentos naranjo #FF5C00 y texto blanco. Texto dentro de la imagen, en español y bien escrito: titular grande «Tu tienda abierta las 24 horas», debajo en naranjo «Páginas web para pymes» y abajo pequeño «solvatek.cl». Ningún otro texto ni logos de otras marcas.";
 const MODELO_IMAGEN_RESPALDO = "gemini-2.5-flash-image";
 
-export async function elegirModeloImagen(clave) {
+// `calidad: "pro"`: primero los modelos Pro de imagen (mejor texto dentro
+// de la imagen y más resolución); si la cuenta no tiene, el de siempre.
+export async function elegirModeloImagen(clave, { calidad = "normal" } = {}) {
   try {
     const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": clave }, signal: AbortSignal.timeout(15000) });
     const d = await r.json().catch(() => ({}));
     const candidatos = (d.models || [])
       .filter((m) => /gemini.*image/i.test(m.name || "") && (!m.supportedGenerationMethods || m.supportedGenerationMethods.includes("generateContent")))
       .map((m) => m.name.replace(/^models\//, ""));
-    const orden = (n) => (/flash-image/.test(n) ? 0 : /nano-banana/.test(n) ? 1 : 2) + (/preview|exp/.test(n) ? 0.5 : 0);
+    const orden = (n) => (calidad === "pro" ? (/pro-image/.test(n) ? -10 - Number((n.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0) : 0) : 0) + (/flash-image/.test(n) ? 0 : /nano-banana/.test(n) ? 1 : 2) + (/preview|exp/.test(n) ? 0.5 : 0);
     candidatos.sort((a, b) => orden(a) - orden(b));
     return candidatos[0] || MODELO_IMAGEN_RESPALDO;
   } catch {
@@ -462,15 +520,17 @@ export async function elegirModeloImagen(clave) {
   }
 }
 
-export async function generarImagenPrueba(clave, prompt, { aspecto = "4:5" } = {}) {
-  const modelo = await elegirModeloImagen(clave);
+export async function generarImagenPrueba(clave, prompt, { aspecto = "4:5", calidad = "normal" } = {}) {
+  const modelo = await elegirModeloImagen(clave, { calidad });
+  // Los modelos nuevos aceptan tamaño 2K (más nitidez y mejor texto); el 2.5 flash no.
+  const imageConfig = { aspectRatio: aspecto, ...(calidad === "pro" && !/2\.5-flash-image/.test(modelo) ? { imageSize: "2K" } : {}) };
   const inicio = Date.now();
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": clave },
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: aspecto } },
+      generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig },
     }),
     signal: AbortSignal.timeout(90000),
   });
@@ -726,7 +786,7 @@ export async function ejecutarPublicacion(env, { soloId = null, ahora = new Date
     registrarError: (_origen, mensaje) => fallas.push(mensaje),
     // El veredicto pidió otra imagen: el Diseñador la genera de nuevo.
     generarImagen: async (t) => {
-      const r = await generarConMotores(env, promptPiezaMarca({ titular: t.titular, tema: t.tema, eje: (TEMAS_SEMANALES.find((x) => x.tema === t.tema) || {}).eje }));
+      const r = await generarConMotores(env, promptPiezaPro({ titular: t.titular, tema: t.tema, eje: (TEMAS_SEMANALES.find((x) => x.tema === t.tema) || {}).eje }), { calidad: "pro" });
       if (!r.ok) return null;
       await guardarImagen(env, t.id, r);
       const img = await imagenParaMeta(env, { url: baseUrl + "/media/" + encodeURIComponent(t.id), id: t.id, baseUrl });
@@ -983,7 +1043,7 @@ export async function nuevaSimulacion(env, { ahora = new Date(), fetchFn = fetch
   const e = getEstado(env);
   const n = Number(await leerKV(env, "simulador:n", simulacionLocal ? simulacionLocal.numero : 0)) + 1;
   const semana = sumarSemanas(e.semana, n);
-  const plan = crearPlanSemanal(semana, { temasGanadores: await ganadores(env) });
+  const plan = await planNuevo(env, semana, { fetchFn, simulacion: true });
   // Vigía: con token de Meta, revisa la cuenta si su último informe ya no está vigente.
   let vigiaNota = null;
   const informe = await leerKV(env, "vigia:informe", null);
@@ -1021,7 +1081,7 @@ export async function imagenSimulacion(env, clave) {
   if (!p.imagenPendiente) return { ok: true, pieza: p, simulacion: sim };
   const t = (sim.trabajos || []).find((x) => x.id === p.id);
   if (!t) return { ok: false, status: 409, error: "esta simulación es de una versión anterior: pulsa «Simular producción» de nuevo" };
-  const r = await generarConMotores(env, p.prompt, { aspecto: clave.startsWith("historia") ? "9:16" : "4:5" });
+  const r = await generarConMotores(env, p.prompt, { aspecto: clave.startsWith("historia") ? "9:16" : "4:5", calidad: clave.startsWith("historia") ? "normal" : "pro" });
   if (!r.ok) t.errorImagen = r.error;
   else {
     const id = `sim-${sim.id}-${clave}`;
@@ -1443,7 +1503,7 @@ const worker = {
       // se genera el plan semanal completo en ese momento.
       if (!pausar && e.inicioFresco) {
         const almacen = crearAlmacen(env);
-        await almacen.guardarTrabajos(crearPlanSemanal(e.semana, { temasGanadores: await ganadores(env) }));
+        await almacen.guardarTrabajos(await planNuevo(env, e.semana));
         e.trabajos = await almacen.listarTrabajos(e.semana);
         e.inicioFresco = false;
         if (env.CONTROL) await env.CONTROL.delete("inicio_fresco");
