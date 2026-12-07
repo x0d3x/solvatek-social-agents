@@ -163,3 +163,15 @@ export function puedePublicar(config, publicadas = [], ahora = new Date()) {
   if (horas < c.minHorasEntrePosts) return { ok: false, motivo: `faltan ${Math.ceil((c.minHorasEntrePosts - horas) * 60)} min para cumplir ${c.minHorasEntrePosts} h desde el último post` };
   return { ok: true, motivo: "dentro de los límites" };
 }
+
+// Próximo turno en que el Publicador podría sacar un post: la primera
+// vuelta del cron (cada 30 minutos, en :00 y :30) que cumple días, horario,
+// topes y separación. Devuelve la fecha o null si no hay en 8 días.
+export function proximoTurno(config, publicadas = [], ahora = new Date()) {
+  const paso = 30 * 60000;
+  let t = Math.ceil(ahora.getTime() / paso) * paso;
+  for (let i = 0; i < 8 * 48; i++, t += paso) {
+    if (puedePublicar(config, publicadas, new Date(t)).ok) return new Date(t);
+  }
+  return null;
+}

@@ -14,7 +14,7 @@ import { registrarError, listarErrores, borrarErrores } from "./errores.js";
 import { META, PALETA_MARCA, registroVacio, procesarColaPublicacion, promptPiezaMarca, promptPiezaPro, partesFechaSantiago, publicarHistoriaEnMeta } from "./publicacion.js";
 import { redactarConGemini, elegirModeloTexto } from "./redaccion.js";
 import { temaDeHistoria, PREFIJO_HISTORIA } from "./cola.js";
-import { puedePublicar } from "./config.js";
+import { puedePublicar, proximoTurno } from "./config.js";
 import { leerCuenta, evaluarRiesgo, yaPublicadoEnCuenta } from "./vigia.js";
 import { construirCaption, veredictoPublicador } from "./publicacion.js";
 import { revisarTema, revisarAnuncio, revisarHistoria, CADENA_HISTORIA } from "./cola.js";
@@ -824,6 +824,48 @@ export async function ejecutarPublicacion(env, { soloId = null, ahora = new Date
   return { ok: true, resumen };
 }
 
+// Contador del encabezado del panel: cuándo es el próximo turno del
+// Publicador para un post, y si hay algo que lo frene.
+export async function proximaPublicacion(env, ahora = new Date()) {
+  const e = getEstado(env);
+  const config = validarConfig((await leerKV(env, "config", null)) || {}).config;
+  const historial = await leerKV(env, "metricas:historial", []);
+  const fechas = historial.filter((x) => (x.formato || "post") !== "historia").map((x) => x.fechaISO).filter(Boolean);
+  const pausados = await agentesPausados(env);
+  const cuando = proximoTurno(config, fechas, ahora);
+  const listos = (e.trabajos || []).filter((t) => t.tipo === "publicacion" && t.estado === "aprobado").length;
+  const pausa = e.pausado ? "el sistema está en pausa" : pausados.includes("publicador") ? "el Publicador está en pausa" : null;
+  const horario = puedePublicar(config, fechas, ahora);
+  return { cuando: cuando ? cuando.toISOString() : null, listos, pausa, zona: config.zonaHoraria, esperando: queFaltaParaPublicar(e, pausados, { horario, inicioFresco: e.inicioFresco }) };
+}
+// «Esperando: …»: qué falta para que salga el próximo post de la semana.
+const PASOS_POST = [["pieza_imagen", "que el Diseñador genere la imagen"], ["copy", "que el Redactor escriba el texto"], ["keyword", "que SEO elija la keyword"], ["revision", "la revisión del Guardián"]];
+export function queFaltaParaPublicar(e, pausados = [], { horario = { ok: true }, inicioFresco = false } = {}) {
+  const nombre = (id) => (AGENTES.find((a) => a.id === id) || {}).nombre || id;
+  if (e.pausado) return inicioFresco ? "que reanudes el sistema (al reanudar se arma el plan de la semana)" : "que reanudes el sistema (botón Reanudar)";
+  const trabajos = e.trabajos || [];
+  const posts = trabajos.filter((t) => t.tipo === "publicacion");
+  if (!posts.length) return "el plan de la semana (lo arma el Orquestador)";
+  if (posts.some((t) => t.estado === "aprobado")) {
+    if (pausados.includes("publicador")) return "que reanudes al Publicador: hay un post listo";
+    return horario.ok ? "la próxima vuelta del Publicador (cada 30 min): hay un post listo" : "su turno: " + horario.motivo;
+  }
+  const pendientes = posts.filter((t) => !["publicado", "rechazado"].includes(t.estado));
+  if (!pendientes.length) return "el plan de la próxima semana: los posts de esta semana ya salieron";
+  const post = pendientes[0];
+  const grupo = trabajos.filter((t) => t.tema === post.tema);
+  for (const [tipo, texto] of PASOS_POST) {
+    const t = grupo.find((x) => x.tipo === tipo);
+    if (!t || t.estado === "aprobado" || (tipo === "pieza_imagen" && t.imagen && t.estado !== "bloqueado")) continue;
+    if (t.estado === "bloqueado") return `«${post.tema}» está bloqueado: ${String(t.motivoRechazo || texto).replace(/^Bloqueado( por [^:]+)?:\s*/, "")}`;
+    if (pausados.includes(t.agente)) return `${texto}, pero ${nombre(t.agente)} está en pausa («${post.tema}»)`;
+    return `${texto} («${post.tema}»)`;
+  }
+  if (post.estado === "esperando_aprobacion") return `tu aprobación de «${post.tema}» (pestaña Aprobaciones)`;
+  if (pausados.includes("publicador")) return "que reanudes al Publicador";
+  return `que el Publicador reciba «${post.tema}»`;
+}
+
 // --- Simulador de producción (pestaña Simulador) ---
 // Pasa un plan por los mismos pasos que producción (Diseñador, Redactor,
 // SEO, Guardián, Publicador). Sin `trabajos`, usa la cola de esta semana.
@@ -1478,7 +1520,7 @@ const worker = {
         await tareaDeFondo(ctx, env, crearPiezasPendientes(env, e.semana, { max: 1 }));
         if (!ctx) e.trabajos = await crearAlmacen(env).listarTrabajos(e.semana);
       }
-      return json(getEstado(env));
+      return json({ ...getEstado(env), proximaPublicacion: await proximaPublicacion(env) });
     }
     if (ruta === "/api/prospectar" && request.method === "POST") {
       // Siempre 200: el panel muestra el motivo si falta la API.

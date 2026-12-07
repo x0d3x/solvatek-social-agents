@@ -484,3 +484,7 @@ tr:last-child td { border-bottom: 0; }
 .btn-peligro:hover { background: #FDECEC; }
 
 .acciones-post { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+
+/* Contador de la próxima publicación, junto a la semana. */
+.timer-pub { color: #FF5C00; font-weight: 700; font-variant-numeric: tabular-nums; }
+.timer-pub.timer-pausa { color: #999; font-weight: 600; }
