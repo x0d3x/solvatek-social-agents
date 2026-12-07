@@ -72,6 +72,8 @@ test("el Diseñador genera la pieza del anuncio con Gemini, queda servida y pasa
   const original = globalThis.fetch;
   const prompts = [];
   globalThis.fetch = async (url, init = {}) => {
+    // Las llamadas de texto del Redactor (sin imagen) no cuentan aquí.
+    if (String(url).includes(":generateContent") && !/responseModalities/.test(init.body)) return new Response("{}", { status: 503 });
     if (String(url).includes(":generateContent")) {
       prompts.push(JSON.parse(init.body).contents[0].parts[0].text);
       return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "iVBORw0KGgo=" } }] } }] }));
@@ -110,7 +112,8 @@ test("si Gemini falla, la pieza sigue en trabajo, queda en Errores y no se reint
   const env = { CONTROL: { get: async (k) => kv.get(k) ?? null, put: async (k, v) => void kv.set(k, v), delete: async (k) => void kv.delete(k) } };
   const original = globalThis.fetch;
   let generaciones = 0;
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url).includes(":generateContent") && !/responseModalities/.test(init.body)) return new Response("{}", { status: 503 });
     if (String(url).includes(":generateContent")) { generaciones++; return new Response(JSON.stringify({ error: { message: "quota exceeded" } }), { status: 429 }); }
     return new Response(JSON.stringify({ models: [] }));
   };

@@ -2,6 +2,8 @@
 // y envío a Instagram y Facebook vía la Graph API oficial de Meta.
 // Viene de la versión que estaba en producción (2026-12-04).
 
+import { filtroHumano, filtrarHashtags } from "./redaccion.js";
+
 export const META = {
   version: "v21.0",
   igId: "17841412362744216",
@@ -111,9 +113,11 @@ export function registrarLimiteEnRegistro(registro, ahora = new Date()) {
   r.pausaLimiteHastaISO = new Date(ahora.getTime() + LIMITES.pausaLimiteMs).toISOString();
   return r;
 }
+// El texto que sale a Instagram y Facebook pasa siempre por el filtro
+// «humano» (sin menciones de IA, muletillas ni marcas de formato).
 export function construirCaption(trabajo) {
-  const copy = String(trabajo.copy || trabajo.detalleCopy || "").trim();
-  const tags = (trabajo.hashtags || []).map((h) => "#" + String(h).replace(/^#/, "").trim()).filter((h) => h.length > 1);
+  const copy = filtroHumano(trabajo.copy || trabajo.detalleCopy || "");
+  const tags = filtrarHashtags(trabajo.hashtags || []).map((h) => "#" + h);
   return tags.length ? `${copy}
 
 ${tags.join(" ")}` : copy;
@@ -177,6 +181,27 @@ export const FORMATOS_PIEZA = {
   anuncio: "paid Instagram and Facebook ad, vertical 4:5 portrait format (1080x1350), more striking than a regular post, designed to stop the scroll",
   historia: "Instagram story, full-screen vertical 9:16 format (1080x1920); keep the top 250 px and bottom 300 px free of text (safe zones for the app interface)",
 };
+// Prompt del Diseñador para posts y anuncios, escrito para los modelos Pro
+// de imagen de Gemini (Gemini 3 Pro Image y sucesores): describe la pieza
+// como un brief de director de arte (formato, estilo de marca, escena,
+// jerarquía tipográfica, composición, acabado y lo que NO debe aparecer).
+// Mantiene el mismo estilo de solvatek.cl que ya se usa; las historias
+// siguen con promptPiezaMarca tal cual.
+export function promptPiezaPro({ titular, tema, eje, escena, formato = "post" }) {
+  const esAnuncio = formato === "anuncio";
+  return [
+    `Create a finished, publish-ready ${FORMATOS_PIEZA[formato] || FORMATOS_PIEZA.post} for Solvatek, a Chilean software studio that builds custom websites, online stores, management systems (ERP/CRM) and mobile apps for small and medium businesses. The audience is Chilean small-business owners scrolling Instagram on their phone.`,
+    "BRAND STYLE (keep it exactly like solvatek.cl and the previous Solvatek posts): bold flat-design poster, deep black background #171310, vivid orange #FF5C00 geometric shapes and accents, white #FFFFFF text, clean white space, high contrast, professional advertising design. Strictly limited palette: black, orange and white (small neutral greys allowed only inside the illustration).",
+    `MAIN VISUAL: ${escena ? escena : `one clear, simple scene about ${tema || "a small business growing with custom software"}`}${eje ? `, communicating the idea of «${eje}»` : ""}. ${esAnuncio ? "Clean modern 3D-style illustration" : "Simple, modern flat illustration"} with clean geometric forms, related to web development, software, phones, dashboards and real Chilean small businesses (shops, workshops, clinics, stores). ${esAnuncio ? "One single huge focal object that dominates the frame and stops the scroll." : "One clear focal point; the illustration supports the headline, it does not compete with it."}`,
+    `TYPOGRAPHY (the most important part, render it perfectly): the text is in Spanish and must be spelled EXACTLY as written, character by character, including accents (á é í ó ú ñ) and Spanish punctuation (¿ ¡). Large headline reading "${titular}" in a very large, heavy, bold white sans-serif, left-aligned, maximum 3–4 lines, tight leading, placed in the upper half with plenty of margin.` +
+      (eje ? ` Below the headline, a short orange label reading "${eje}" in a smaller bold sans-serif, inside or next to a thin orange rectangle.` : "") +
+      ' At the bottom, a small white line reading "solvatek.cl". Those are the ONLY words in the image.',
+    `COMPOSITION: clear visual hierarchy (headline → illustration → solvatek.cl), aligned to a simple grid, keep at least 6% safe margin on every edge so nothing is cut off, text never overlaps the illustration, readable at phone size.`,
+    "FINISH: crisp, sharp, high-resolution, professional advertising quality, consistent flat lighting, no noise, no artifacts.",
+    "DO NOT INCLUDE: any other words, letters, fake UI text, lorem ipsum, numbers, prices or percentages; misspelled or invented words; watermarks, signatures or labels; logos of other brands or social networks; photorealistic people or faces; gradients in pastel colors; colors outside the brand palette; a cluttered or busy layout.",
+  ].join("\n\n");
+}
+
 // Prompt de imagen con la marca: la pieza lleva texto descriptivo dentro
 // (titular, una bajada corta y el sitio), la paleta de solvatek.cl
 // (negro #171310, naranjo #FF5C00, blanco) y el rubro de Solvatek.

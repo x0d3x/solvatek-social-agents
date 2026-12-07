@@ -1,6 +1,8 @@
 // Lógica pura del sistema: agentes, cola de trabajos, aprobaciones,
-// anti-duplicados y analítica de Ads. Sin dependencias: corre igual en
+// anti-duplicados y analítica de Ads. Sin dependencias externas: corre igual en
 // Cloudflare Workers, en Node (servidor local) y en los tests.
+
+import { copyDetallado } from "./redaccion.js";
 
 export const AGENTES = [
   { id: "orquestador", nombre: "Orquestador", zona: "Central", rol: "Planifica la semana y reparte tareas",
@@ -304,19 +306,37 @@ export function temaAnuncio(fechaISO) {
   return rotar(CON_ANUNCIO, nSemana(fechaISO));
 }
 
-// Los 3 temas de la semana: primero los que mejor rindieron según Métricas
-// (temasGanadores), después la rotación semanal de la lista completa.
-export function temasDeLaSemana(fechaISO, temasGanadores = []) {
+// Los 3 temas de la semana. Nunca se repite un tema cuyo post ya salió
+// (yaPublicados): de los que mejor rindieron según Métricas
+// (temasGanadores) se toma su eje para priorizar temas NUEVOS parecidos, y
+// el resto sale de la rotación semanal. Solo si ya se publicaron todos se
+// vuelve a un tema usado (con texto nuevo del Redactor).
+export function temasDeLaSemana(fechaISO, temasGanadores = [], { yaPublicados = [] } = {}) {
+  const usados = new Set(yaPublicados);
+  const libres = TEMAS_SEMANALES.filter((t) => !usados.has(t.tema));
   const temas = [];
+  const ejes = [];
   for (const nombre of temasGanadores) {
-    const t = TEMAS_SEMANALES.find((x) => x.tema === nombre);
+    const g = TEMAS_SEMANALES.find((x) => x.tema === nombre);
+    if (g && !ejes.includes(g.eje)) ejes.push(g.eje);
+  }
+  // Ganador que aún no salió: va primero (pasa al reiniciar un agente con los temas de la semana).
+  for (const nombre of temasGanadores) {
+    const t = libres.find((x) => x.tema === nombre);
     if (t && !temas.includes(t)) temas.push(t);
     if (temas.length === 3) return temas;
   }
-  for (let i = 0; temas.length < 3 && i < TEMAS_SEMANALES.length; i++) {
-    const t = rotar(TEMAS_SEMANALES, nSemana(fechaISO) * 3 + i);
+  for (const eje of ejes) {
+    const t = libres.find((x) => x.eje === eje && !temas.includes(x));
+    if (t) temas.push(t);
+    if (temas.length === 3) return temas;
+  }
+  const base = libres.length >= 3 - temas.length ? libres : TEMAS_SEMANALES;
+  for (let i = 0; temas.length < 3 && i < base.length; i++) {
+    const t = rotar(base, nSemana(fechaISO) * 3 + i);
     if (!temas.includes(t)) temas.push(t);
   }
+  for (let i = 0; temas.length < 3 && i < TEMAS_SEMANALES.length; i++) if (!temas.includes(TEMAS_SEMANALES[i])) temas.push(TEMAS_SEMANALES[i]);
   return temas;
 }
 export const PREFIJO_ANUNCIO = "Anuncio · ";
@@ -352,13 +372,23 @@ export function encargoAnuncio(tema) {
 // Diseñador -> Redactor -> SEO -> Guardián -> (aprobación) -> Publicador.
 // Los ids llevan la semana para que los planes de semanas distintas no
 // choquen en la base.
-export function crearPlanSemanal(fechaISO = inicioSemana(), { temasGanadores = [] } = {}) {
+// `yaPublicados`: temas cuyo post ya salió (no se repiten y su imagen fija
+// tampoco se vuelve a usar). `textos`: titular, copy y hashtags nuevos del
+// Redactor por tema (Gemini); sin ellos se usa el texto completo de respaldo.
+export function crearPlanSemanal(fechaISO = inicioSemana(), { temasGanadores = [], yaPublicados = [], textos = {} } = {}) {
   const trabajos = [];
   let n = 0;
-  for (const tema of temasDeLaSemana(fechaISO, temasGanadores)) {
-    const base = { semana: fechaISO, tema: tema.tema, hash: hashContenido(tema.tema + "|" + tema.copy) };
-    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "disenador", tipo: "pieza_imagen", estado: tema.imagen ? "trabajando" : "en_cola", detalle: tema.titular, ...(tema.imagen ? { imagen: tema.imagen } : {}), ...base });
-    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "redactor", tipo: "copy", estado: "en_cola", detalle: tema.copy, hashtags: tema.hashtags, ...base });
+  const elegidos = temasDeLaSemana(fechaISO, temasGanadores, { yaPublicados });
+  for (const tema of elegidos) {
+    const nuevo = textos[tema.tema] || null;
+    const titular = (nuevo && nuevo.titular) || tema.titular;
+    const copy = (nuevo && nuevo.copy) || copyDetallado(tema, nSemana(fechaISO));
+    const hashtags = (nuevo && nuevo.hashtags) || tema.hashtags;
+    // La imagen fija solo sirve con su titular original y si el tema nunca salió.
+    const imagenFija = tema.imagen && titular === tema.titular && !yaPublicados.includes(tema.tema) ? tema.imagen : null;
+    const base = { semana: fechaISO, tema: tema.tema, hash: hashContenido(tema.tema + "|" + copy) };
+    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "disenador", tipo: "pieza_imagen", estado: imagenFija ? "trabajando" : "en_cola", detalle: titular, ...(imagenFija ? { imagen: imagenFija } : {}), ...base });
+    trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "redactor", tipo: "copy", estado: "en_cola", detalle: copy, hashtags, ...(nuevo && nuevo.modelo ? { motorTexto: nuevo.modelo } : {}), ...base });
     trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "seo", tipo: "keyword", estado: "en_cola", detalle: tema.keyword, ...base });
     trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "guardian", tipo: "revision", estado: "en_cola", detalle: "QA de marca, datos y regla sin marcas de contenido generado", ...base });
     // El post pasa a tu aprobación recién cuando aprobaste sus cuatro piezas (avanzarCola).
@@ -366,7 +396,7 @@ export function crearPlanSemanal(fechaISO = inicioSemana(), { temasGanadores = [
   }
   // Historias de la semana: una por tema. Historias le encarga la pieza
   // vertical al Diseñador, el Guardián la revisa y el Publicador la sube.
-  for (const tema of temasDeLaSemana(fechaISO, temasGanadores)) {
+  for (const tema of elegidos) {
     const baseH = { semana: fechaISO, tema: PREFIJO_HISTORIA + tema.tema, hash: hashContenido("historia|" + fechaISO + "|" + tema.tema) };
     trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "historias", tipo: "encargo_historia", estado: "trabajando", detalle: encargoHistoria(tema), ...baseH });
     trabajos.push({ id: `${fechaISO}-t${++n}`, agente: "disenador", tipo: "pieza_historia", estado: "en_cola", detalle: fraseHistoria(tema), ...baseH });
