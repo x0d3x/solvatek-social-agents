@@ -179,19 +179,11 @@ $("#btn-salir").addEventListener("click", async () => {
 let timerPub = null;
 function pintarTimer() {
   const el = $("#timer-pub");
-  const p = estado && estado.proximaPublicacion;
-  if (!el || !p) { if (el) el.textContent = ""; return; }
-  const espera = p.esperando ? " · Esperando: " + p.esperando : "";
-  el.title = p.esperando ? "Esperando: " + p.esperando : "";
-  if (p.pausa) { el.textContent = "· Próxima publicación: en pausa" + espera; el.classList.add("timer-pausa"); return; }
-  el.classList.remove("timer-pausa");
-  if (!p.cuando) { el.textContent = "· Próxima publicación: sin turno en los próximos días" + espera; return; }
-  const falta = Date.parse(p.cuando) - Date.now();
-  const hora = new Date(p.cuando).toLocaleString("es-CL", { timeZone: p.zona || "America/Santiago", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  if (falta <= 0) { el.textContent = "· Próxima publicación: ahora (" + hora + ")" + espera; return; }
-  const s = Math.floor(falta / 1000), d = Math.floor(s / 86400), hh = Math.floor((s % 86400) / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
-  const dos = (n) => String(n).padStart(2, "0");
-  el.textContent = "· Próxima publicación en " + (d ? d + " d " : "") + dos(hh) + ":" + dos(mm) + ":" + dos(ss) + " (" + hora + ")" + espera;
+  if (!el) return;
+  const t = textoProximaPublicacion(estado && estado.proximaPublicacion);
+  el.textContent = t.texto;
+  el.title = t.ayuda;
+  el.classList.toggle("timer-pausa", t.pausa);
 }
 
 function pintar() {

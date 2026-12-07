@@ -26,3 +26,18 @@ test("estado «Esperando»: explica qué falta para el próximo post", () => {
   assert.match(queFaltaParaPublicar({ trabajos: listo }, ["publicador"]), /reanudes al Publicador/);
   assert.match(queFaltaParaPublicar({ trabajos: plan.map((t) => (t.tipo === "publicacion" ? { ...t, estado: "publicado" } : t)) }), /próxima semana/);
 });
+
+test("contador del panel: con el Publicador en pausa igual muestra cuánto falta para el turno", async () => {
+  await import("../../panel/timer.js");
+  const ahora = Date.parse("2026-12-07T13:44:30Z");
+  const base = { cuando: "2026-12-07T16:00:00.000Z", zona: "America/Santiago", esperando: "que reanudes al Publicador" };
+  const enPausa = globalThis.textoProximaPublicacion({ ...base, pausa: "el Publicador está en pausa" }, ahora);
+  assert.match(enPausa.texto, /^· Próximo turno en 02:15:30 \(.*13:00\) · no sale mientras el Publicador está en pausa · Esperando: que reanudes al Publicador$/);
+  assert.equal(enPausa.pausa, true);
+  const activo = globalThis.textoProximaPublicacion({ ...base, pausa: null }, ahora);
+  assert.match(activo.texto, /^· Próxima publicación en 02:15:30 \(/);
+  assert.equal(activo.pausa, false);
+  assert.match(globalThis.textoProximaPublicacion({ ...base, cuando: null, pausa: "el sistema está en pausa" }, ahora).texto, /sin turno en los próximos días · no sale mientras el sistema está en pausa/);
+  assert.match(globalThis.textoProximaPublicacion({ ...base, pausa: null }, Date.parse(base.cuando)).texto, /: ahora \(/);
+  assert.equal(globalThis.textoProximaPublicacion(null).texto, "");
+});
