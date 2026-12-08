@@ -15,7 +15,7 @@ import { META, PALETA_MARCA, registroVacio, procesarColaPublicacion, promptPieza
 import { redactarConGemini, elegirModeloTexto } from "./redaccion.js";
 import { temaDeHistoria, PREFIJO_HISTORIA } from "./cola.js";
 import { puedePublicar, proximoTurno } from "./config.js";
-import { leerCuenta, evaluarRiesgo, yaPublicadoEnCuenta } from "./vigia.js";
+import { leerCuenta, evaluarRiesgo, yaPublicadoEnCuenta, postRepetido } from "./vigia.js";
 import { construirCaption, veredictoPublicador } from "./publicacion.js";
 import { revisarTema, revisarAnuncio, revisarHistoria, CADENA_HISTORIA } from "./cola.js";
 import { simularRespuestas, comentariosAlAzar } from "./simulador.js";
@@ -182,9 +182,104 @@ async function guardarImagen(env, id, r, dias = DIAS_IMAGEN) {
   else imagenesLocal.set(id, guardada);
 }
 
+// --- Revisión antes del diseño (pedido de Carlos, 2026-12-08) ---
+// Antes de que el Diseñador haga la pieza de un post, el Guardián revisa que
+// el post no exista ya: ni su titular (va dentro de la imagen) ni el texto
+// del Redactor. Si existe, se quita esa versión (texto y, si la había, la
+// imagen) y el Redactor escribe una nueva; recién entonces se diseña.
+// Sin Redactor disponible (sin Gemini o en pausa) la pieza queda bloqueada y
+// no se diseña: se reintenta en cada ronda.
+export const ESPERA_REVISION = "Revisión antes del diseño: el post ya existe y falta el Redactor (Gemini) para escribir uno nuevo";
+export async function textosExistentes(env) {
+  const cuenta = await leerKV(env, "vigia:captions", null);
+  const historial = await leerKV(env, "metricas:historial", []);
+  const temasPub = new Set(await temasYaPublicados(env));
+  const originales = TEMAS_SEMANALES.filter((t) => temasPub.has(t.tema));
+  return {
+    posts: (cuenta && cuenta.posts) || [],
+    titulares: [...historial.map((x) => x.titular), ...originales.map((t) => t.titular)].filter(Boolean),
+    copys: [...historial.map((x) => x.copy), ...originales.map((t) => t.copy)].filter(Boolean),
+    hashes: await crearAlmacen(env).hashesPublicados(),
+  };
+}
+// Datos de un post de la cola: su pieza, su copy y su publicación.
+function grupoPost(trabajos, tema) {
+  const g = trabajos.filter((t) => t.tema === tema);
+  return { g, pieza: g.find((t) => t.tipo === "pieza_imagen"), copy: g.find((t) => t.tipo === "copy"), post: g.find((t) => t.tipo === "publicacion") };
+}
+export async function revisarAntesDeDisenar(env, semana, { fetchFn = fetch } = {}) {
+  const almacen = crearAlmacen(env);
+  const pausados = await agentesPausados(env);
+  const trabajos = await almacen.listarTrabajos(semana);
+  // Imagen fija = foto real de un tema que nunca salió: no se revisa.
+  const fija = (p) => p.imagen && !String(p.imagen).startsWith("media/");
+  const porRevisar = trabajos.filter((p) => {
+    if (p.tipo !== "pieza_imagen" || trabajoDetenido(p, pausados) || fija(p)) return false;
+    const { post } = grupoPost(trabajos, p.tema);
+    if (!post || ["publicado", "rechazado"].includes(post.estado)) return false;
+    return p.estado === "trabajando" || p.estado === "en_cola" || (p.estado === "bloqueado" && p.motivoRechazo === ESPERA_REVISION) || !!p.imagen;
+  });
+  if (!porRevisar.length) return { revisados: 0, rehechos: 0, enEspera: 0 };
+  const existentes = await textosExistentes(env);
+  let rehechos = 0, enEspera = 0, modelos = null;
+  for (const p of porRevisar) {
+    const { g, pieza, copy, post } = grupoPost(trabajos, p.tema);
+    const otros = trabajos.filter((t) => t.tipo === "pieza_imagen" && t.tema !== p.tema).map((t) => ({ titular: t.detalle, copy: (grupoPost(trabajos, t.tema).copy || {}).detalle }));
+    const motivo = postRepetido({ titular: pieza.detalle, copy: copy && copy.detalle, hash: post.hash }, { ...existentes, otros });
+    if (!motivo) {
+      if (pieza.estado === "bloqueado") await almacen.actualizarEstados([{ ...pieza, estado: "trabajando", motivoRechazo: null, desde: "bloqueado" }]);
+      continue;
+    }
+    const tema = TEMAS_SEMANALES.find((t) => t.tema === p.tema);
+    const clave = await claveConector(env, "gemini");
+    let nuevo = null;
+    if (tema && clave && !pausados.includes("redactor")) {
+      const evitar = [...existentes.titulares, ...existentes.copys, ...existentes.posts.map((m) => m.caption), pieza.detalle, copy && copy.detalle, ...otros.flatMap((o) => [o.titular, o.copy])].filter(Boolean);
+      const instrucciones = await leerInstrucciones(env, "redactor");
+      for (let i = 0; i < 2 && !nuevo; i++) {
+        modelos = modelos || (await elegirModeloTexto(clave, { fetchFn }).catch(() => null));
+        if (!modelos) break;
+        const r = await redactarConGemini(clave, tema, { evitar, instrucciones, fetchFn, modelos }).catch((err) => ({ ok: false, error: String((err && err.message) || err) }));
+        if (r.ok && !postRepetido({ titular: r.titular, copy: r.copy }, { ...existentes, otros })) nuevo = r;
+        else if (r.ok) evitar.push(r.titular, r.copy);
+        else await registrarError(env, { origen: "redactor", mensaje: `El Redactor no pudo reescribir «${p.tema}», que ya existía`, detalle: r.error });
+      }
+    }
+    if (!nuevo) {
+      enEspera++;
+      if (pieza.estado !== "bloqueado" || pieza.motivoRechazo !== ESPERA_REVISION) {
+        await almacen.reescribirTrabajos([{ ...pieza, estado: "bloqueado", motivoRechazo: ESPERA_REVISION }]);
+        await registrarLog(env, { tipo: "cambio", origen: "guardian", accion: `«${p.tema}» no se diseña: ${motivo}. Falta el Redactor para escribir uno nuevo`, detalle: { trabajo: pieza.id } });
+      }
+      continue;
+    }
+    // Se quita la versión repetida: texto nuevo, imagen fuera y la cadena
+    // vuelve a empezar desde el Diseñador.
+    if (pieza.imagen) {
+      if (env && env.CONTROL) { await env.CONTROL.delete("imagen:" + pieza.id); await env.CONTROL.delete("imagen:" + ID_JPEG + pieza.id); }
+      else imagenesLocal.delete(pieza.id);
+    }
+    const hash = hashContenido(tema.tema + "|" + nuevo.copy);
+    const reinicio = { estado: "en_cola", motivoRechazo: undefined, esperaIntervalo: undefined };
+    const cambios = g.map((t) => {
+      if (t.id === pieza.id) return { ...t, hash, detalle: nuevo.titular, imagen: null, estado: "trabajando", motivoRechazo: undefined };
+      if (copy && t.id === copy.id) return { ...t, hash, detalle: nuevo.copy, hashtags: nuevo.hashtags, ...(t.estado === "aprobado" || t.estado === "bloqueado" ? reinicio : {}) };
+      if (t.tipo === "revision" || t.tipo === "publicacion") return { ...t, hash, ...(t.estado === "en_cola" || t.estado === "trabajando" ? {} : reinicio) };
+      return { ...t, hash };
+    });
+    await almacen.reescribirTrabajos(cambios);
+    existentes.titulares.push(nuevo.titular);
+    rehechos++;
+    await registrarLog(env, { tipo: "cambio", origen: "guardian", accion: `«${p.tema}» ya existía (${motivo}): se quitó esa versión, el Redactor escribió una nueva y el Diseñador hace la pieza nueva`, detalle: { trabajo: pieza.id, titularNuevo: nuevo.titular } });
+  }
+  return { revisados: porRevisar.length, rehechos, enEspera };
+}
+
 // `max`: cuántas piezas generar en esta llamada (desde el panel, una; el
 // cron de cada 30 minutos, todas las pendientes).
 export async function crearPiezasPendientes(env, semana, { max = Infinity } = {}) {
+  // Primero la revisión: un post que ya existe no se diseña.
+  if (!(await agentesPausados(env)).includes("disenador")) await revisarAntesDeDisenar(env, semana);
   const almacen = crearAlmacen(env);
   const pausados = await agentesPausados(env);
   const pendientes = (await almacen.listarTrabajos(semana)).filter((t) => ["pieza_anuncio", "pieza_imagen", "pieza_historia"].includes(t.tipo) && t.estado === "trabajando" && !t.imagen && !trabajoDetenido(t, pausados));
@@ -813,7 +908,7 @@ export async function ejecutarPublicacion(env, { soloId = null, ahora = new Date
       await registrarLog(env, { tipo: "publicacion", origen: "publicador", accion: `Publicado «${guardado.tema}» en Instagram y Facebook`, detalle: { trabajo: guardado.id, instagram: guardado.link || null, facebook: guardado.linkFacebook || null, publicadoEn: guardado.publicadoEn } });
       await limpiarImagenesPost(env, almacen, guardado);
       if (guardado.publicacionId && !historial.some((x) => x.mediaId === guardado.publicacionId)) {
-        historial = registrarEnHistorial(historial, { trabajoId: guardado.id, fechaISO: guardado.publicadoEn, tema: guardado.tema, eje: (TEMAS_SEMANALES.find((x) => x.tema === guardado.tema) || {}).eje || "", formato: "post", mediaId: guardado.publicacionId, link: guardado.link || null, linkFacebook: guardado.linkFacebook || null, metricas: null });
+        historial = registrarEnHistorial(historial, { trabajoId: guardado.id, fechaISO: guardado.publicadoEn, tema: guardado.tema, titular: f.titular || null, copy: f.copy || null, eje: (TEMAS_SEMANALES.find((x) => x.tema === guardado.tema) || {}).eje || "", formato: "post", mediaId: guardado.publicacionId, link: guardado.link || null, linkFacebook: guardado.linkFacebook || null, metricas: null });
         historialCambio = true;
       }
     }
@@ -967,6 +1062,9 @@ export async function simularProduccion(env, { ahora = new Date(), baseUrl = "",
   };
 
   const posts = [];
+  // Revisión antes del diseño: el titular y el texto del Redactor no pueden existir ya.
+  const existentes = await textosExistentes(env);
+  const delGrupo = (g, tipo) => (g.find((t) => t.tipo === tipo) || {}).detalle;
   for (const [tema, g] of grupos) {
     const post = g.find((t) => t.tipo === "publicacion");
     if (!post) continue;
@@ -975,6 +1073,8 @@ export async function simularProduccion(env, { ahora = new Date(), baseUrl = "",
     const qa = revisarTema(g.map((t) => (t.tipo === "pieza_imagen" && !t.imagen ? { ...t, imagen: "pendiente" } : t)), publicados);
     const ver = veredictoPublicador(ficha, { publicados });
     const rep = repetidoEnCuenta(ficha, control, "post");
+    const otros = [...grupos].filter(([x, gg]) => x !== tema && gg.some((t) => t.tipo === "pieza_imagen")).map(([, gg]) => ({ titular: delGrupo(gg, "pieza_imagen"), copy: delGrupo(gg, "copy") }));
+    const existe = post.estado === "publicado" ? null : postRepetido({ titular: pieza.detalle, copy: copy.detalle, hash: post.hash }, { ...existentes, otros });
     const horario = puedePublicar(config, fechasPosts, ahora);
     posts.push({
       clave: "post" + posts.length, id: pieza.id, tema, estado: post.estado, imagen: imagen(pieza), titular: pieza.detalle, copy: copy.detalle, hashtags: copy.hashtags || [], keyword: seo.detalle, caption: construirCaption(ficha),
@@ -982,6 +1082,7 @@ export async function simularProduccion(env, { ahora = new Date(), baseUrl = "",
       pasos: [
         ...[pasoPublicado(post, tema, "post")].filter(Boolean),
         ...(agentesActivos ? [pasoCadena(g, post, "Publicador")] : []),
+        ["Guardián: antes del diseño", existe ? `ya existe (${existe}): se quita esta versión y el Redactor escribe una nueva antes de diseñar` : "el titular y el texto del Redactor no existen todavía", !existe],
         pasoDisenador("Diseñador: imagen", pieza),
         ["Redactor: texto", copy.detalle ? "listo" : "falta", !!copy.detalle],
         ["SEO: keyword", seo.detalle || "falta", !!seo.detalle],
@@ -991,7 +1092,7 @@ export async function simularProduccion(env, { ahora = new Date(), baseUrl = "",
         await pasoFormato(pieza),
         ["Publicador: horario y topes", horario.ok ? "podría salir ahora" : horario.motivo, horario.ok],
         agentesActivos
-          ? pasoResultado(post, [bloqueoGeneral, pieza.errorImagen && "el Diseñador no generó la imagen", imagen(pieza) && !qa.ok && "el Guardián lo frena", imagen(pieza) && !ver.aprobado && "el Publicador lo rechaza", rep && "es repetido"], horario)
+          ? pasoResultado(post, [bloqueoGeneral, pieza.errorImagen && "el Diseñador no generó la imagen", imagen(pieza) && !qa.ok && "el Guardián lo frena", imagen(pieza) && !ver.aprobado && "el Publicador lo rechaza", rep && "es repetido", existe && "ya existe: antes del diseño se reescribe"], horario)
           : ["Sale de verdad", bloqueoGeneral ? "no: " + bloqueoGeneral : "sí, en su ventana", !bloqueoGeneral],
       ],
     });

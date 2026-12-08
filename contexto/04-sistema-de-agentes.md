@@ -146,6 +146,26 @@ orgánico es automático y que Interacción responde comentarios sola.
   ya está en Instagram; lo deja `bloqueado` con el motivo y el link del post
   existente. Si el Vigía vio riesgo hace menos de 2 h, o no puede leer la
   cuenta, el post espera. Historias hace lo mismo con el tema de la historia.
+- Revisión antes del diseño (pedido de Carlos, 2026-12-08): antes de que el
+  Diseñador haga la pieza de un post, el Guardián revisa que el post no exista
+  ya (`revisarAntesDeDisenar` en `worker/src/index.js`, `postRepetido` en
+  `worker/src/vigia.js`). Compara el titular, que va dentro de la imagen, y el
+  texto del Redactor con:
+  - los textos de Instagram que leyó el Vigía (`vigia:captions`);
+  - los titulares y textos del historial de Métricas (desde esta versión, cada
+    post publicado guarda su titular y su texto);
+  - los textos originales de los temas ya publicados;
+  - los hashes de lo ya publicado;
+  - los otros posts de la semana.
+
+  Si el post existe, se quita esa versión: el texto repetido y, si el
+  Diseñador ya la había hecho, su imagen. El Redactor (Gemini) escribe un
+  titular y un texto nuevos, que no pueden repetir nada de lo anterior, y la
+  cadena vuelve a empezar desde el Diseñador sin cambiar el orden de la cola.
+  Si no hay Redactor (sin clave de Gemini o con el Redactor en pausa), la
+  pieza queda `bloqueado` («Revisión antes del diseño: …») y no se diseña; se
+  reintenta en cada ronda. Queda en el Log como cambio del Guardián. El
+  Simulador muestra el paso «Guardián: antes del diseño».
 - Formato de imagen: Instagram solo publica JPEG (Facebook acepta más,
   pero sale el mismo archivo). El Publicador lee la imagen, reconoce su
   formato real por sus primeros bytes (`worker/src/formato-imagen.js`) y, si

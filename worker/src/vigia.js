@@ -116,3 +116,25 @@ export function yaPublicadoEnCuenta(caption, posts = []) {
   if (!h) return null;
   return posts.find((m) => huellaTexto(m.caption) === h) || null;
 }
+
+// Revisión antes del diseño (pedido de Carlos, 2026-12-08): antes de que el
+// Diseñador haga la pieza, el post no puede existir ya. Se compara el titular
+// (lo que va dentro de la imagen) y el texto del Redactor con lo publicado
+// en Instagram, el historial, los posts ya publicados de la cola y los otros
+// posts de la semana. Devuelve el motivo o null.
+export function postRepetido({ titular, copy, hash } = {}, { posts = [], titulares = [], copys = [], hashes = [], otros = [] } = {}) {
+  if (hash && hashes.includes(hash)) return "ese mismo post ya se publicó";
+  const t = huellaTexto(titular);
+  if (t) {
+    if (titulares.some((x) => huellaTexto(x) === t)) return `el titular «${titular}» ya se usó en un post publicado`;
+    if (otros.some((o) => huellaTexto(o.titular) === t)) return `otro post de la semana ya tiene el titular «${titular}»`;
+  }
+  const c = huellaTexto(copy);
+  if (c) {
+    const igual = posts.find((m) => huellaTexto(m.caption) === c);
+    if (igual) return "el texto del Redactor ya está en Instagram" + (igual.permalink ? " (" + igual.permalink + ")" : "");
+    if (copys.some((x) => huellaTexto(x) === c)) return "el texto del Redactor ya se publicó";
+    if (otros.some((o) => huellaTexto(o.copy) === c)) return "otro post de la semana ya tiene el mismo texto del Redactor";
+  }
+  return null;
+}
