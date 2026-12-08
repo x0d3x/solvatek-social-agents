@@ -400,13 +400,18 @@ function verAgente(id) {
 const CADENA_POST = ["pieza_imagen", "copy", "keyword", "revision", "publicacion"];
 // Anuncio: Publicidad encarga → Diseñador crea → Redactor y Guardián revisan → campaña en pausa.
 const CADENA_ANUNCIO = ["encargo_anuncio", "pieza_anuncio", "copy_anuncio", "revision_anuncio", "campana"];
+// Historia: Historias encarga → Diseñador crea → Guardián revisa → Publicador la sube.
+const CADENA_HISTORIA = ["encargo_historia", "pieza_historia", "revision_historia", "publicacion_historia"];
 const esAnuncio = (tema) => String(tema || "").startsWith("Anuncio · ");
-const cadenaDe = (tema) => (esAnuncio(tema) ? CADENA_ANUNCIO : CADENA_POST);
-const CIERRE = ["publicacion", "campana"];
+const esHistoria = (tema) => String(tema || "").startsWith("Historia · ");
+const cadenaDe = (tema) => (esAnuncio(tema) ? CADENA_ANUNCIO : esHistoria(tema) ? CADENA_HISTORIA : CADENA_POST);
+const CIERRE = ["publicacion", "campana", "publicacion_historia"];
+const enCadena = (t) => CADENA_POST.includes(t.tipo) || CADENA_ANUNCIO.includes(t.tipo) || CADENA_HISTORIA.includes(t.tipo);
 const txtPaso = (t) => (t.tipo === "encargo_anuncio" && t.estado === "aprobado" ? "encargo enviado" : txtTrabajo(t.estado));
 
 function contenidoPaso(t) {
   if (t.tipo === "pieza_imagen" || t.tipo === "pieza_anuncio") return `<p><strong>Titular:</strong> ${t.detalle}</p>`;
+  if (t.tipo === "pieza_historia") return `<p><strong>Frase:</strong> ${t.detalle}</p>`;
   if (t.tipo === "copy_anuncio") return `<p>${t.detalle}</p><p class="ayuda">${t.detalle.length} de 125 caracteres</p>`;
   if (t.tipo === "copy") return `<p>${t.detalle}</p><p class="tags">${(t.hashtags || []).map((h) => "#" + h).join(" ")}</p>`;
   if (t.tipo === "keyword") return `<p><strong>Keyword objetivo:</strong> ${t.detalle}</p>`;
@@ -415,7 +420,7 @@ function contenidoPaso(t) {
 
 function botonesDecision(t) {
   return `<div class="acciones-paso">
-    <button class="btn-aprobar" data-aprobar="${t.id}">${t.tipo === "publicacion" ? "Aprobar y publicar" : t.tipo === "campana" ? "Aprobar campaña (queda en pausa)" : "Aprobar"}</button>
+    <button class="btn-aprobar" data-aprobar="${t.id}">${t.tipo === "publicacion" ? "Aprobar y publicar" : t.tipo === "publicacion_historia" ? "Aprobar historia" : t.tipo === "campana" ? "Aprobar campaña (queda en pausa)" : "Aprobar"}</button>
     <button class="btn-rechazar" data-rechazar="${t.id}">Rechazar</button></div>`;
 }
 
@@ -423,7 +428,7 @@ function tarjetaPost(tema, trabajos) {
   const pasos = cadenaDe(tema).map((tipo) => trabajos.find((t) => t.tipo === tipo)).filter(Boolean);
   const piezas = pasos.filter((t) => !CIERRE.includes(t.tipo));
   const post = pasos.find((t) => CIERRE.includes(t.tipo));
-  const imagen = (pasos.find((t) => t.tipo === "pieza_imagen" || t.tipo === "pieza_anuncio") || {}).imagen;
+  const imagen = (pasos.find((t) => ["pieza_imagen", "pieza_anuncio", "pieza_historia"].includes(t.tipo)) || {}).imagen;
   const aprobadas = piezas.filter((t) => ["aprobado", "publicado"].includes(t.estado)).length;
   const pendientes = piezas.filter((t) => t.estado === "esperando_aprobacion");
   const nombre = (id) => (estado.agentes.find((a) => a.id === id) || {}).nombre || id;
@@ -528,7 +533,6 @@ function pintarAprobaciones() {
   const pendientes = estado.trabajos.filter((t) => t.estado === "esperando_aprobacion");
   $("#badge-aprob").textContent = pendientes.length || "";
   // Un post aparece si alguno de sus pasos espera tu aprobación.
-  const enCadena = (t) => CADENA_POST.includes(t.tipo) || CADENA_ANUNCIO.includes(t.tipo);
   const temas = [...new Set(pendientes.filter(enCadena).map((t) => t.tema))];
   const sueltos = pendientes.filter((t) => !enCadena(t));
   const html = temas.map((tema) => tarjetaPost(tema, estado.trabajos.filter((t) => t.tema === tema))).join("") +
@@ -651,7 +655,6 @@ async function borrarTrabajos(ids) {
 // su post o anuncio (si no, la cadena quedaría esperando para siempre).
 $("#btn-vaciar-aprob").addEventListener("click", async () => {
   const pendientes = estado.trabajos.filter((t) => t.estado === "esperando_aprobacion");
-  const enCadena = (t) => CADENA_POST.includes(t.tipo) || CADENA_ANUNCIO.includes(t.tipo);
   const temas = new Set(pendientes.filter(enCadena).map((t) => t.tema));
   const ids = estado.trabajos.filter((t) => (temas.has(t.tema) && t.estado !== "publicado") || (t.estado === "esperando_aprobacion" && !enCadena(t))).map((t) => t.id);
   if (!ids.length) return;
@@ -660,6 +663,31 @@ $("#btn-vaciar-aprob").addEventListener("click", async () => {
     const r = await api("/api/trabajos/borrar", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids }) });
     if (!r.ok) alert("No se pudo vaciar: " + r.error);
   } catch { alert("No se pudo vaciar: error de red"); }
+  await cargar();
+  cambiarVista("aprobaciones");
+});
+
+// Cargar en Aprobaciones lo que está en cola (posts e historias de la semana).
+$("#btn-cargar-aprob").addEventListener("click", async () => {
+  if (!confirm("Los posts y las historias de esta semana pasarán por el Redactor, el Diseñador y el Guardián (aunque estén en pausa) y quedarán aquí esperando tu aprobación. Si un post ya existe, se borra esa versión y se hace una nueva. No se publica nada. ¿Cargar?")) return;
+  const b = $("#btn-cargar-aprob");
+  b.disabled = true;
+  b.textContent = "Cargando… (genera imágenes, tarda unos minutos)";
+  try {
+    const r = await api("/api/aprobaciones/cargar", { method: "POST" });
+    if (!r.ok) alert("No se pudo cargar: " + r.error);
+    else if (r.enCurso) {
+      // Corre en segundo plano: se refresca un rato hasta que lleguen.
+      for (let i = 0; i < 20; i++) {
+        await new Promise((ok) => setTimeout(ok, 30000));
+        await cargar();
+        cambiarVista("aprobaciones");
+        if (estado.trabajos.filter((t) => t.tipo === "publicacion" || t.tipo === "publicacion_historia").every((t) => t.estado !== "en_cola")) break;
+      }
+    } else alert(`Listo: ${r.enAprobacion} esperan tu aprobación · ${r.rehechos} repetidos reescritos · ${r.imagenes} imágenes nuevas${r.sinImagen ? ` · ${r.sinImagen} sin imagen todavía (vuelve a cargar más tarde)` : ""}`);
+  } catch (err) { alert("No se pudo cargar: " + ((err && err.message) || "error de red")); }
+  b.disabled = false;
+  b.textContent = "Cargar lo que está en cola";
   await cargar();
   cambiarVista("aprobaciones");
 });

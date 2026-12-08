@@ -166,6 +166,22 @@ orgánico es automático y que Interacción responde comentarios sola.
   pieza queda `bloqueado` («Revisión antes del diseño: …») y no se diseña; se
   reintenta en cada ronda. Queda en el Log como cambio del Guardián. El
   Simulador muestra el paso «Guardián: antes del diseño».
+- Cargar en Aprobaciones (pedido de Carlos, 2026-12-08): botón «Cargar lo
+  que está en cola» en la pestaña Aprobaciones (`POST /api/aprobaciones/cargar`,
+  `cargarEnAprobacion` en `worker/src/index.js`). Para los posts y las
+  historias de la semana, aunque los agentes estén en pausa:
+  1. corre la revisión antes del diseño (los repetidos se borran y el Redactor
+     escribe una versión nueva);
+  2. el Diseñador genera las imágenes y el Guardián las revisa;
+  3. el post o la historia queda `esperando_aprobacion` en vez de ir solo al
+     Publicador.
+
+  No publica nada y no cambia las pausas: lo aprobado sale cuando el Publicador
+  esté activo (con el sistema en pausa no se puede aprobar). El anuncio no
+  entra. Corre en segundo plano (genera imágenes) y deja el resumen en el Log.
+  Las semanas siguientes siguen la regla B.1 (lo orgánico no espera
+  aprobación) salvo que se vuelva a usar el botón. Aprobaciones muestra
+  también las historias como tarjeta.
 - Formato de imagen: Instagram solo publica JPEG (Facebook acepta más,
   pero sale el mismo archivo). El Publicador lee la imagen, reconoce su
   formato real por sus primeros bytes (`worker/src/formato-imagen.js`) y, si
