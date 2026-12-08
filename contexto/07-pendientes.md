@@ -1,6 +1,6 @@
 # Pendientes
 
-Última actualización: 2026-12-07 (`main` hasta el PR #43 desplegado como `e2d0480d`; los 22 agentes en pausa, KV `pausado` = 0).
+Última actualización: 2026-12-08 (`main` hasta el PR #45 desplegado como `752e57a5`; los 22 agentes en pausa, KV `pausado` = 1).
 
 ## Decisiones de Carlos frente al código (DISCREPANCIAS)
 
@@ -47,6 +47,7 @@ Desplegadas el 2026-12-05 en la versión `41e55113`, con el sistema y los 20 age
 | HECHO 2026-12-05: desplegada `c25d84e1` (= `main` en PR #38) con el «sí» de Carlos: Simulador real con los agentes activos solo en la simulación y sin publicar nada (PR #33, #34, #37 y #38), aviso al rechazar en pausa, zip y borrado del Log (PR #35), borrar el post completo en Aprobaciones (PR #36). KV `pausado`=1 y los 22 agentes en pausa, verificados antes y después. La simulación guardada antes del despliegue es de la versión anterior: pulsar «Simular producción» | 2026-12-05 | cerrado |
 | HECHO 2026-12-07: desplegada `e2de41a7` (= `main` en PR #41) con el pedido de Carlos: publicaciones nuevas y más completas, filtro humano y prompt Pro del Diseñador (PR #40); contador de la próxima publicación y estado «Esperando» en el encabezado (PR #41). Sin cambios en D1 ni bindings nuevos; `node --test`: 134 de 134. KV sin tocar, igual antes y después: los 22 agentes en `agentes_pausados` y `pausado` = 0 (antes figuraba en 1: se cambió fuera de este despliegue) | 2026-12-07 | cerrado |
 | HECHO 2026-12-07: desplegada `e2d0480d` (= `main` en PR #43) con el «sí» de Carlos: en pausa, el contador del encabezado muestra el tiempo al próximo turno y aclara que no sale nada mientras el Publicador esté en pausa (PR #43, `panel/timer.js`). Sin cambios en D1 ni bindings; `node --test`: 135 de 135. KV sin tocar, igual antes y después: los 22 agentes en `agentes_pausados` y `pausado` = 0 | 2026-12-07 | cerrado |
+| HECHO 2026-12-08: desplegada `752e57a5` (= `main` en PR #45) con el «sí» de Carlos: revisión antes del diseño. Antes de que el Diseñador haga la pieza de un post, el Guardián compara el titular y el texto del Redactor con Instagram, el historial, lo ya publicado y los otros posts de la semana; si existe, se quita esa versión y el Redactor escribe una nueva (sin Redactor, la pieza queda bloqueada). Sin cambios en D1 ni bindings; `node --test`: 141 de 141. KV sin tocar, igual antes y después: los 22 agentes en `agentes_pausados` y `pausado` = 1 (el 2026-12-07 estaba en 0: se cambió fuera de este despliegue) | 2026-12-08 | cerrado |
 | Gemini como motor principal de imágenes | 2026-12-05 | HECHO en `main` (PR #26): Gemini primero y FLUX de respaldo. Necesita la API de Gemini en Conectores CON facturación activa (sin ella, Gemini responde 429 y se usa FLUX). Desplegado en `41e55113` (en pausa) |
 | HECHO 2026-12-05: desplegado PR #26 (versión `41e55113`) con el «sí» de Carlos. Antes del despliegue se pausó TODO por su orden: KV `pausado` = 1 y `agentes_pausados` = los 20 agentes | 2026-12-05 | cerrado |
 | Reanudar el sistema y los agentes | 2026-12-05 | solo por orden de Carlos. Al reanudar, lo orgánico se publica SOLO (regla B.1); conviene reanudar primero el sistema y después agente por agente |
