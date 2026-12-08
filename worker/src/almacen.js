@@ -76,6 +76,15 @@ function almacenD1(db) {
       await db.batch(pasos);
     },
 
+    // Reescribe texto, estado, hash e imagen de trabajos que ya existen,
+    // sin tocar su orden en la cola (revisión antes del diseño).
+    async reescribirTrabajos(lista) {
+      if (!lista.length) return;
+      await db.batch(lista.map((t) => db.prepare(
+        "UPDATE trabajos SET detalle = ?, estado = ?, hash = ?, imagen = ?, hashtags = ?, motivo_rechazo = ?, extra = ?, actualizado_en = datetime('now') WHERE id = ?"
+      ).bind(t.detalle ?? null, t.estado, t.hash, t.imagen ?? null, t.hashtags ? JSON.stringify(t.hashtags) : null, t.motivoRechazo ?? null, extraDe(t), t.id)));
+    },
+
     async ponerImagen(id, imagen) {
       await db.prepare("UPDATE trabajos SET imagen = ?, actualizado_en = datetime('now') WHERE id = ?").bind(imagen, id).run();
     },
@@ -169,6 +178,15 @@ export const almacenMemoria = {
     if (t.estado === "publicado" && !previa)
       memoria.publicaciones.push({ trabajo_id: t.id, hash: t.hash, plataforma: "instagram", url_publicada: t.link ?? null, publicada_en: new Date().toISOString() });
     else if (t.estado === "publicado" && t.link && !previa.url_publicada) previa.url_publicada = t.link;
+  },
+  async reescribirTrabajos(lista) {
+    for (const t of lista) {
+      const i = memoria.trabajos.findIndex((x) => x.id === t.id);
+      if (i === -1) continue;
+      const nuevo = structuredClone(t);
+      for (const k of Object.keys(nuevo)) if (nuevo[k] === undefined || nuevo[k] === null) delete nuevo[k];
+      memoria.trabajos[i] = nuevo;
+    }
   },
   async ponerImagen(id, imagen) {
     const g = memoria.trabajos.find((x) => x.id === id);
