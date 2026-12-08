@@ -207,9 +207,9 @@ function grupoPost(trabajos, tema) {
   const g = trabajos.filter((t) => t.tema === tema);
   return { g, pieza: g.find((t) => t.tipo === "pieza_imagen"), copy: g.find((t) => t.tipo === "copy"), post: g.find((t) => t.tipo === "publicacion") };
 }
-export async function revisarAntesDeDisenar(env, semana, { fetchFn = fetch } = {}) {
+export async function revisarAntesDeDisenar(env, semana, { fetchFn = fetch, ignorarPausas = false } = {}) {
   const almacen = crearAlmacen(env);
-  const pausados = await agentesPausados(env);
+  const pausados = ignorarPausas ? [] : await agentesPausados(env);
   const trabajos = await almacen.listarTrabajos(semana);
   // Imagen fija = foto real de un tema que nunca salió: no se revisa.
   const fija = (p) => p.imagen && !String(p.imagen).startsWith("media/");
@@ -269,20 +269,56 @@ export async function revisarAntesDeDisenar(env, semana, { fetchFn = fetch } = {
     });
     await almacen.reescribirTrabajos(cambios);
     existentes.titulares.push(nuevo.titular);
+    existentes.copys.push(nuevo.copy);
     rehechos++;
     await registrarLog(env, { tipo: "cambio", origen: "guardian", accion: `«${p.tema}» ya existía (${motivo}): se quitó esa versión, el Redactor escribió una nueva y el Diseñador hace la pieza nueva`, detalle: { trabajo: pieza.id, titularNuevo: nuevo.titular } });
   }
   return { revisados: porRevisar.length, rehechos, enEspera };
 }
 
+// --- Cargar en Aprobaciones (pedido de Carlos, 2026-12-08) ---
+// «La aprobación está vacía, carga las que están en cola»: los posts y las
+// historias de la semana pasan por su cadena aunque los agentes estén en
+// pausa (revisión antes del diseño, Redactor, Diseñador y Guardián) y quedan
+// esperando su aprobación en vez de ir solos al Publicador. No publica nada:
+// lo aprobado sale recién cuando el Publicador esté activo. El anuncio no
+// entra (Publicidad sigue en pausa por decisión de Carlos).
+const CADENAS_A_APROBACION = ["pieza_imagen", "copy", "keyword", "revision", "publicacion", "encargo_historia", "pieza_historia", "revision_historia", "publicacion_historia"];
+const CIERRES_A_APROBACION = ["publicacion", "publicacion_historia"];
+async function cadenaHastaAprobacion(env, almacen, semana) {
+  let total = 0;
+  for (let i = 0; i < 10; i++) {
+    const trabajos = (await almacen.listarTrabajos(semana)).filter((t) => CADENAS_A_APROBACION.includes(t.tipo) && !String(t.tema || "").startsWith(PREFIJO_ANUNCIO));
+    const cambios = avanzarCola(trabajos, await almacen.hashesPublicados(), { generadorImagen: await generadorListo(env), fuentes: {}, pausados: [] })
+      .map((c) => (CIERRES_A_APROBACION.includes(c.tipo) && c.estado === "aprobado" ? { ...c, estado: "esperando_aprobacion" } : c));
+    if (!cambios.length) break;
+    await almacen.actualizarEstados(cambios);
+    total += cambios.length;
+  }
+  return total;
+}
+export async function cargarEnAprobacion(env, semana, { fetchFn = fetch } = {}) {
+  const almacen = crearAlmacen(env);
+  const revision = await revisarAntesDeDisenar(env, semana, { fetchFn, ignorarPausas: true });
+  await cadenaHastaAprobacion(env, almacen, semana);
+  const imagenes = await crearPiezasPendientes(env, semana, { ignorarPausas: true, tipos: ["pieza_imagen", "pieza_historia"] });
+  await cadenaHastaAprobacion(env, almacen, semana);
+  const trabajos = await almacen.listarTrabajos(semana);
+  const enAprobacion = trabajos.filter((t) => CIERRES_A_APROBACION.includes(t.tipo) && t.estado === "esperando_aprobacion").length;
+  const sinImagen = trabajos.filter((t) => ["pieza_imagen", "pieza_historia"].includes(t.tipo) && !t.imagen && !["rechazado", "publicado"].includes(t.estado)).length;
+  const resumen = { rehechos: revision.rehechos, repetidosSinRedactor: revision.enEspera, imagenes, enAprobacion, sinImagen };
+  await registrarLog(env, { tipo: "cambio", origen: "panel", accion: `Cargar en Aprobaciones: ${enAprobacion} esperan tu aprobación, ${revision.rehechos} repetidos reescritos, ${imagenes} imágenes nuevas${sinImagen ? `, ${sinImagen} sin imagen todavía` : ""}`, detalle: resumen });
+  return { ok: true, ...resumen };
+}
+
 // `max`: cuántas piezas generar en esta llamada (desde el panel, una; el
 // cron de cada 30 minutos, todas las pendientes).
-export async function crearPiezasPendientes(env, semana, { max = Infinity } = {}) {
+export async function crearPiezasPendientes(env, semana, { max = Infinity, ignorarPausas = false, tipos = ["pieza_anuncio", "pieza_imagen", "pieza_historia"] } = {}) {
+  const pausados = ignorarPausas ? [] : await agentesPausados(env);
   // Primero la revisión: un post que ya existe no se diseña.
-  if (!(await agentesPausados(env)).includes("disenador")) await revisarAntesDeDisenar(env, semana);
+  if (!pausados.includes("disenador")) await revisarAntesDeDisenar(env, semana, { ignorarPausas });
   const almacen = crearAlmacen(env);
-  const pausados = await agentesPausados(env);
-  const pendientes = (await almacen.listarTrabajos(semana)).filter((t) => ["pieza_anuncio", "pieza_imagen", "pieza_historia"].includes(t.tipo) && t.estado === "trabajando" && !t.imagen && !trabajoDetenido(t, pausados));
+  const pendientes = (await almacen.listarTrabajos(semana)).filter((t) => tipos.includes(t.tipo) && t.estado === "trabajando" && !t.imagen && !trabajoDetenido(t, pausados));
   if (!pendientes.length || !(await generadorListo(env))) return 0;
   const instrucciones = await leerInstrucciones(env, "disenador");
   const delAnuncio = [instrucciones, await leerInstrucciones(env, "publicidad")].filter(Boolean).join(" ");
@@ -1634,6 +1670,16 @@ const worker = {
       if (!r.ok) return json(r, 400);
       if (env.CONTROL) await env.CONTROL.put("prospectos", JSON.stringify(prospectos));
       return json({ ok: true, prospecto: r.prospecto });
+    }
+    if (ruta === "/api/aprobaciones/cargar" && request.method === "POST") {
+      // Tarda (genera imágenes): corre en segundo plano y queda en el Log.
+      if (!(await bloqueo(env, "cargando-aprobaciones", 900))) return json({ ok: false, error: "ya se están cargando: espera unos minutos" }, 409);
+      const e = getEstado(env);
+      const tarea = cargarEnAprobacion(env, e.semana).finally(() => soltar(env, "cargando-aprobaciones"));
+      if (ctx && ctx.waitUntil) { await tareaDeFondo(ctx, env, tarea); return json({ ok: true, enCurso: true }); }
+      const r = await tarea;
+      e.trabajos = await crearAlmacen(env).listarTrabajos(e.semana);
+      return json(r);
     }
     if (ruta === "/api/trabajos") return json(getEstado(env).trabajos);
     if (ruta === "/api/aprobaciones") {

@@ -132,3 +132,44 @@ test("el Simulador muestra la revisión antes del diseño y no da por publicable
   const otro = sim.posts.find((p) => p.tema !== pieza.tema);
   assert.equal(otro.pasos.find((x) => x[0] === "Guardián: antes del diseño")[2], true);
 });
+
+test("Cargar en Aprobaciones: con todo en pausa, rehace el repetido, diseña y deja posts e historias esperando aprobación sin publicar", async () => {
+  const { cargarEnAprobacion } = await import("../src/index.js");
+  const { AGENTES } = await import("../src/cola.js");
+  const { temas, de } = await sembrar();
+  const repetido = temas[0];
+  const copyViejo = de(repetido, "copy").detalle;
+  const env = {
+    ...kvDe({
+      "clave:gemini": "k",
+      agentes_pausados: JSON.stringify(AGENTES.map((a) => a.id)),
+      "vigia:captions": JSON.stringify({ posts: [{ caption: copyViejo }] }),
+    }),
+    AI: { run: async () => ({ image: "QUJD" }) },
+  };
+  const g = geminiFalso();
+  const fetchOriginal = globalThis.fetch;
+  globalThis.fetch = g.fetchFn; // las imágenes de Gemini fallan aquí y sale FLUX
+  try {
+    const r = await cargarEnAprobacion(env, SEMANA, { fetchFn: g.fetchFn });
+    assert.equal(r.ok, true);
+    assert.equal(r.rehechos, 1);
+    assert.equal(r.sinImagen, 0);
+    const ahora = await leer();
+    // Los 3 posts y las 3 historias esperan tu aprobación; nada se publicó.
+    assert.equal(ahora.filter((t) => t.tipo === "publicacion" && t.estado === "esperando_aprobacion").length, 3);
+    assert.equal(ahora.filter((t) => t.tipo === "publicacion_historia" && t.estado === "esperando_aprobacion").length, 3);
+    assert.equal(ahora.filter((t) => t.estado === "publicado").length, 0);
+    assert.equal(g.llamadas.some((u) => u.includes("graph.facebook.com")), false);
+    // El repetido tiene texto nuevo e imagen nueva.
+    const copy = ahora.find((t) => t.tema === repetido && t.tipo === "copy");
+    assert.notEqual(copy.detalle, copyViejo);
+    assert.ok(ahora.find((t) => t.tema === repetido && t.tipo === "pieza_imagen").imagen);
+    // El anuncio no entra.
+    assert.equal(ahora.filter((t) => String(t.tema).startsWith("Anuncio · ") && t.estado === "esperando_aprobacion").length, 0);
+    // Las pausas reales no cambian.
+    assert.equal(JSON.parse(env.kv.get("agentes_pausados")).length, AGENTES.length);
+  } finally {
+    globalThis.fetch = fetchOriginal;
+  }
+});
